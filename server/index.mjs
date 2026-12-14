@@ -4,7 +4,7 @@ import { createServer, STATUS_CODES } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import { readFile, stat } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
-import { extname, join, normalize, sep } from "node:path";
+import { extname, join, normalize, resolve as resolvePath, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { checkRequest, responseHeaders } from "./http-policy.mjs";
@@ -18,13 +18,17 @@ import * as ai from "./ai.mjs";
 import { hosted, publicUrl, initAuth, handleAuth, currentUser, invitationMembers, accessForUserId } from "./auth.mjs";
 import * as connections from "./connections.mjs";
 import { fetchModels } from "./providers.mjs";
+import { DEFAULT_PORT, displayHost, invalidPort, nextSteps, parsePort, portTaken, startupError, summaryLines } from "./startup.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url)).replace(/[\\/]+$/, "");
 const clientRoot = join(root, "client");
 const sharedRoot = join(root, "shared");
-const port = Number(process.env.PORT ?? 4173);
+const port = parsePort(process.env.PORT || DEFAULT_PORT);
 const host = process.env.HOST ?? (process.argv.includes("--share") ? "0.0.0.0" : "127.0.0.1");
 const remoteRun = process.env.QUANTA_REMOTE_RUN === "1";
+const dataPath = resolvePath(process.env.QUANTA_DATA ?? join(root, "data"));
+// The port is claimed before the workspace is opened; requests wait for both.
+let ready = false;
 
 // Third-party browser libraries are served from node_modules so the app works
 // on a LAN with no internet access.
@@ -584,6 +588,11 @@ async function serveStatic(req, res, url) {
 }
 
 const httpServer = createServer(async (req, res) => {
+  if (!ready) {
+    res.writeHead(503, { "content-type": "application/json; charset=utf-8", "retry-after": "1" });
+    res.end(JSON.stringify({ error: "Quanta is starting" }));
+    return;
+  }
   const requestId = randomUUID();
   responseHeaders(res, requestId);
   let url;
@@ -655,6 +664,7 @@ httpServer.on("upgrade", async (req, socket, head) => {
   const onError = () => socket.destroy();
   socket.on("error", onError);
   try {
+    if (!ready) throw Object.assign(new Error("Server starting"), { status: 503 });
     const url = checkRequest(req, { host, port });
     if (url.pathname !== "/api/events") throw Object.assign(new Error("Not found"), { status: 404 });
     if (shuttingDown) throw Object.assign(new Error("Server shutting down"), { status: 503 });
@@ -679,13 +689,6 @@ httpServer.headersTimeout = 15000;
 httpServer.requestTimeout = 30000;
 httpServer.keepAliveTimeout = 5000;
 
-const index = await store.init();
-await initAuth();
-if (hosted) await connections.initConnections();
-liveIndex = index;
-runtimes = await detectRuntimes();
-await ai.refreshProviders();
-
 let shuttingDown = false;
 async function shutdown() {
   if (shuttingDown) return;
@@ -706,18 +709,51 @@ async function shutdown() {
     process.exit(0);
   } catch (error) { console.error("Shutdown failed:", error); process.exit(1); }
 }
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
 
-httpServer.listen(port, host, () => {
+function listen() {
+  return new Promise((done, reject) => {
+    httpServer.once("error", reject);
+    httpServer.listen(port, host, () => { httpServer.off("error", reject); done(); });
+  });
+}
+
+async function start() {
+  if (port === null) throw new Error(invalidPort(process.env.PORT));
+  // Both checks come first, so a busy port leaves the disk untouched.
+  if (await portTaken(port, host)) throw Object.assign(new Error("Port in use"), { code: "EADDRINUSE" });
+  await listen();
+
+  const index = await store.init();
+  await initAuth();
+  if (hosted) await connections.initConnections();
+  liveIndex = index;
+  runtimes = await detectRuntimes();
+  await ai.refreshProviders();
+  ready = true;
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+
   const aiState = ai.status({ local: !hosted });
-  console.log(`Quanta        http://${host === "0.0.0.0" ? "localhost" : host}:${port}`);
-  console.log(`Boards        ${index.boards.length} in ${process.env.QUANTA_DATA ?? "./data"}`);
-  console.log(`Code cards    ${Object.entries(runtimes).filter(([, ok]) => ok).map(([lang]) => lang).join(", ")}`);
-  console.log(`Assistant     ${aiState.available ? `${aiState.provider} / ${aiState.model || "CLI default"}` : "off (open Assistant for provider setup)"}`);
-  console.log(`MCP endpoint  http://localhost:${port}/mcp`);
-  for (const lan of lanUrls()) console.log(`Share on LAN  ${lan}`);
-  if (hosted) console.log(`Hosted        ${publicUrl} (account sign-in required)`);
-  else if (lanUrls().length) console.log("Share a folder invitation to give people access. Manage the workspace through localhost.");
-  else console.log("Collaborate with: quanta --share (your network) or quanta --tunnel (the internet)");
-});
+  const url = hosted ? publicUrl.replace(/\/+$/, "") : `http://${displayHost(host)}:${port}`;
+  const tunnelUrl = process.env.QUANTA_TUNNEL_URL;
+  const shareUrls = hosted ? [] : tunnelUrl ? [tunnelUrl] : lanUrls();
+  const sharing = !hosted && (Boolean(tunnelUrl) || host === "0.0.0.0" || host === "::" || shareUrls.length > 0);
+  const next = nextSteps({ url, sharing, hosted });
+  if (process.stdout.isTTY) next.push("Press Ctrl+C to stop.");
+  console.log(summaryLines({
+    url, sharing, shareUrls, data: dataPath, boards: index.boards.length, runtimes, next,
+    assistant: aiState.available ? `${aiState.provider} / ${aiState.model || "CLI default"}` : "off (open Assistant for provider setup)",
+  }).join("\n"));
+}
+
+try {
+  await start();
+} catch (error) {
+  console.error(`quanta: ${port === null ? invalidPort(process.env.PORT) : startupError(error, { port, host, data: dataPath })}`);
+  // Let the process drain instead of exiting mid-close; the timer is a backstop.
+  process.exitCode = 1;
+  httpServer.close();
+  httpServer.closeAllConnections();
+  await store.close().catch(() => {});
+  setTimeout(() => process.exit(1), 2000).unref();
+}

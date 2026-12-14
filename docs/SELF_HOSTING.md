@@ -133,7 +133,7 @@ stop Quanta and replace the data volume's contents with the verified backup's
 restore is checked. No application secret is needed to read the JSON files.
 
 To migrate local boards, first stop the local server and create a verified backup
-with `npm run backup`. With hosted Quanta stopped, copy that backup's `data/`
+with `quanta backup`. With hosted Quanta stopped, copy that backup's `data/`
 contents to the hosted data volume, with UID 1000 ownership. The first hosted
 startup creates the owner account if none exists; existing board files stay intact.
 
@@ -198,4 +198,4 @@ by clients on that proxy. Persistent data files and `.env` are never served.
 
 Board updates and presence share `/api/events` over WebSockets. HTTPS pages use `wss://`; local HTTP uses `ws://`. The bundled Caddy proxy forwards upgrades automatically. For nginx, forward `Upgrade` and `Connection: upgrade`, use `proxy_http_version 1.1`, and set `proxy_read_timeout 75s` or longer. Keep the public Host and Origin intact; the upgrade uses the same account/invitation cookie and access checks as the HTTP API. Board writes remain HTTP requests with disk-backed acknowledgements.
 
-`quanta --tunnel` keeps the local server on `127.0.0.1` and forwards WebSocket upgrades through the existing Cloudflare Quick Tunnel. The private owner link and folder invitations still apply. Restart Quanta and reload open tabs after this upgrade.
+`quanta --tunnel` keeps the local server on `127.0.0.1` and forwards WebSocket upgrades through the existing Cloudflare Quick Tunnel. The private owner link and folder invitations still apply.

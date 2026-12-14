@@ -48,12 +48,12 @@ function fixture() {
     $$: () => grid.children,
     el: (tag, attrs = {}) => new Node(attrs),
     TEMPLATES: [{ id: 'blank', name: 'Blank board' }],
-    templateDoc: () => ({}), stopEdit() {}, closeMenus() {},
+    templateDoc: () => ({}), stopEdit() {}, closeMenus() {}, trapTab() {},
     createBoard() { calls.create++; return create.promise; },
     async switchBoard(id) { calls.open++; await opening.promise; state.board = { id }; },
     fitBoard() { calls.fit++; },
   });
-  vm.runInContext(source.slice(source.indexOf('function mountTemplates()'), source.indexOf('// ------------------------------------------------------------------- comments')), context);
+  vm.runInContext(source.slice(source.indexOf('function mountTemplates()'), source.indexOf('// ------------------------------------------------------------------- comments')).replace(/^export /gm, ''), context);
   vm.runInContext(source.slice(source.indexOf('function mountKeys()'), source.indexOf('export { createObjectAt')), context);
   vm.runInContext(source.slice(source.indexOf('function mountClipboard()'), source.indexOf('function pasteObjects()')), context);
   vm.runInContext('mountTemplates(); mountKeys(); mountClipboard(); openTemplates();', context);

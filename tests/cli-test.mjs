@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { glyphs, noColor, useColor } from "../bin/style.mjs";
 
 const cli = fileURLToPath(new URL("../bin/quanta.mjs", import.meta.url));
 const pkg = (await import("../package.json", { with: { type: "json" } })).default;
@@ -15,17 +16,34 @@ const work = await mkdtemp(join(tmpdir(), "quanta-cli-"));
 // Keep run state, config and logs away from the developer's real ~/.quanta.
 const env = { ...process.env, QUANTA_HOME: join(work, "home") };
 const quanta = (...args) => exec(process.execPath, [cli, ...args], { windowsHide: true, env });
+const freePort = () => new Promise(resolve => {
+  const probe = createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
+});
 
 assert.equal((await quanta("--version")).stdout.trim(), pkg.version);
+assert.match((await quanta("-v")).stdout, new RegExp(`^${pkg.version.replaceAll(".", "\\.")}\\s*$`));
 assert.match((await quanta("--help")).stdout, /Usage: quanta/);
 assert.match((await quanta("--help")).stdout, /setup\s+Interactive server setup/);
 assert.match((await quanta("setup", "--help")).stdout, /Usage: quanta setup/);
+{
+  const help = (await quanta("--help")).stdout;
+  assert.match(help, /Examples:/);
+  assert.match(help, /Exit codes:/);
+  assert.match(help, /-v, --version/);
+  assert.match(help, /quanta -p 5000 -d \.\/boards/);
+  assert.match((await quanta("status", "--help")).stdout, /Usage: quanta status/);
+  assert.match((await quanta("uninstall", "--help")).stdout, /--dry-run/);
+}
 if (process.platform !== "linux") {
   await assert.rejects(quanta("setup"), error => /Linux server/.test(error.stderr));
 }
 assert.match((await quanta("doctor")).stdout, /Node\.js/);
 await assert.rejects(quanta("nonsense"), error => /unknown command/.test(error.stderr));
-await assert.rejects(quanta("start", "--port", "99999"), error => /invalid port/.test(error.stderr));
+await assert.rejects(quanta("start", "--port", "99999"), error => error.code === 2 && /invalid port/.test(error.stderr));
+for (const option of ["--port", "--data"]) {
+  await assert.rejects(quanta(option), error => error.code === 2 && new RegExp(`quanta: ${option} needs a value`).test(error.stderr));
+}
+await assert.rejects(quanta("--prot"), error => error.code === 2 && /unknown option --prot\. Did you mean --port\?/.test(error.stderr));
 
 const port = await new Promise(resolve => {
   const probe = createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
@@ -47,6 +65,44 @@ await quanta("config", "autoupdate", "on");
   assert.match(checkout.stdout, /source checkout/, "a git checkout is never overwritten by the installer");
 }
 await assert.rejects(quanta("status"), error => error.code === 3 && /not running/.test(error.stdout));
+await assert.rejects(quanta("--port", "0", "status"), error => error.code === 3 && /not running/.test(error.stdout));
+await assert.rejects(quanta("restart"), error => error.code === 3 && /not running/.test(error.stdout));
+
+// NO_COLOR per no-color.org: any non-empty value disables colour; ASCII when piped.
+assert.equal(noColor({}), false);
+assert.equal(noColor({ NO_COLOR: "" }), false);
+assert.equal(noColor({ NO_COLOR: "1" }), true);
+assert.equal(useColor({ isTTY: true }, {}), true);
+assert.equal(useColor({ isTTY: true }, { NO_COLOR: "1" }), false);
+assert.equal(useColor({ isTTY: false }, {}), false);
+assert.equal(glyphs({ isTTY: true }).brand, "◆");
+assert.equal(glyphs({ isTTY: false }).brand, "*");
+{
+  const piped = await quanta("uninstall", "--dry-run");
+  assert.ok(!/\x1b\[/.test(piped.stdout), "piped output carries no colour");
+  assert.match(piped.stdout, /^\s*\* quanta\s/m, "piped output uses ASCII symbols");
+  assert.equal((piped.stdout.match(/Preview only\. Nothing was removed\./g) ?? []).length, 1, "no duplicated lines when piped");
+}
+{
+  const progress = await exec(process.execPath, [cli, "update", "--check"], { windowsHide: true, env: { ...env, QUANTA_UPDATE_LATEST: pkg.version } });
+  assert.equal((progress.stdout.match(/Check latest release/g) ?? []).length, 1, "piped progress is printed once");
+  assert.ok(!/\x1b\[/.test(progress.stdout), "piped progress carries no colour");
+}
+
+// A listener that never answers: the health probe gives up quickly instead of hanging.
+{
+  const sockets = new Set();
+  const hang = createServer(socket => { sockets.add(socket); socket.on("close", () => sockets.delete(socket)); });
+  await new Promise(resolve => hang.listen(0, "127.0.0.1", resolve));
+  const hangPort = hang.address().port;
+  const started = Date.now();
+  await assert.rejects(quanta("--no-open", "--port", String(hangPort), "--data", join(work, "timeout-data")),
+    error => error.code === 1 && new RegExp(`port ${hangPort} is already in use`).test(error.stderr));
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 5000, `pre-start health check gave up in ${elapsed} ms`);
+  for (const socket of sockets) socket.destroy();
+  hang.close();
+}
 
 // Background start returns once the server is healthy; status and stop manage it.
 {
@@ -58,6 +114,12 @@ await assert.rejects(quanta("status"), error => error.code === 3 && /not running
   assert.ok((await fetch(`http://127.0.0.1:${bgPort}/health`)).ok, "background server answers /health");
   assert.match((await quanta("status")).stdout, new RegExp(`localhost:${bgPort}`));
   assert.match((await quanta("--no-open", "--port", String(bgPort))).stdout, /already|is running/, "a second start reuses the running one");
+  let otherPort = await freePort();
+  while (otherPort === bgPort) otherPort = await freePort();
+  await assert.rejects(quanta("--no-open", "--port", String(otherPort), "--data", join(work, "bg-data")),
+    error => new RegExp(`already running on port ${bgPort}, not ${otherPort}`).test(error.stderr), "a different port is explained");
+  await assert.rejects(quanta("--no-open", "--port", String(bgPort), "--data", join(work, "bg-other-data")),
+    error => /already running with data folder/.test(error.stderr), "a different data folder is explained");
   assert.match((await quanta("stop")).stdout, /Stopped Quanta/);
   let down = false;
   for (let i = 0; i < 40 && !down; i++) { try { await fetch(`http://127.0.0.1:${bgPort}/health`); await new Promise(done => setTimeout(done, 250)); } catch { down = true; } }

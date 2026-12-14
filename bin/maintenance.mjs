@@ -2,12 +2,14 @@
 import { spawn } from "node:child_process";
 import { lstatSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { glyphs, useColor } from "./style.mjs";
 
 export function maintenanceUi(title, out = process.stdout) {
   const tty = Boolean(out.isTTY);
-  const color = tty && !process.env.NO_COLOR;
+  const color = useColor(out);
+  const symbol = glyphs(out);
   const paint = (code, text) => color ? `\x1b[${code}m${text}\x1b[0m` : text;
-  out.write(`\n  ${paint("1;93", "◆ quanta")}  ${title}\n\n`);
+  out.write(`\n  ${paint("1;93", `${symbol.brand} quanta`)}  ${title}\n\n`);
   return {
     note(text) { out.write(`  ${text}\n`); },
     async step(label, action) {
@@ -16,16 +18,17 @@ export function maintenanceUi(title, out = process.stdout) {
       const frames = ["|", "/", "-", "\\"];
       let frame = 0;
       const draw = () => out.write(`\r\x1b[2K  ${paint("93", frames[frame++ % frames.length])} ${label} ${paint("90", elapsed())}`);
-      if (tty) draw(); else out.write(`  … ${label}\n`);
+      // Piped output gets one line per step, written when it finishes.
+      if (tty) draw();
       const timer = tty ? setInterval(draw, 100) : null;
       try {
         const result = await action();
         if (timer) clearInterval(timer);
-        out.write(`${tty ? "\r\x1b[2K" : ""}  ${paint("32", "✓")} ${label} ${paint("90", `(${elapsed()})`)}\n`);
+        out.write(`${tty ? "\r\x1b[2K" : ""}  ${paint("32", symbol.ok)} ${label} ${paint("90", `(${elapsed()})`)}\n`);
         return result;
       } catch (error) {
         if (timer) clearInterval(timer);
-        out.write(`${tty ? "\r\x1b[2K" : ""}  ${paint("31", "✗")} ${label}\n`);
+        out.write(`${tty ? "\r\x1b[2K" : ""}  ${paint("31", symbol.fail)} ${label}\n`);
         throw error;
       }
     },

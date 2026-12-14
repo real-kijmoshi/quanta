@@ -7,12 +7,12 @@ import { documentKind } from "../../shared/document-kind.js";
 // relays them to everyone else on the board over WebSockets.
 import { app, demo, emit, identity, prefs, setPrefs, uid } from "./core.js";
 import { cacheBoard, readCachedBoard } from "./local-cache.js";
-import { queueChanges, acknowledgeChanges, readOutbox } from "./outbox.js";
+import { queueChanges, acknowledgeChanges, readOutbox, readRenames, queueRename, settleRename } from "./outbox.js";
 
 export const state = {
   workspace: { folders: [], boards: [] },
   board: null,
-  status: "idle", // idle | saving | saved | offline | error
+  status: "idle", // idle | saving | saved | offline | error | unsaved
   serverless: false,
 };
 
@@ -133,6 +133,7 @@ export const canRedo = () => redoStack.length > 0;
 const dirty = { objects: new Set(), strokes: new Set(), settings: false };
 
 function markDirty(kind, id) {
+  renameRefused = false; // a new edit moves the status on from "Rename not saved"
   dirty[kind].add(id);
 }
 
@@ -326,6 +327,7 @@ export function setBoardSettings(patch) {
   if (!state.board) return;
   state.board.settings = { ...boardSettings(), ...patch };
   dirty.settings = true;
+  renameRefused = false;
   emit("settings", state.board.settings);
   scheduleSave();
 }
@@ -348,7 +350,17 @@ export async function api(path, options = {}) {
   return response.status === 204 ? null : response.json();
 }
 
+let renameTask = null;
+let renameRetry = null;
+let renameFailure = null; // "offline" | "error" while a retry is due
+let renameRefused = false; // the server rejected a rename for good
+
 function setStatus(status) {
+  // Never claim "Saved" over a rename that is still queued or was refused.
+  if (status === "saved") {
+    if (Object.keys(readRenames()).length) status = renameFailure ?? "saving";
+    else if (renameRefused) status = "rename-failed";
+  }
   state.status = status;
   emit("status", status);
 }
@@ -363,12 +375,10 @@ function normalize(doc) {
 }
 
 /**
- * Fold remote values (a whole board, or a few ids) into the local board.
+ * Fold values (a whole board, or a few ids) into a board document.
  * Newest edit per id wins; local tombstones beat older remote values.
  */
-function mergeRemote(remote) {
-  const local = state.board;
-  if (!local) return;
+function applyChanges(local, remote) {
   const ids = [];
   let ink = false;
   for (const kind of ["objects", "strokes"]) {
@@ -396,11 +406,33 @@ function mergeRemote(remote) {
       ink = true;
     }
   }
-  if (remote.settings) {
-    local.settings = { ...local.settings, ...remote.settings };
-    emit("settings", local.settings);
-  }
+  if (remote.settings) local.settings = { ...local.settings, ...remote.settings };
+  return { ids, ink };
+}
+
+function mergeRemote(remote) {
+  if (!state.board) return;
+  const { ids, ink } = applyChanges(state.board, remote);
+  if (remote.settings) emit("settings", state.board.settings);
   if (ids.length || ink) emit("doc:changed", { ids, ink, remote: true });
+}
+
+/** A board's current contents, including edits still waiting to sync. */
+export async function readBoard(id) {
+  if (state.board?.id === id) return structuredClone(state.board);
+  let doc = null;
+  if (!state.serverless) {
+    doc = await api(`/api/boards/${id}`).catch((error) => {
+      if (error.status) throw error;
+      return null;
+    });
+  }
+  doc ??= await readCachedBoard(id);
+  if (!doc) throw new Error("Could not read that board");
+  doc = normalize(structuredClone(doc));
+  const queued = readOutbox(id);
+  if (queued) applyChanges(doc, queued);
+  return doc;
 }
 
 function takeOps(clear = true) {
@@ -459,8 +491,9 @@ async function performSave() {
   cacheLocally();
   if (state.serverless) {
     const pending = takeOps(false);
-    if (pending && !queueChanges(state.board.id, pending)) emit("cache:failed");
-    setStatus("offline");
+    const kept = !pending || queueChanges(state.board.id, pending);
+    if (!kept) emit("cache:failed");
+    setStatus(kept ? "offline" : "unsaved");
     return;
   }
   const doc = state.board;
@@ -479,7 +512,9 @@ async function performSave() {
       if (result.rejected) mergeRemote(result.rejected);
     }
     if (acknowledgeChanges(doc.id, ops) === false) emit("cache:failed");
-    setStatus("saved");
+    flushRenames(); // the server is reachable; includes renames queued by other tabs
+    // Edits made while the request was in flight are not saved yet.
+    setStatus(dirty.objects.size || dirty.strokes.size || dirty.settings ? "saving" : "saved");
     app.online = true;
     return true;
   } catch (error) {
@@ -530,19 +565,30 @@ app.liveSync = true;
 export async function loadWorkspace() {
   try {
     if (demo) throw new Error("Demo runs without a server");
+    const renaming = flushRenames(); // first, so the listing has the new names
+    if (renaming) await renaming;
     state.workspace = await api("/api/workspace");
     state.serverless = false;
     setPrefs("cache:workspace", state.workspace);
   } catch (error) {
     if (error.status === 401 || error.status === 403) throw error;
+    // A failing server is not the same as no server: without a saved copy of
+    // the workspace, say so instead of presenting an empty local one.
+    if (error.status >= 500 && !prefs("cache:workspace")) throw error;
     state.serverless = true;
     state.workspace = prefs("cache:workspace", { folders: [], boards: [] });
     setStatus("offline");
   }
+  overlayRenames(state.workspace);
   emit("workspace", state.workspace);
   return state.workspace;
 }
 
+/**
+ * Open a board. Returns null, changing nothing, when `id` names a board that
+ * is missing or not shared with this person. Without an id, opens the first
+ * board or makes one.
+ */
 export async function openBoard(id) {
   if (state.board && (saving || dirty.objects.size || dirty.strokes.size || dirty.settings)) {
     await flushSave();
@@ -550,15 +596,22 @@ export async function openBoard(id) {
   }
   let doc = null;
   let cachedFallback = state.serverless;
+  let unreachable = false;
   if (!state.serverless && id) {
+    const renaming = flushRenames();
+    if (renaming) await renaming;
     doc = await api(`/api/boards/${id}`).catch((error) => {
-      if (!error.status) { cachedFallback = true; setStatus("offline"); return null; }
-      if (error.status === 403) return null;
-      if (error.status !== 404) throw error;
-      return null;
+      if (!error.status) { cachedFallback = unreachable = true; setStatus("offline"); return null; }
+      if (error.status === 403 || error.status === 404) return null;
+      throw error;
     });
   }
   if (cachedFallback) doc ??= await readCachedBoard(id);
+  if (!doc && id) {
+    if (unreachable) throw new Error("Can't reach the server, and this board has no copy on this device.");
+    // Never swap in, or create, a different board for a link that leads nowhere.
+    if (!state.serverless || !state.workspace.boards.some((item) => item.id === id)) return null;
+  }
   if (!doc) {
     if (state.serverless) {
       doc = {
@@ -572,12 +625,13 @@ export async function openBoard(id) {
       };
     } else {
       const first = state.workspace.boards[0];
-      if (first && first.id !== id) return openBoard(first.id);
+      if (first) return openBoard(first.id);
       doc = await api("/api/boards", { method: "POST", body: { name: "Untitled board", folderId: state.workspace.access?.folderId ?? null } });
       await loadWorkspace();
     }
   }
   state.board = normalize(doc);
+  state.board.name = nameFor(doc.id, doc.name);
   const row = state.workspace.boards.find((item) => item.id === doc.id);
   if (row && row.kind !== doc.kind) {
     row.kind = doc.kind;
@@ -640,17 +694,80 @@ export async function importBoard(name, doc) {
   });
 }
 
-export async function renameBoard(id, name) {
-  if (state.board?.id === id) state.board.name = name;
-  emit("board:renamed", { id, name });
-  if (state.serverless) {
-    const row = state.workspace.boards.find((b) => b.id === id);
-    if (row) row.name = name;
+// A rename is journaled before it is sent, like any other edit. Until the server
+// accepts it, the queued name beats every name the server reports.
+const nameFor = (id, name) => readRenames()[id] ?? name;
+
+function overlayRenames(workspace) {
+  for (const row of workspace.boards) row.name = nameFor(row.id, row.name);
+  return workspace;
+}
+
+function showName(id, name) {
+  const row = state.workspace.boards.find((b) => b.id === id);
+  if (row) {
+    row.name = name;
     setPrefs("cache:workspace", state.workspace);
-    emit("workspace", state.workspace);
+  }
+  if (!state.board) return; // still starting up: the listing and board load next
+  if (state.board.id === id) state.board.name = name;
+  emit("board:renamed", { id, name });
+  emit("workspace", state.workspace);
+}
+
+export async function renameBoard(id, name) {
+  renameRefused = false;
+  // The website demo has no server to send this to, now or later.
+  if (!demo && !queueRename(id, name)) emit("cache:failed");
+  showName(id, name);
+  if (state.serverless) return; // the next successful load sends it
+  if (state.status !== "offline") setStatus("saving");
+  await flushRenames();
+}
+
+/** Send queued renames. Returns null when there is nothing to wait for. */
+function flushRenames() {
+  if (!renameTask && Object.keys(readRenames()).length) {
+    renameTask = sendRenames().finally(() => { renameTask = null; });
+  }
+  return renameTask;
+}
+
+async function sendRenames() {
+  clearTimeout(renameRetry);
+  const failed = new Map();
+  const next = () => Object.entries(readRenames()).find(([id]) => !failed.has(id));
+  for (let entry = next(); entry; entry = next()) {
+    const [id, name] = entry;
+    try {
+      await api(`/api/boards/${id}`, { method: "PATCH", body: { name } });
+      settleRename(id, name);
+    } catch (error) {
+      if (readRenames()[id] !== name) continue; // replaced or deleted meanwhile
+      // Sign-in, timeouts, conflicts and rate limits pass; other 4xx do not.
+      if (error.status >= 400 && error.status < 500 && ![401, 408, 409, 425, 429].includes(error.status)) {
+        settleRename(id, name);
+        await refuseRename(id, name, error);
+      } else failed.set(id, error.status ? "error" : "offline");
+    }
+  }
+  if (failed.size) {
+    renameFailure = [...failed.values()].at(-1);
+    setStatus(renameFailure);
+    renameRetry = setTimeout(flushRenames, 2500);
     return;
   }
-  await api(`/api/boards/${id}`, { method: "PATCH", body: { name } }).catch(() => {});
+  const settled = state.status === "saving" || (state.status === renameFailure && app.online !== false);
+  renameFailure = null;
+  if (settled && !state.serverless && !saving && !dirty.objects.size && !dirty.strokes.size && !dirty.settings) setStatus("saved");
+}
+
+async function refuseRename(id, name, error) {
+  renameRefused = true;
+  setStatus("rename-failed");
+  emit("rename:failed", { id, name, message: error.message });
+  const fresh = await api(`/api/boards/${id}`).catch(() => null);
+  if (fresh) showName(id, nameFor(id, fresh.name));
 }
 
 export async function moveBoard(id, folderId) {
@@ -660,9 +777,17 @@ export async function moveBoard(id, folderId) {
   await loadWorkspace();
 }
 
+// Boards this tab is deleting itself; their "deleted" event is not news.
+const leaving = new Set();
+
 export async function deleteBoard(id) {
   if (state.board?.id === id && await flushSave() === false) throw new Error("Save failed. Reconnect before deleting this board.");
-  if (!state.serverless) await api(`/api/boards/${id}`, { method: "DELETE" });
+  if (!state.serverless) {
+    leaving.add(id);
+    try { await api(`/api/boards/${id}`, { method: "DELETE" }); }
+    catch (error) { leaving.delete(id); throw error; }
+    settleRename(id, readRenames()[id]);
+  }
   state.workspace.boards = state.workspace.boards.filter((b) => b.id !== id);
   setPrefs("cache:workspace", state.workspace);
   emit("workspace", state.workspace);
@@ -674,6 +799,7 @@ export async function deletedBoards() {
 
 export async function restoreBoard(id) {
   const restored = await api(`/api/boards/${id}/restore`, { method: "POST" });
+  leaving.delete(id);
   await loadWorkspace();
   return restored;
 }
@@ -767,6 +893,12 @@ function connectSync() {
     clearTimeout(heartbeatTimer);
     app.online = false;
     setStatus("offline");
+    // Who is here is unknown until the next "hello".
+    for (const id of [...app.peers.keys()]) {
+      app.peers.delete(id);
+      emit("peer:left", id);
+    }
+    emit("peers");
     connection.close();
     retrySync(boardId);
   };
@@ -806,29 +938,34 @@ function connectSync() {
     } else if (payload.type === "board" && payload.board?.id === boardId) {
       metadataVersion += 1;
       mergeRemote(payload.board);
-      if (payload.board.name !== state.board.name) {
-        state.board.name = payload.board.name;
-        emit("board:renamed", { id: boardId, name: payload.board.name });
+      const name = nameFor(boardId, payload.board.name);
+      if (name !== state.board.name) {
+        state.board.name = name;
+        emit("board:renamed", { id: boardId, name });
       }
     } else if (payload.type === "meta" && payload.boardId === boardId) {
       metadataVersion += 1;
       if ("folderId" in payload) state.board.folderId = payload.folderId;
-      if (payload.name && payload.name !== state.board.name) {
-        state.board.name = payload.name;
-        emit("board:renamed", { id: boardId, name: payload.name });
+      const name = payload.name && nameFor(boardId, payload.name);
+      if (name && name !== state.board.name) {
+        state.board.name = name;
+        emit("board:renamed", { id: boardId, name });
       }
       if (payload.settings) mergeRemote({ settings: payload.settings });
     } else if (payload.type === "workspace") {
-      state.workspace = payload.workspace;
+      state.workspace = overlayRenames(payload.workspace);
       emit("workspace", state.workspace);
     } else if (payload.type === "board-deleted" && payload.id === boardId) {
-      emit("board:gone", payload.id);
+      if (!leaving.has(payload.id)) emit("board:gone", payload.id);
     } else if (payload.type === "presence") {
       const previous = app.peers.get(payload.peer.id);
       app.peers.set(payload.peer.id, { ...previous, ...payload.peer });
       emit("peer:update", payload.peer);
+      if (!previous) emit("peer:joined", { ...payload.peer });
       if (!previous || previous.name !== payload.peer.name || previous.color !== payload.peer.color) emit("peers");
     } else if (payload.type === "presence-left") {
+      const gone = app.peers.get(payload.id);
+      if (gone) emit("peer:departed", { ...gone });
       app.peers.delete(payload.id);
       emit("peer:left", payload.id);
       emit("peers");
@@ -841,6 +978,10 @@ function connectSync() {
     lastPresence = 0;
     sendPresence({}, { urgent: true });
     try {
+      // Before the snapshot, so that it already carries the new name.
+      const renaming = flushRenames();
+      if (renaming) await renaming;
+      if (source !== connection || state.board?.id !== boardId) return;
       const version = metadataVersion;
       const fresh = await api(`/api/boards/${boardId}`);
       if (source !== connection || state.board?.id !== boardId) return;
@@ -849,9 +990,10 @@ function connectSync() {
       mergeRemote(fresh);
       if (version === metadataVersion) {
         state.board.folderId = fresh.folderId;
-        if (state.board.name !== fresh.name) {
-          state.board.name = fresh.name;
-          emit("board:renamed", { id: boardId, name: fresh.name });
+        const name = nameFor(boardId, fresh.name);
+        if (state.board.name !== name) {
+          state.board.name = name;
+          emit("board:renamed", { id: boardId, name });
         }
       }
       state.board.rev = Math.max(state.board.rev ?? 0, fresh.rev ?? 0);
@@ -863,7 +1005,7 @@ function connectSync() {
     } catch (error) {
       if (source !== connection) return;
       if (error.status === 401 || error.status === 403) { source = null; clearTimeout(heartbeatTimer); connection.close(); location.reload(); }
-      else if (error.status === 404) { source = null; clearTimeout(heartbeatTimer); connection.close(); emit("board:gone", boardId); }
+      else if (error.status === 404) { source = null; clearTimeout(heartbeatTimer); connection.close(); if (!leaving.has(boardId)) emit("board:gone", boardId); }
       else disconnected();
     }
   }

@@ -1,11 +1,12 @@
 // Boot order: view and layers first, then chrome, then load the board.
-import { demo, on, prefs, setPrefs, toast, setIdentity, el } from "./core.js";
+import { demo, on, prefs, setPrefs, toast, setIdentity } from "./core.js";
 import { api, createBoard, importBoard, loadWorkspace, openBoard, state } from "./doc.js";
 import { fitRect, mountView, restoreView, shellRect } from "./view.js";
 import { mountInk } from "./ink.js";
 import { mountObjects } from "./objects.js";
 import { mountCanvas, setMode } from "./canvas.js";
-import { mountUi } from "./ui.js";
+import { mountUi, promptName } from "./ui.js";
+import { showAccessScreen, showMissingBoard, showStartupError } from "./screens.js";
 import { mountPresent } from "./present.js";
 import { mountAgent } from "./agent.js";
 import { ensureKatex } from "./rich.js";
@@ -87,15 +88,19 @@ async function boot() {
   if (state.workspace.access?.name) setIdentity({ name: state.workspace.access.name });
   const seeded = demo ? await seedDemo() : null;
   const requested = new URL(location.href).searchParams.get("board");
-  const known = state.workspace.boards.some((b) => b.id === requested);
   const last = prefs("lastBoard");
-  const target = (known && requested) || (state.workspace.boards.some((b) => b.id === last) && last) || state.workspace.boards[0]?.id;
-  await openBoard(target);
+  const fallback = () => (state.workspace.boards.some((b) => b.id === last) && last) || state.workspace.boards[0]?.id;
+  // A link to a board that is not there gets a notice, never a silent swap.
+  if (!requested || !(await openBoard(requested))) {
+    const chosen = requested ? await showMissingBoard(state.workspace.boards) : null;
+    if (!chosen || !(await openBoard(chosen))) await openBoard(fallback());
+  }
   restoreView(state.board.id);
   // A phone opens the demo on the hub's `focus` area (its welcome column)
   // rather than a postage stamp of the whole board.
   if (seeded?.focus && seeded.id === state.board.id && shellRect().width < 700) fitRect(seeded.focus, 12);
   setMode("select");
+  promptName();
 
   if (demo) {
     toast("You're trying Quanta in your browser. Boards stay on this device; install it for files, sharing, and AI");
@@ -111,22 +116,8 @@ async function boot() {
 }
 
 boot().catch((error) => {
-  document.body.classList.remove("booting");
   console.error(error);
   if (error.status === 401) { location.reload(); return; }
-  if (error.status === 403) {
-    document.querySelector("#app").hidden = true;
-    const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
-    document.body.append(el("section", { class: "access-screen" }, [
-      el("span", { class: "brand-mark", text: "q" }),
-      el("h1", { text: "A space by invitation" }),
-      el("p", { text: "This Quanta is private. Ask the person who sent you this address for an invite link: in Quanta they open the board and choose Share → Create invite link. If you used an invite link, it may have been revoked." }),
-      local ? el("button", { class: "solid-btn", text: "Return to my workspace", onclick: async () => { await api("/api/access", { method: "DELETE" }); location.reload(); } }) : null,
-    ]));
-    return;
-  }
-  const message = document.createElement("pre");
-  message.className = "boot-error";
-  message.textContent = `Quanta failed to start: ${error.message}`;
-  document.body.prepend(message);
+  if (error.status === 403) return showAccessScreen();
+  showStartupError(error);
 });

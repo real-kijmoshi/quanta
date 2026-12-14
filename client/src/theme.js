@@ -19,9 +19,9 @@ const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
 export function themeChoice() {
   try {
     const saved = localStorage.getItem(KEY);
-    return THEMES.some(([id]) => id === saved) ? saved : "paper";
+    return THEMES.some(([id]) => id === saved) ? saved : "system";
   } catch {
-    return "paper";
+    return "system";
   }
 }
 

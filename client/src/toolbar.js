@@ -61,13 +61,36 @@ export function mountToolbar() {
   bar.after(popover);
   bar.addEventListener("contextmenu", (event) => { event.preventDefault(); emit("settings:open", "canvas"); });
   document.addEventListener("pointerdown", (event) => { if (!popover.hidden && !event.target.closest("#toolsMore, #moreToolsBtn")) closePopover(); });
-  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !popover.hidden) closePopover(); });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || popover.hidden) return;
+    closePopover();
+    more.focus();
+  });
   window.addEventListener("resize", closePopover);
   // Side docks place the ink options next to the bar, whatever its width.
-  new ResizeObserver(() => document.body.style.setProperty("--dock-w", `${bar.offsetWidth}px`)).observe(bar);
+  const sized = new ResizeObserver(() => {
+    document.body.style.setProperty("--dock-w", `${bar.offsetWidth}px`);
+    stackBars();
+  });
+  sized.observe(bar);
+  const shell = bar.closest(".canvas-shell");
+  if (shell) sized.observe(shell);
   on("mode", markMore);
   phone?.addEventListener("change", applyLayout);
   applyLayout();
+}
+
+// Lift the zoom and help controls above a bottom dock that would cover them.
+function stackBars() {
+  const shell = bar.closest(".canvas-shell");
+  if (!shell) return;
+  const tools = bar.getBoundingClientRect();
+  const edge = (selector, side) => shell.querySelector(selector)?.getBoundingClientRect()[side];
+  const zoomLeft = edge(".zoom-bar", "left");
+  const helpRight = edge(".help-hint", "right");
+  const crowded = (document.body.dataset.dock ?? "bottom") === "bottom"
+    && ((zoomLeft && tools.right > zoomLeft - 8) || (helpRight && tools.left < helpRight + 8));
+  shell.classList.toggle("bars-stacked", Boolean(crowded));
 }
 
 function applyLayout() {

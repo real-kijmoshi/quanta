@@ -28,7 +28,7 @@ export async function lockWorkspace(directory) {
         }
         if (error.code !== 'EPERM') throw error;
       }
-      throw new Error(`This workspace is already open in Quanta process ${pid}. Use the existing server.`);
+      throw Object.assign(new Error(`This workspace is already open in Quanta process ${pid}. Use the existing server.`), { code: 'QUANTA_LOCKED', pid });
     }
   }
   throw new Error('Could not acquire workspace lock');

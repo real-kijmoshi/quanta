@@ -16,6 +16,8 @@ async function fixture(name) {
   const app = join(home, "app");
   await mkdir(app, { recursive: true });
   await cp(join(root, "bin"), join(app, "bin"), { recursive: true });
+  await mkdir(join(app, "server"), { recursive: true });
+  await cp(join(root, "server", "startup.mjs"), join(app, "server", "startup.mjs"));
   await cp(join(root, "package.json"), join(app, "package.json"));
   await mkdir(join(home, "data"));
   await writeFile(join(home, "data", "board.json"), '{"keep":true}');
@@ -38,8 +40,8 @@ try {
   const ui = maintenanceUi("Update", { write: text => { output += text; }, isTTY: false });
   await ui.step("Download", async () => {});
   await assert.rejects(ui.step("Install", async () => { throw new Error("failed"); }));
-  assert.match(output, /✓ Download/);
-  assert.match(output, /✗ Install/);
+  assert.match(output, /\[ok\] Download/);
+  assert.match(output, /\[x\] Install/);
   assert.doesNotMatch(output, /\x1b/);
   await assert.rejects(runMaintenance(process.execPath, ["-e", "console.error('useful diagnostic');process.exit(7)"]), /code 7[\s\S]*useful diagnostic/);
 
@@ -92,7 +94,7 @@ esac
     const result = await exec(process.execPath, [join(npmApp, "bin", "quanta.mjs"), "uninstall", "--yes"], {
       env: { ...f.env, PATH: `${mockBin}:${process.env.PATH}`, TEST_NPM_ROOT: globalRoot },
     });
-    assert.match(result.stdout, /✓ Remove global npm package/);
+    assert.match(result.stdout, /\[ok\] Remove global npm package/);
     assert.equal(await exists(npmApp), false);
     assert.ok(await exists(join(f.home, "data", "board.json")));
   }
@@ -106,9 +108,10 @@ esac
       env: { ...f.env, QUANTA_UPDATE_LATEST: "99.0.0", INSTALLER_SCRIPT: script, INSTALLER_STATUS: status },
     });
     await assert.rejects(run("", "503"), error => /Download installer/.test(error.stdout) && /HTTP 503/.test(error.stderr));
-    await assert.rejects(run("echo 'dependency failure' >&2\nexit 4\n"), error => /✗ Install release/.test(error.stdout) && /dependency failure/.test(error.stderr));
+    await assert.rejects(run("echo 'dependency failure' >&2\nexit 4\n"), error => /\[x\] Install release/.test(error.stdout) && /dependency failure/.test(error.stderr));
     await assert.rejects(run("exit 0\n"), error => /expected 99.0.0/.test(error.stderr));
     // Start a real background workspace with an external data directory.
+    await rm(join(f.app, "server"), { recursive: true, force: true });
     for (const name of ["server", "client", "shared", "node_modules"]) {
       await symlink(join(root, name), join(f.app, name), "dir");
     }
@@ -122,9 +125,9 @@ esac
     assert.equal(runInfo.data, data);
     const script = `node -e 'const fs=require("fs");const p=process.env.QUANTA_HOME+"/app/package.json";const v=JSON.parse(fs.readFileSync(p));v.version="99.0.0";fs.writeFileSync(p,JSON.stringify(v))'\n`;
     const done = await run(script);
-    assert.match(done.stdout, /✓ Verify installed version/);
+    assert.match(done.stdout, /\[ok\] Verify installed version/);
     assert.match(done.stdout, /Updated to Quanta 99.0.0/);
-    assert.match(done.stdout, /✓ Restart workspace/);
+    assert.match(done.stdout, /\[ok\] Restart workspace/);
     assert.equal(JSON.parse(await readFile(join(f.home, "run.json"), "utf8")).data, data);
     assert.ok((await fetch(`http://127.0.0.1:${port}/health`)).ok);
     // Uninstall also stops that real server before removing the app.

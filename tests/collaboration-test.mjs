@@ -51,6 +51,7 @@ const context = vm.createContext({
   emit: (...args) => events.push(args), prefs: () => null, setPrefs() {}, uid: (prefix) => `${prefix}_test`,
   cacheBoard: async () => {}, readCachedBoard: async () => null,
   queueChanges: () => true, acknowledgeChanges() {}, readOutbox: () => null,
+  readRenames: () => ({}), queueRename: () => true, settleRename() {},
   structuredClone, console, AbortSignal, URL,
   location: { href: "https://tunnel.test/", protocol: "https:", reload() { events.push(["reload"]); } },
   window: { addEventListener() {} }, document: { addEventListener() {} },

@@ -2,11 +2,21 @@
 
 ## Unreleased
 
+- Redesigned everything around the board; the canvas and its tools behave as before. One set of design tokens for colour, type, space, radius and shadow, readable contrast in both themes, and shared breakpoints so nothing overlaps on narrow screens.
+- The theme now follows the system until you choose one.
+- Sidebar: visible **New board** and **New folder** buttons, search, filters, recent boards, readable details and an actions menu on every board and folder.
+- One **Share** dialog: board link with a copy button that also works on plain-HTTP network addresses, a clear warning with commands when the server is only reachable from this computer, an explicit choice of this board or a folder for each invitation, live people and access lists, join and leave notices, and a confirmation before leaving a shared folder.
+- Accessibility: every overlay is a modal dialog that keeps focus and returns it; toolbar, history, zoom and shortcuts are reachable with Tab; the command palette is a combobox; controls have text names.
+- A link to a missing board says so instead of opening another board. Startup failures show a screen with **Retry**. The first-run name prompt can be skipped.
 - Website demo rebuilt around nine showcase boards: a **Start here** hub with live portal windows, block on a ramp (the trailer sketch), projectile motion, Taylor series & calculus, waves & signals, vectors & data, a study-plan flowchart, a thermodynamics notebook with flashcards, and revision slides for Present mode. Boards use handwritten ink, highlighter, comment threads, sliders, connectors and task lists.
 - Demo code cards open with their real output and figures already on them (`npm run demo:bake` reruns them with the app's own JavaScript worker and Python harness). Returning visitors get new demo boards when the set changes, without touching their own.
+- Fixed: renaming a board while offline was lost on reconnect while the status said **Saved**. Renames are now kept until the server accepts them, and a refused rename shows an error.
 - Fixed: shape labels were only visible while editing, and shape colours had no effect.
 - Fixed: Present mode left the board squeezed into the sidebar's column.
 - Fixed: portal windows and the board switcher preview stayed blank without a server (website demo, local-only mode).
+- Server startup prints one summary: absolute data folder with the board count, the app and MCP URLs on the same host, the share URL when sharing, unique code-card languages, and next steps. A busy port, an unwritable data folder, a workspace open in another process, or an invalid `PORT` each stop with one actionable line and exit 1; the port is checked before anything is written to disk.
+- `quanta` help is aligned and gains an Examples section, `-v`/`--version`, documented exit codes, and per-command `--help`. Missing option values (`quanta: --port needs a value`) and unknown options (`unknown option --prot. Did you mean --port?`) fail with exit 2. Starting with a different `--port` or `--data` than a running workspace explains how to switch; `restart` no longer starts a stopped workspace; `uninstall --dry-run` exits 0 in a source checkout; health checks are bounded.
+- Colour and symbols follow one rule: any non-empty `NO_COLOR` disables colour, non-TTY output uses ASCII, and piped progress is printed once. README documents `QUANTA_HOME`, `QUANTA_OWNER_TOKEN`, `QUANTA_OPENAI_MODEL` and `QUANTA_NO_UI`; the self-hosting guide uses installed `quanta backup`.
 
 ## 0.13.1
 

@@ -1,12 +1,13 @@
 // Workspace chrome stays off the pointer hot path. Document summaries are
 // coalesced; overview DOM is built only when its panel is visible.
 import { isNotebook } from "../../shared/document-kind.js";
-import { $, $$, app, el, emit, identity, initials, on, prefs, setPrefs } from "./core.js";
+import { $, $$, app, el, emit, identity, initials, on, peerStyle, prefs } from "./core.js";
 import { objectList, state } from "./doc.js";
 import { createObjectAt, select } from "./objects.js";
 import { setMode } from "./canvas.js";
 import { centerOn, fitBoard, screenToWorld, shellRect, view } from "./view.js";
 import { runCommand, toggleFollow, togglePanel } from "./ui.js";
+import { toggleStar } from "./sidebar.js";
 import { searchableObjectText } from "../../shared/content-search.js";
 
 export function mountWorkspace() {
@@ -19,14 +20,9 @@ export function mountWorkspace() {
   $("#teamInvite").onclick = () => runCommand("share");
   $("#overviewSearch").oninput = renderOverview;
   $("#favoriteBoardBtn").onclick = () => {
-    if (!state.board) return;
-    const ids = new Set(prefs("starredBoards", []));
-    if (ids.has(state.board.id)) ids.delete(state.board.id);
-    else ids.add(state.board.id);
-    setPrefs("starredBoards", [...ids]);
-    renderStar();
-    emit("boards:starred");
+    if (state.board) toggleStar(state.board.id);
   };
+  on("boards:starred", renderStar);
   $$("[data-board-filter]").forEach((button) => {
     button.onclick = () => {
       $$("[data-board-filter]").forEach((item) => {
@@ -62,6 +58,7 @@ export function mountWorkspace() {
   });
   on("workspace", () => { $("#workspaceBoardCount").textContent = state.workspace.boards.length; });
   on("peers", renderTeam);
+  on("status", renderTeam);
   on("identity", renderTeam);
   on("follow", renderTeam);
   on("panel:open", (id) => {
@@ -82,7 +79,6 @@ export function mountWorkspace() {
 function renderStar() {
   const active = prefs("starredBoards", []).includes(state.board?.id);
   const button = $("#favoriteBoardBtn");
-  button.textContent = active ? "★" : "☆";
   button.classList.toggle("starred", active);
   button.setAttribute("aria-pressed", String(active));
   button.setAttribute("aria-label", active ? "Unstar this board" : "Star this board");
@@ -102,16 +98,18 @@ function renderSummary() {
 
 function renderTeam() {
   const peers = [...app.peers.values()];
+  const paused = !state.serverless && state.status === "offline";
   $("#teamBtn").hidden = !peers.length;
   $("#teamCount").textContent = peers.length ? `${peers.length + 1} online` : "Just you";
+  $("#teamBtn").setAttribute("aria-label", `People on this board (${peers.length + 1})`);
   if ($("#teamPanel").hidden) return;
   const person = (peer, self = false) => el("div", { class: "team-person" }, [
-    el("span", { class: "team-avatar", style: `--peer:${peer.color}`, text: initials(peer.name) }),
+    el("span", { class: "team-avatar", style: peerStyle(peer.color), "aria-hidden": "true", text: initials(peer.name) }),
     el("div", { class: "team-person-name" }, [el("strong", { text: `${peer.name}${self ? " (you)" : ""}` }), el("small", { text: self ? "You" : "Online" })]),
     self ? el("span", { class: "team-you", text: "You" }) : el("button", { class: `ghost-btn small${app.following === peer.id ? " is-following" : ""}`, text: app.following === peer.id ? "Following" : "Follow", "aria-label": `${app.following === peer.id ? "Stop following" : "Follow"} ${peer.name}`, onclick: () => toggleFollow(peer.id) }),
   ]);
   $("#teamList").replaceChildren(person(identity(), true), ...peers.map((peer) => person(peer)));
-  if (!peers.length) $("#teamList").append(el("p", { class: "panel-empty", text: "No other collaborators on this board." }));
+  if (!peers.length) $("#teamList").append(el("p", { class: "panel-empty", text: paused ? "Reconnecting. Who else is here is unknown right now." : "No one else is on this board." }));
 }
 
 function renderOverview() {

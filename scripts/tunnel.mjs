@@ -34,7 +34,7 @@ async function findCloudflared() {
   if (existsSync(local)) return local;
   const asset = releaseAsset();
   if (!asset) throw new Error(`No cloudflared build for ${process.platform}/${process.arch}. Install it yourself and retry.`);
-  console.log(`Downloading cloudflared (${asset}) into ${binDir} …`);
+  console.log(`Downloading cloudflared (${asset}) into ${binDir} ${process.stdout.isTTY ? "…" : "..."}`);
   const response = await fetch(`https://github.com/cloudflare/cloudflared/releases/latest/download/${asset}`);
   if (!response.ok) throw new Error(`cloudflared download failed (HTTP ${response.status}).`);
   mkdirSync(binDir, { recursive: true });
@@ -83,7 +83,7 @@ const onOutput = data => {
     const ownerUrl = `${publicUrl}/#owner=${ownerToken}`;
     console.log(`\nPublic URL: ${publicUrl}`);
     console.log(`Owner URL:  ${ownerUrl}`);
-    console.log("\nOpen the Owner URL to manage the workspace from another device. To let a friend in, open a board and use Share → Create invite link; the bare Public URL only shows a private page.\n");
+    console.log(`\nOpen the Owner URL to manage the workspace from another device. To let a friend in, open a board and use Share ${process.stdout.isTTY ? "→" : ">"} Create invite link; the bare Public URL only shows a private page.\n`);
     recordLinks({ publicUrl, ownerUrl });
     // 2. Start the server, allowing exactly this tunnel hostname and recognizing
     //    the private owner link so the operator keeps owner access through the tunnel.

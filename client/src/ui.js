@@ -1,10 +1,10 @@
-import { isNotebook } from "../../shared/document-kind.js";
-// Chrome: sidebar, topbar, tool bars, ink options, pages, sharing, comments,
+// Chrome: topbar, tool bars, ink options, pages, sharing, comments,
 // command palette, clipboard, drag and drop, and keyboard shortcuts.
 import {
   $,
   $$,
   app,
+  colorName,
   copyText,
   demo,
   download,
@@ -14,38 +14,32 @@ import {
   initials,
   on,
   PEER_COLORS,
+  peerStyle,
   prefs,
   relativeTime,
   setIdentity,
   setPrefs,
+  slug,
   toast,
   uid,
 } from "./core.js";
 import {
-  api,
   addObject,
   boardSettings,
   canRedo,
   canUndo,
   createBoard,
-  createFolder,
   deleteBoard,
   deletedBoards,
   restoreBoard,
-  deleteFolder,
   duplicateObjects,
   flushSave,
   importBoard,
-  loadWorkspace,
-  moveBoard,
   object,
   objectList,
-  openBoard,
   redo,
   removeObjects,
   renameBoard,
-  renameFolder,
-  searchWorkspace,
   setBoardSettings,
   state,
   undo,
@@ -68,8 +62,15 @@ import { setMode, toggleStickyTool } from "./canvas.js";
 import { addPage, goToPage, importPdf, insertImage, pages, printPages, TEMPLATES, templateDoc } from "./notebook.js";
 import { runCodeObject } from "./run.js";
 import { startPresentation } from "./present.js";
-import { editFolder, folderTree, shareFolder } from "./folders.js";
-import { centerOn, fitBoard, restoreView, screenToWorld, setZoom, shellRect, view, zoomBy } from "./view.js";
+import { closeMenu, closeModal, createDialog, openModal, trapTab } from "./dialog.js";
+import { account } from "./account.js";
+import { icon } from "./icons.js";
+import { mountSidebar, switchBoard, toggleStar } from "./sidebar.js";
+import { copyBoardLink, openShare } from "./share.js";
+import { openDefaultBoard } from "./screens.js";
+
+export { switchBoard };
+import { centerOn, fitBoard, screenToWorld, setZoom, shellRect, view, zoomBy } from "./view.js";
 
 const TOOL_KEYS = {
   v: "select",
@@ -100,6 +101,7 @@ export function mountUi() {
     cacheWarningShown = true;
     toast("Local recovery storage is unavailable. Keep the server running and export a board copy.", "warn");
   });
+  on("rename:failed", ({ name, message }) => toast(`Couldn’t rename to “${name}”: ${message}`, "bad"));
   on("recovery:pending", () => toast("Recovered local edits. They will sync when the server is available."));
   mountSidebar();
   mountTopbar();
@@ -107,7 +109,6 @@ export function mountUi() {
   mountZoom();
   mountComments();
   mountPages();
-  mountShare();
   mountTemplates();
   mountPalette();
   mountOverlays();
@@ -115,24 +116,21 @@ export function mountUi() {
   mountClipboard();
   mountDrop();
 
-  on("workspace", renderSidebar);
   on("board:opened", () => {
-    renderSidebar();
     renderTopbar();
     renderComments();
     renderPages();
   });
-  on("board:renamed", () => {
-    renderTopbar();
-    renderSidebar();
-  });
+  on("board:renamed", renderTopbar);
   on("status", renderStatus);
   on("peers", renderPeers);
   on("peer:update", scheduleCursors);
   on("peer:left", scheduleCursors);
   on("follow", renderFollow);
   on("view", () => {
-    $("#zoomLabel").textContent = `${Math.round(view.zoom * 100)}%`;
+    const zoom = `${Math.round(view.zoom * 100)}%`;
+    $("#zoomLabel").textContent = zoom;
+    $("#zoomLabel").setAttribute("aria-label", `Zoom ${zoom}, reset to 100%`);
     scheduleCursors();
   });
   on("history", renderHistoryButtons);
@@ -157,247 +155,32 @@ export function mountUi() {
     setTimeout(() => $(`#commentList [data-thread="${id}"] textarea`)?.focus(), 0);
   });
   on("board:gone", () => {
-    toast("This board is no longer available");
-    openBoard(state.workspace.boards[0]?.id);
+    toast("This board was deleted or is no longer shared with you", "warn");
+    openDefaultBoard().catch((error) => toast(error.message, "bad"));
   });
+  const who = (peer) => (peer.name && peer.name !== "You" ? peer.name : "Someone");
+  on("peer:joined", (peer) => toast(`${who(peer)} joined this board`));
+  on("peer:departed", (peer) => toast(`${who(peer)} left this board`));
 
   renderMe();
   renderToolState();
   renderHistoryButtons();
   renderBackgroundChoices();
+}
+
+/** First run: ask for a name once the workspace is actually on screen. */
+export function promptName() {
   // Names only matter to collaborators, and the website demo has none.
-  if (!demo && !prefs("identity:named")) setTimeout(() => { if (state.workspace.access?.owner !== false) openNameSheet(); }, 400);
-}
-
-// -------------------------------------------------------------------- sidebar
-
-function setSidebarHidden(collapsed) {
-  $("#app").classList.toggle("sidebar-hidden", collapsed);
-  const sidebar = $("#sidebar");
-  if (collapsed && sidebar.contains(document.activeElement)) $("#sidebarToggle").focus();
-  sidebar.inert = collapsed;
-  sidebar.setAttribute("aria-hidden", String(collapsed));
-  $("#sidebarToggle").setAttribute("aria-expanded", String(!collapsed));
-  $("#sidebarToggle").setAttribute("aria-controls", "sidebar");
-  setTimeout(() => window.dispatchEvent(new Event("resize")), 180);
-}
-
-function mountSidebar() {
-  $("#newBoardBtn").addEventListener("click", () => openNewFile());
-  $("#newFolderBtn").addEventListener("click", async () => {
-    if (state.serverless) return toast("Folders need the local server running");
-    editFolder();
-  });
-  $("#sidebarToggle").addEventListener("click", () => {
-    const collapsed = !$("#app").classList.contains("sidebar-hidden");
-    setSidebarHidden(collapsed);
-    setPrefs("sidebarHidden", collapsed);
-  });
-  setSidebarHidden(prefs("sidebarHidden", window.innerWidth < 900));
-
-  const search = $("#searchInput");
-  let timer = null;
-  search.addEventListener("input", () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => renderSearch(search.value.trim()), 180);
-  });
-  search.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      search.value = "";
-      renderSidebar();
-      search.blur();
-    }
-    event.stopPropagation();
-  });
-}
-
-export async function switchBoard(id) {
-  if (id === state.board?.id) return;
-  await flushSave();
-  await openBoard(id);
-  restoreView(id);
-  if (window.innerWidth < 700) setSidebarHidden(true);
-}
-
-function boardRow(row) {
-  const active = row.id === state.board?.id;
-  const node = el(
-    "button",
-    { class: `board-row${active ? " active" : ""}`, dataset: { board: row.id, kind: isNotebook(row) ? "notebook" : "board" }, "aria-current": active ? "page" : null, title: `${row.name} · ${isNotebook(row) ? "Notebook" : "Board"}`, draggable: "true" },
-    [
-      el("span", { class: "file-kind-icon", "aria-hidden": "true", text: isNotebook(row) ? "▤" : "▧" }),
-      el("span", { class: "row-main" }, [
-        el("strong", { text: row.name }),
-        el("small", { text: `${isNotebook(row) ? `Notebook · ${row.pages ?? 0} ${row.pages === 1 ? "page" : "pages"}` : `Board · ${row.objects ?? 0} ${row.objects === 1 ? "card" : "cards"}`} · ${row.strokes ?? 0} ${row.strokes === 1 ? "stroke" : "strokes"} · ${relativeTime(row.updatedAt)}` }),
-      ]),
-      el("span", { class: "row-menu", dataset: { act: "menu" }, text: "⋯", title: "Board actions" }),
-    ],
-  );
-  node.addEventListener("click", async (event) => {
-    if (event.target.dataset.act === "menu") {
-      event.stopPropagation();
-      boardMenu(row, node);
-      return;
-    }
-    switchBoard(row.id);
-  });
-  node.addEventListener("dblclick", (event) => {
-    event.stopPropagation();
-    inlineRename(node.querySelector("strong"), row.name, (name) => renameBoard(row.id, name));
-  });
-  node.addEventListener("dragstart", (event) => event.dataTransfer.setData("text/quanta-board", row.id));
-  return node;
-}
-
-function boardMenu(row, anchor) {
-  closeMenus();
-  const moveTargets = state.workspace.folders.filter((f) => f.id !== row.folderId);
-  const menu = el("div", { class: "menu floating", dataset: { rowmenu: row.id } }, [
-    el("button", { text: "Rename", onclick: () => inlineRename(anchor.querySelector("strong"), row.name, (name) => renameBoard(row.id, name)) }),
-    el("button", {
-      text: "Duplicate",
-      onclick: async () => {
-        const source = state.board?.id === row.id ? state.board : null;
-        const doc = source ?? (await fetch(`/api/boards/${row.id}`).then((r) => r.json()).catch(() => null));
-        if (!doc) return toast("Could not read that board");
-        const copy = await importBoard(`${row.name} copy`, doc);
-        await switchBoard(copy.id);
-      },
-    }),
-    el("button", { text: "Copy link", onclick: () => copyBoardLink(row.id) }),
-    el("button", { text: "Related boards", onclick: async () => { closeMenus(); await switchBoard(row.id); openPanel("linksPanel"); } }),
-    ...moveTargets.map((folder) => el("button", { text: `Move to “${folder.name}”`, onclick: () => moveBoard(row.id, folder.id) })),
-    row.folderId && state.workspace.access?.owner !== false ? el("button", { text: "Move out of folder", onclick: () => moveBoard(row.id, null) }) : null,
-    el("button", {
-      text: "Export JSON",
-      onclick: async () => {
-        const doc = state.board?.id === row.id ? state.board : await fetch(`/api/boards/${row.id}`).then((r) => r.json());
-        download(`${slug(doc.name)}.quanta.json`, JSON.stringify(doc, null, 2));
-      },
-    }),
-    el("hr"),
-    el("button", {
-      class: "danger",
-      hidden: state.workspace.access?.owner === false,
-      text: "Delete",
-      onclick: () =>
-        confirmSheet(`Delete “${row.name}”?`, "The board moves to Recently deleted boards. You can restore it from the board menu.", async () => {
-          await deleteBoard(row.id);
-          if (state.board?.id === row.id) await openBoard(state.workspace.boards[0]?.id);
-          toast("Board deleted");
-        }),
-    }),
-  ]);
-  const rect = anchor.getBoundingClientRect();
-  menu.style.left = `${Math.min(rect.left + 12, window.innerWidth - 220)}px`;
-  menu.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 320)}px`;
-  document.body.append(menu);
-}
-
-function closeMenus() {
-  $$(".menu.floating").forEach((menu) => menu.remove());
-  $("#moreMenu").hidden = true;
-}
-
-function inlineRename(node, current, commit) {
-  closeMenus();
-  const input = el("input", { class: "inline-input", value: current });
-  node.replaceWith(input);
-  input.focus();
-  input.select();
-  let finished = false;
-  const finish = async (save) => {
-    if (finished) return;
-    finished = true;
-    const value = input.value.trim();
-    input.replaceWith(node);
-    if (save && value && value !== current) await commit(value);
-  };
-  input.addEventListener("keydown", (event) => {
-    event.stopPropagation();
-    if (event.key === "Enter") finish(true);
-    if (event.key === "Escape") finish(false);
-  });
-  input.addEventListener("click", (event) => event.stopPropagation());
-  input.addEventListener("blur", () => finish(true));
-}
-
-let boardFilter = "all";
-on("boards:filter", (filter) => { boardFilter = filter; renderSidebar(); });
-on("boards:starred", () => renderSidebar());
-
-function renderSidebar() {
-  const list = $("#boardList");
-  if ($("#searchInput").value.trim()) return;
-  const starred = new Set(prefs("starredBoards", []));
-  const boards = state.workspace.boards
-    .filter((row) => boardFilter !== "starred" || starred.has(row.id))
-    .filter((row) => boardFilter !== "notebooks" || isNotebook(row))
-    .toSorted((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
-  const folders = boardFilter === "starred" ? [] : state.workspace.folders;
-  const children = [];
-  const loose = boards.filter((row) => !row.folderId || !folders.some((f) => f.id === row.folderId));
-  if (boardFilter !== "starred") children.push(...folderTree(boards, boardRow, renderSidebar, boardFilter === "shared"));
-  if (loose.length && boardFilter !== "shared") {
-    children.push(el("div", { class: "side-label", text: folders.length ? "Other files" : "Files" }));
-    children.push(...loose.map(boardRow));
-  }
-  if (!boards.length && !folders.length) children.push(el("p", { class: "side-empty", text: boardFilter === "starred" ? "Star a board using the star next to its title to keep it close." : "No files yet. Create a board or notebook above." }));
-  if (!children.length && boardFilter === "shared") children.push(el("p", { class: "side-empty", text: "A place for your team. Use Share on any board to choose a folder and invite people." }));
-  list.replaceChildren(...children);
-}
-
-async function renderSearch(query) {
-  const list = $("#boardList");
-  if (!query) return renderSidebar();
-  const local = objectList()
-    .filter((o) => o.text?.toLowerCase().includes(query.toLowerCase()))
-    .slice(0, 12)
-    .map((o) =>
-      el("button", { class: "search-hit", onclick: () => focusObject(o.id) }, [
-        el("span", { class: "hit-kind", text: o.type }),
-        el("span", { text: (o.text || "(empty)").slice(0, 70) }),
-      ]),
-    );
-  const hits = await searchWorkspace(query);
-  // An earlier, slower request must never overwrite a more recent query.
-  if ($("#searchInput").value.trim() !== query) return;
-  const remote = hits
-    .filter((hit) => hit.boardId !== state.board?.id)
-    .slice(0, 20)
-    .map((hit) =>
-      el(
-        "button",
-        {
-          class: "search-hit",
-          onclick: async () => {
-            await switchBoard(hit.boardId);
-            if (hit.objectId) focusObject(hit.objectId);
-          },
-        },
-        [el("span", { class: "hit-kind", text: hit.kind }), el("span", { text: `${hit.boardName} · ${hit.text.slice(0, 50)}` })],
-      ),
-    );
-  const children = [];
-  if (local.length) children.push(el("div", { class: "side-label", text: "This board" }), ...local);
-  if (remote.length) children.push(el("div", { class: "side-label", text: "Other boards" }), ...remote);
-  if (!children.length) children.push(el("p", { class: "side-empty", text: `Nothing matches “${query}”.` }));
-  list.replaceChildren(...children);
-}
-
-function focusObject(id) {
-  const target = object(id);
-  if (!target) return;
-  centerOn(target.x + target.w / 2, target.y + target.h / 2, Math.max(view.zoom, 0.8));
-  setMode("select");
-  select([id]);
+  if (!demo && !prefs("identity:named") && state.workspace.access?.owner !== false) openNameSheet();
 }
 
 // --------------------------------------------------------------------- topbar
 
 function mountTopbar() {
   const name = $("#boardName");
-  name.addEventListener("change", () => renameBoard(state.board.id, name.value.trim() || "Untitled board"));
+  name.addEventListener("change", () => {
+    renameBoard(state.board.id, name.value.trim() || "Untitled board").catch((error) => toast(error.message, "bad"));
+  });
   name.addEventListener("keydown", (event) => {
     event.stopPropagation();
     if (event.key === "Enter") name.blur();
@@ -415,6 +198,16 @@ function mountTopbar() {
     const open = menu.hidden;
     closeMenus();
     menu.hidden = !open;
+    $("#moreBtn").setAttribute("aria-expanded", String(open));
+    if (open) menu.querySelector("button:not([hidden])")?.focus({ preventScroll: true });
+  });
+  // The menu moves to <body> on phones, so it listens for itself.
+  $("#moreMenu").addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeMenus();
+    $("#moreBtn").focus();
   });
   $("#moreMenu").addEventListener("click", (event) => {
     const bg = event.target.closest("[data-bg]");
@@ -435,7 +228,7 @@ function mountTopbar() {
     runCommand(command);
   });
   document.addEventListener("pointerdown", (event) => {
-    if (!event.target.closest(".menu, #moreBtn, [data-act='menu'], [data-act='folder-menu']")) closeMenus();
+    if (!event.target.closest(".menu, #moreBtn")) closeMenus();
   });
 
   $("#meBtn").addEventListener("click", () => openNameSheet());
@@ -443,6 +236,8 @@ function mountTopbar() {
   $$("[data-close]").forEach((button) =>
     button.addEventListener("click", () => {
       const target = $(`#${button.dataset.close}`);
+      if (target.tagName === "DIALOG") return closeModal(target);
+      if (target.contains(document.activeElement)) $(`[aria-controls="${target.id}"]`)?.focus();
       target.hidden = true;
       target.classList.remove("open");
       if (button.dataset.close === "presentOverlay") emit("present:stop");
@@ -506,19 +301,21 @@ function renderTopbar() {
 
 function renderStatus(status) {
   const node = $("#saveStatus");
+  const local = demo ? "Saved in this browser" : state.serverless ? "Local only" : "Offline. Changes will sync";
   const map = {
-    idle: ["", ""],
-    saving: ["Saving…", "saving"],
-    saved: ["Saved", "ok"],
-    offline: [demo ? "Demo · saved in this browser" : state.serverless ? "Local only" : "Offline — changes are kept and will sync", "warn"],
-    error: ["Save failed — retrying", "bad"],
+    saving: ["Saving…", "saving", "sync"],
+    saved: ["Saved", "ok", "check"],
+    offline: [local, "warn", state.serverless ? "device" : "offline"],
+    error: ["Save failed. Retrying", "bad", "alert"],
+    unsaved: ["Not saved. Export a copy", "bad", "alert"],
+    "rename-failed": ["Rename not saved", "bad", "alert"],
   };
-  const [text, kind] = map[status] ?? ["", ""];
-  node.textContent = text;
+  const [text, kind, glyph] = map[status] ?? ["", "", null];
+  node.replaceChildren(...(glyph ? [icon(glyph), el("span", { class: "status-text", text })] : []));
   node.dataset.kind = kind;
+  node.title = text;
   const server = $("#serverState");
-  const python = app.runtimes.python ? "Python here" : "Python in browser";
-  server.textContent = demo ? "demo" : state.serverless ? "server offline" : `JS · ${python}`;
+  server.textContent = demo ? "Demo" : state.serverless ? "Server offline" : "";
   server.title = state.serverless
     ? "Running without the server: boards save to this browser only."
     : app.runtimes.python
@@ -533,9 +330,10 @@ function renderPeers() {
     ...peers.slice(0, 6).map((peer) =>
       el("button", {
         class: `peer-chip${app.following === peer.id ? " following" : ""}`,
-        style: `--peer:${peer.color}`,
+        type: "button",
+        style: peerStyle(peer.color),
         title: app.following === peer.id ? `Following ${peer.name} — click to stop` : `${peer.name} — click to follow their view`,
-        "aria-label": `Follow ${peer.name}`,
+        "aria-label": `${app.following === peer.id ? "Stop following" : "Follow"} ${peer.name}`,
         text: initials(peer.name),
         onclick: () => toggleFollow(peer.id),
       }),
@@ -605,50 +403,54 @@ function renderMe() {
   const me = identity();
   const chip = $("#meBtn");
   chip.textContent = initials(me.name);
-  chip.style.setProperty("--peer", me.color);
+  chip.setAttribute("style", peerStyle(me.color));
+  chip.setAttribute("aria-label", `${me.name}. Change your name or colour`);
   chip.title = `${me.name} — click to change your name or colour`;
 }
 
 function openNameSheet() {
   const me = identity();
-  const overlay = $("#nameOverlay");
+  const sheet = $("#nameOverlay");
   const input = $("#nameInput");
-  overlay.hidden = false;
+  const error = $("#nameError");
   input.value = me.name === "You" ? "" : me.name;
+  input.removeAttribute("aria-invalid");
+  error.textContent = "";
   let color = me.color;
-  const renderColors = () =>
-    $("#colorRow").replaceChildren(
-      ...PEER_COLORS.map((c) =>
-        el("button", {
-          class: `color-dot${c === color ? " on" : ""}`,
-          style: `--peer:${c}`,
-          title: c,
-          onclick: () => {
-            color = c;
-            renderColors();
-          },
-        }),
-      ),
-    );
-  renderColors();
-  setTimeout(() => input.focus(), 30);
-  const save = () => {
+  const dots = PEER_COLORS.map((c) =>
+    el("button", {
+      class: "color-dot",
+      type: "button",
+      style: peerStyle(c),
+      title: colorName(c),
+      "aria-label": colorName(c),
+      onclick: () => {
+        color = c;
+        paint();
+      },
+    }),
+  );
+  const paint = () => dots.forEach((dot, i) => {
+    dot.classList.toggle("on", PEER_COLORS[i] === color);
+    dot.setAttribute("aria-pressed", String(PEER_COLORS[i] === color));
+  });
+  paint();
+  $("#colorRow").replaceChildren(...dots);
+  $("#nameForm").onsubmit = (event) => {
+    event.preventDefault();
     const name = input.value.trim();
     if (!name) {
+      error.textContent = "Enter a name, or choose Skip.";
+      input.setAttribute("aria-invalid", "true");
       input.focus();
-      input.classList.add("shake");
-      setTimeout(() => input.classList.remove("shake"), 400);
       return;
     }
     setIdentity({ name: name.slice(0, 32), color });
-    setPrefs("identity:named", true);
-    overlay.hidden = true;
+    closeModal(sheet);
   };
-  $("#nameSave").onclick = save;
-  input.onkeydown = (event) => {
-    event.stopPropagation();
-    if (event.key === "Enter") save();
-  };
+  $("#nameSkip").onclick = () => closeModal(sheet);
+  // However it closes, the question has been answered once.
+  openModal(sheet, { focus: input, onClose: () => setPrefs("identity:named", true) });
 }
 
 // ---------------------------------------------------------------------- tools
@@ -669,7 +471,7 @@ function mountTools() {
 }
 
 function renderToolState() {
-  $$("#toolbar .tool").forEach((button) => {
+  $$("#toolbar .tool:not(.more-tool)").forEach((button) => {
     const active = button.dataset.tool === app.mode;
     button.classList.toggle("active", active);
     button.setAttribute("aria-label", button.title);
@@ -692,6 +494,9 @@ function segmented(options, current, onPick) {
   );
 }
 
+const inkName = (color) => ["Black", "Blue", "Red", "Green", "Purple", "Orange", "Teal", "Pink"][INK_COLORS.indexOf(color)] ?? "Custom";
+const highlightName = (color) => ["Yellow", "Green", "Blue", "Pink", "Orange"][HIGHLIGHT_COLORS.indexOf(color)] ?? "Custom";
+
 function renderInkBar() {
   const bar = $("#inkBar");
   if (bar.hidden) return;
@@ -703,7 +508,7 @@ function renderInkBar() {
         "div",
         { class: "ink-colors" },
         INK_COLORS.map((color) =>
-          el("button", { class: `ink-color${color === inkSettings.color ? " active" : ""}`, style: `--ink:${displayInk(color)}`, title: color, onclick: () => setInk({ color }), type: "button" }),
+          el("button", { class: `ink-color${color === inkSettings.color ? " active" : ""}`, style: `--ink:${displayInk(color)}`, title: inkName(color), "aria-label": `${inkName(color)} ink`, "aria-pressed": String(color === inkSettings.color), onclick: () => setInk({ color }), type: "button" }),
         ),
       ),
       customColor(inkSettings.color, (color) => setInk({ color })),
@@ -732,7 +537,9 @@ function renderInkBar() {
           el("button", {
             class: `ink-color${color === inkSettings.highlightColor ? " active" : ""}`,
             style: `--ink:${color}`,
-            title: color,
+            title: highlightName(color),
+            "aria-label": `${highlightName(color)} marker`,
+            "aria-pressed": String(color === inkSettings.highlightColor),
             onclick: () => setInk({ highlightColor: color }),
             type: "button",
           }),
@@ -766,7 +573,7 @@ function renderInkBar() {
 }
 
 function customColor(value, onPick) {
-  const input = el("input", { type: "color", value: /^#[0-9a-f]{6}$/i.test(value) ? value : "#1f2328", title: "Custom colour" });
+  const input = el("input", { type: "color", value: /^#[0-9a-f]{6}$/i.test(value) ? value : "#1f2328", title: "Custom colour", "aria-label": "Custom colour" });
   input.addEventListener("input", () => onPick(input.value));
   return el("label", { class: "custom-color", title: "Custom colour" }, [input]);
 }
@@ -804,8 +611,9 @@ function mountZoom() {
 }
 
 function renderHistoryButtons() {
-  $("#undoBtn").disabled = !canUndo();
-  $("#redoBtn").disabled = !canRedo();
+  // aria-disabled keeps both buttons reachable with Tab.
+  $("#undoBtn").setAttribute("aria-disabled", String(!canUndo()));
+  $("#redoBtn").setAttribute("aria-disabled", String(!canRedo()));
 }
 
 // --------------------------------------------------------------------- pages
@@ -876,126 +684,6 @@ function renderPages() {
   );
 }
 
-// --------------------------------------------------------------------- share
-
-let healthInfo = null;
-
-function mountShare() {
-  on("health", (info) => {
-    healthInfo = info;
-  });
-}
-
-function boardLink(id, base = location.origin) {
-  return `${new URL(base).origin}${location.pathname}?board=${id}`;
-}
-
-const onLocalhost = () => /^(localhost|127\.|\[::1\])/.test(location.hostname);
-
-// Where other people reach this server: the tunnel, then the network, then
-// whatever address this page was opened on.
-export function shareBase() {
-  if (!onLocalhost()) return location.origin;
-  return healthInfo?.tunnelUrl ?? healthInfo?.lan?.[0] ?? null;
-}
-
-async function copyBoardLink(id) {
-  const url = boardLink(id, shareBase() ?? location.origin);
-  toast((await copyText(url)) ? "Link copied" : url);
-}
-
-// One step from "I want my friend on this board" to a working link: the board
-// goes into a shared folder if it is not in one, and the invitation opens it.
-async function createInviteLink(person, onlyThisBoard) {
-  let folderId = state.board.folderId;
-  // An invitation opens a whole folder; to share one board out of a busy
-  // folder, it moves into a subfolder of its own (it stays where it was).
-  if (!folderId || onlyThisBoard) {
-    const folder = await createFolder(state.board.name, folderId ?? null);
-    await moveBoard(state.board.id, folder.id);
-    folderId = folder.id;
-  }
-  const invite = await api(`/api/folders/${folderId}/invitations`, { method: "POST", body: { name: person || "Guest" } });
-  await loadWorkspace();
-  return `${boardLink(state.board.id, shareBase())}#${new URLSearchParams({ invite: invite.token })}`;
-}
-
-async function openShare() {
-  const folder = state.workspace.folders.find((f) => f.id === state.board?.folderId);
-  const owner = state.workspace.access?.owner !== false;
-  const folderName = () => state.workspace.folders.find((f) => f.id === state.board.folderId)?.name ?? state.board.name;
-  // Refresh: the tunnel may have started after this page loaded.
-  healthInfo = await fetch("/health", { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : healthInfo)).catch(() => healthInfo);
-  if (healthInfo?.hosted && folder && owner) return shareFolder(folder);
-  const body = $("#shareBody");
-  const base = shareBase();
-  const row = (url, label = "Copy") =>
-    el("div", { class: "share-link" }, [
-      el("input", { value: url, readonly: true, onclick: (event) => event.target.select() }),
-      el("button", { class: "solid-btn", text: label, onclick: async () => toast((await copyText(url)) ? "Link copied" : url) }),
-    ]);
-  const peers = [...app.peers.values()];
-  const parts = [];
-  if (!base) {
-    parts.push(
-      el("p", { html: "This server only accepts connections from this computer. To invite people, restart it in a terminal with one of:" }),
-      el("pre", { class: "share-cmd", text: "quanta restart --tunnel   # over the internet\nquanta restart --share    # on your network" }),
-      el("p", { class: "hint", text: "Or run quanta and switch the mode with ← →. Make the tunnel your default with: quanta config mode tunnel" }),
-    );
-  } else if (owner && !healthInfo?.hosted) {
-    const name = el("input", { class: "folder-input", placeholder: "Their name (optional)", maxlength: 80, "aria-label": "Who is this invitation for" });
-    const crowded = () => {
-      const id = state.board.folderId;
-      return Boolean(id) && (state.workspace.boards.some((b) => b.folderId === id && b.id !== state.board.id) || state.workspace.folders.some((f) => f.parentId === id));
-    };
-    const only = el("input", { type: "checkbox", checked: true });
-    const scope = el("label", { class: "notes-checkbox", hidden: !crowded() }, [only, el("span", { text: `Only this board (otherwise everything in “${folder?.name ?? ""}”)` })]);
-    const result = el("div", { class: "invite-result", "aria-live": "polite" });
-    const make = el("button", { class: "solid-btn", type: "submit", text: "Create invite link" });
-    const form = el("form", { class: "invite-form" }, [name, make]);
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      make.disabled = true;
-      try {
-        const link = await createInviteLink(name.value.trim(), crowded() && only.checked);
-        scope.hidden = true;
-        const copied = await copyText(link);
-        result.replaceChildren(row(link, "Copy again"), el("p", { class: "hint", text: `${copied ? "Copied. " : ""}Send it to them: it opens this board, and they can edit everything in “${folderName()}”. Revoke it any time from Manage access.` }));
-        name.value = "";
-        manage.hidden = false;
-      } catch (error) { toast(error.message, "bad"); }
-      finally { make.disabled = false; }
-    });
-    const manage = el("button", { class: "ghost-btn", type: "button", text: "Manage access…", hidden: !folder, onclick: () => {
-      const current = state.workspace.folders.find((f) => f.id === state.board.folderId);
-      if (!current) return;
-      $("#shareOverlay").hidden = true;
-      shareFolder(current);
-    } });
-    parts.push(
-      el("p", { text: healthInfo?.tunnelUrl ? `Invite someone over the internet (${new URL(healthInfo.tunnelUrl).host}). They edit live with you: cursors, ink as you write, and selections.` : "Invite someone on your network. They edit live with you: cursors, ink as you write, and selections." }),
-      form, scope, result,
-      el("p", { class: "hint", text: crowded() ? "Sharing only this board moves it into its own folder inside the current one." : folder ? `Invitations give access to the folder “${folder.name}”.` : "This board moves into its own shared folder so only it is shared." }),
-      manage,
-    );
-  } else {
-    parts.push(el("p", { text: "Anyone already invited to this folder can open this link:" }), row(boardLink(state.board.id, base)));
-  }
-  body.replaceChildren(
-    ...parts,
-    el("div", { class: "share-section" }, [
-      el("strong", { text: peers.length ? `On this board now (${peers.length + 1})` : "Only you are here right now" }),
-      el("div", { class: "share-people" }, [
-        el("span", { class: "person", style: `--peer:${identity().color}` }, [el("i", { text: initials(identity().name) }), el("span", { text: `${identity().name} (you)` })]),
-        ...peers.map((peer) => el("span", { class: "person", style: `--peer:${peer.color}` }, [el("i", { text: initials(peer.name) }), el("span", { text: peer.name })])),
-      ]),
-    ]),
-    ...(owner ? [] : [el("p", { class: "hint", text: "Your invitation gives access to this folder and its subfolders." })]),
-    ...(state.workspace.access?.owner === false ? [el("button", { class: "ghost-btn", text: "Leave shared folder", onclick: async () => { await api("/api/access", { method: "DELETE" }); location.reload(); } })] : []),
-  );
-  $("#shareOverlay").hidden = false;
-}
-
 // ----------------------------------------------------------------- templates
 
 function mountTemplates() {
@@ -1015,7 +703,10 @@ function mountTemplates() {
   });
   // Native modality makes the board inert; stop bubbling shortcuts and paste
   // events as document handlers can otherwise still change the board.
-  dialog.addEventListener("keydown", (event) => event.stopPropagation());
+  dialog.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    trapTab(event, dialog);
+  });
   dialog.addEventListener("paste", (event) => event.stopPropagation());
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dismiss(); });
   dialog.addEventListener("template:open", () => {
@@ -1077,18 +768,18 @@ function mountTemplates() {
   });
 }
 
-function openNewFile() {
+export function openNewFile() {
   closeMenus();
-  const box = el("dialog", { class: "sheet-box folder-dialog new-file-dialog", "aria-label": "New file" });
-  box.append(el("header", {}, [el("h2", { text: "What are you working on?" }), el("button", { class: "panel-close", text: "×", "aria-label": "Close", onclick: () => box.close() })]),
-    el("p", { class: "hint", text: "Two kinds of files. The same writing tools." }),
-    el("button", { class: "new-file-option", onclick: () => { box.close(); openTemplates(); } }, [el("span", { class: "new-file-symbol", text: "▧" }), el("span", {}, [el("strong", { text: "Board" }), el("small", { text: "An infinite canvas for ideas, diagrams, maths and code." })])]),
-    el("button", { class: "new-file-option", onclick: () => { box.close(); emit("notebook:new"); } }, [el("span", { class: "new-file-symbol notebook-symbol", text: "▤" }), el("span", {}, [el("strong", { text: "Notebook" }), el("small", { text: "A separate file with pages, paper and PDF annotation." })])]),
+  const box = createDialog({ title: "Create something new", className: "narrow new-file-dialog" });
+  const option = (name, glyph, detail, run) => el("button", { type: "button", class: "new-file-option", onclick: () => { closeModal(box); run(); } }, [
+    el("span", { class: "new-file-symbol" }, [icon(glyph)]),
+    el("span", {}, [el("strong", { text: name }), el("small", { text: detail })]),
+  ]);
+  box.append(
+    option("Board", "board", "An endless canvas for ideas, diagrams, maths and code. Start blank or from a template.", openTemplates),
+    option("Notebook", "notebook", "Pages with paper styles and PDF annotation.", () => emit("notebook:new")),
   );
-  const previous = document.activeElement;
-  box.addEventListener("keydown", (event) => event.stopPropagation());
-  box.addEventListener("close", () => { box.remove(); if (previous?.isConnected) previous.focus(); });
-  document.body.append(box); box.showModal();
+  openModal(box, { focus: ".new-file-option" });
 }
 
 function openTemplates() {
@@ -1130,7 +821,9 @@ function mountComments() {
 
 function renderComments() {
   const comments = objectList().filter((o) => o.type === "comment");
-  $("#commentCount").textContent = String(comments.filter((c) => !c.props?.resolved).length);
+  const open = comments.filter((c) => !c.props?.resolved).length;
+  $("#commentCount").textContent = open ? String(open) : "";
+  $("#commentsBtn").setAttribute("aria-label", `Comments (${open})`);
   const list = $("#commentList");
   // Don't rebuild while someone is typing a reply.
   if (list.contains(document.activeElement) && document.activeElement.value) return;
@@ -1147,7 +840,7 @@ function renderComments() {
           el("time", { text: relativeTime(thread[0]?.at ?? comment.createdAt) }),
           el("button", { class: "mini", dataset: { act: "jump" }, text: "Show", title: "Centre the board on this pin" }),
           el("button", { class: "mini", dataset: { act: "resolve" }, text: comment.props?.resolved ? "Reopen" : "Resolve" }),
-          el("button", { class: "mini danger", dataset: { act: "remove" }, text: "×", title: "Delete thread" }),
+          el("button", { class: "mini danger", dataset: { act: "remove" }, text: "×", title: "Delete thread", "aria-label": "Delete thread" }),
         ]),
         ...thread.map((message) =>
           el("div", { class: "thread-message" }, [
@@ -1156,7 +849,7 @@ function renderComments() {
           ]),
         ),
         el("div", { class: "thread-reply" }, [
-          el("textarea", { rows: "1", placeholder: thread.length ? "Reply…" : "Write the first comment…" }),
+          el("textarea", { rows: "1", "aria-label": thread.length ? "Reply" : "First comment", placeholder: thread.length ? "Reply…" : "Write the first comment…" }),
           el("button", { class: "mini solid", dataset: { act: "send" }, text: "Send" }),
         ]),
       ]);
@@ -1174,6 +867,12 @@ function renderComments() {
 }
 
 // --------------------------------------------------------------- panels, menus
+
+function closeMenus() {
+  closeMenu({ refocus: false });
+  $("#moreMenu").hidden = true;
+  $("#moreBtn").setAttribute("aria-expanded", "false");
+}
 
 export function openPanel(id) {
   for (const panel of $$(".panel")) {
@@ -1199,58 +898,47 @@ export function togglePanel(id) {
 
 function toggleOverlay(id) {
   const node = $(`#${id}`);
-  node.hidden = !node.hidden;
+  if (node.open) closeModal(node);
+  else openModal(node);
 }
 
 export function confirmSheet(title, body, onConfirm, confirmLabel = "Delete") {
   closeMenus();
+  const sheet = $("#confirmOverlay");
   $("#confirmTitle").textContent = title;
   $("#confirmBody").textContent = body;
   const ok = $("#confirmOk");
   ok.textContent = confirmLabel;
-  const overlay = $("#confirmOverlay");
-  overlay.hidden = false;
-  const close = () => {
-    overlay.hidden = true;
-    ok.onclick = null;
-  };
   ok.onclick = async () => {
-    close();
+    closeModal(sheet);
     try { await onConfirm(); }
     catch (error) { toast(error.message || "The action failed. Please try again.", "bad"); }
   };
-  $("#confirmCancel").onclick = close;
+  $("#confirmCancel").onclick = () => closeModal(sheet);
+  // Cancel takes focus, so a stray Enter never destroys anything.
+  openModal(sheet, { focus: "#confirmCancel", onClose: () => { ok.onclick = null; } });
 }
 
 // ------------------------------------------------------------------- commands
 
 async function openRecovery() {
   if (state.serverless) return toast("Start the local server to recover deleted boards.", "warn");
-  const previousFocus = document.activeElement;
+  const dialog = createDialog({ title: "Recently deleted boards", className: "recovery-dialog" });
   const list = el("div", { class: "recovery-list", text: "Loading deleted boards…", role: "status" });
-  const close = el("button", { class: "btn", text: "Close", type: "button" });
-  const dialog = el("dialog", { class: "sheet-box recovery-dialog", "aria-labelledby": "recoveryTitle" }, [
-    el("h2", { id: "recoveryTitle", text: "Recently deleted boards" }),
-    el("p", { text: "Restore a deleted board with its cards and handwriting." }),
-    list,
-    el("div", { class: "sheet-actions" }, [close]),
-  ]);
-  close.onclick = () => dialog.close();
-  dialog.addEventListener("close", () => { dialog.remove(); previousFocus?.focus(); }, { once: true });
-  document.body.append(dialog);
-  dialog.showModal();
+  dialog.append(el("p", { text: "Restore a deleted board with its cards and handwriting." }), list);
+  openModal(dialog);
   try {
     const boards = await deletedBoards();
     list.removeAttribute("role");
     list.replaceChildren();
-    if (!boards.length) list.textContent = "No deleted boards.";
+    if (!boards.length) list.textContent = "Nothing has been deleted.";
     for (const board of boards) {
-      const restore = el("button", { class: "btn", text: "Restore", type: "button", "aria-label": `Restore ${board.name}` });
+      const restore = el("button", { class: "ghost-btn small", text: "Restore", type: "button", "aria-label": `Restore ${board.name}` });
       restore.onclick = async () => {
         restore.disabled = true;
         try {
           await restoreBoard(board.id);
-          dialog.close();
+          closeModal(dialog);
           await switchBoard(board.id);
           toast("Board restored");
         } catch (error) { restore.disabled = false; toast(error.message, "bad"); }
@@ -1259,12 +947,6 @@ async function openRecovery() {
     }
   } catch (error) { list.textContent = `Could not load deleted boards: ${error.message}`; }
 }
-
-const slug = (text) =>
-  String(text || "board")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "") || "board";
 
 const viewCenter = () => {
   const box = shellRect();
@@ -1292,7 +974,7 @@ const COMMANDS = [
   { id: "present", icon: "▶", title: "Start presentation", keys: "⇧ P", run: () => startPresentation() },
   { id: "comments", icon: "✎", title: "Open comments", keys: "⇧ C", run: () => openPanel("commentsPanel") },
   { id: "assistant", icon: "✦", title: "Open assistant", keys: "⇧ A", run: () => openPanel("aiPanel") },
-  { id: "star-board", icon: "☆", title: "Star or unstar this board", run: () => $("#favoriteBoardBtn").click() },
+  { id: "star-board", icon: "☆", title: "Star or unstar this board", run: () => toggleStar(state.board.id) },
   { id: "print", icon: "⎙", title: "Print / save pages as PDF", keys: "Ctrl P", run: () => printPages() },
   { id: "python-card", icon: "λ", title: "Add a Python card", run: () => createObjectAt("code", viewCenter(), { lang: "python", text: "# Python — Ctrl+Enter to run\nimport math\nmath.sqrt(2)" }) },
   { id: "js-card", icon: "λ", title: "Add a JavaScript card", run: () => createObjectAt("code", viewCenter(), { lang: "javascript" }) },
@@ -1366,7 +1048,7 @@ const COMMANDS = [
       confirmSheet(`Delete “${state.board.name}”?`, "The board moves to Recently deleted boards. You can restore it from the board menu.", async () => {
         const id = state.board.id;
         await deleteBoard(id);
-        await openBoard(state.workspace.boards[0]?.id);
+        await openDefaultBoard();
         toast("Board deleted");
       }),
   },
@@ -1385,21 +1067,23 @@ function mountPalette() {
   let items = [];
   let active = 0;
 
-  const close = () => {
-    overlay.hidden = true;
-    input.value = "";
-  };
+  const close = () => closeModal(overlay);
   const has = (text, words) => {
     const lower = text.toLowerCase();
     return words.every((word) => lower.includes(word));
   };
   // Only the two affected rows change, so arrowing and hovering stay instant.
   const setActive = (index) => {
-    list.querySelector(".palette-item.active")?.classList.remove("active");
+    const last = list.querySelector(".palette-item.active");
+    last?.classList.remove("active");
+    last?.setAttribute("aria-selected", "false");
     active = index;
     const node = list.querySelector(`[data-index="${index}"]`);
     node?.classList.add("active");
+    node?.setAttribute("aria-selected", "true");
     node?.scrollIntoView({ block: "nearest" });
+    if (node) input.setAttribute("aria-activedescendant", node.id);
+    else input.removeAttribute("aria-activedescendant");
   };
   const run = (item) => {
     if (!item) return;
@@ -1432,15 +1116,16 @@ function mountPalette() {
     const children = [];
     for (const [heading, group] of sections) {
       if (!group.length) continue;
-      children.push(el("div", { class: "palette-group", text: heading }));
+      const options = [];
       for (const item of group) {
-        children.push(el("button", { class: "palette-item", type: "button", dataset: { index: String(items.length) } }, [
-          el("span", { class: "palette-icon", text: item.icon ?? "›" }),
+        options.push(el("button", { class: "palette-item", type: "button", role: "option", id: `palette-option-${items.length}`, tabindex: "-1", "aria-selected": "false", dataset: { index: String(items.length) } }, [
+          el("span", { class: "palette-icon", "aria-hidden": "true", text: item.icon ?? "›" }),
           el("span", { class: "palette-label", text: item.label }),
           item.keys ? el("kbd", { text: item.keys }) : el("small", { text: item.hint ?? "" }),
         ]));
         items.push(item);
       }
+      children.push(el("div", { role: "group", "aria-label": heading }, [el("div", { class: "palette-group", role: "presentation", text: heading }), ...options]));
     }
     if (!items.length) children.push(el("p", { class: "palette-empty", text: `Nothing matches “${input.value.trim()}”.` }));
     list.replaceChildren(...children);
@@ -1449,10 +1134,9 @@ function mountPalette() {
 
   input.addEventListener("input", render);
   input.addEventListener("keydown", (event) => {
-    event.stopPropagation();
-    if (event.key === "Escape") close();
-    else if (event.key === "Enter") {
+    if (event.key === "Enter") {
       event.preventDefault();
+      event.stopPropagation();
       run(items[active]);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -1467,14 +1151,11 @@ function mountPalette() {
     const row = event.target.closest("[data-index]");
     if (row) run(items[Number(row.dataset.index)]);
   });
-  overlay.addEventListener("pointerdown", (event) => {
-    if (event.target === overlay) close();
-  });
-
   on("palette:open", () => {
-    overlay.hidden = false;
+    closeMenus();
+    input.value = "";
+    openModal(overlay, { focus: input });
     render();
-    input.focus();
   });
 }
 
@@ -1487,7 +1168,7 @@ const SHORTCUTS = [
   ["Draw, then hold", "Snap to a line, circle, rectangle, triangle, or arrow"],
   ["Pen barrel button", "Erase while held"],
   ["N  T  R  A  G", "Note, text, shape, arrow, frame"],
-  ["O  W", "Portal, window into another board"],
+  ["O  W", "Portal or window into another board · double-click to go"],
   ["F  Y  C  K", "Math, plot, code, comment"],
   ["Double-click", "Edit a card"],
   ["Enter / Esc", "Edit the selected card / stop editing"],
@@ -1500,7 +1181,6 @@ const SHORTCUTS = [
   ["Shift+1 / 1", "Fit board / zoom to 100%"],
   ["Ctrl+K", "Command palette"],
   ["Ctrl+B", "Switch board · tap B again to cycle, release Ctrl to open"],
-  ["O", "Portal to another board · double-click it to go"],
   ["Ctrl+,", "Settings"],
   ["Shift+G / P / C / A", "Pages, present, comments, assistant"],
   ["Ctrl+Shift+N", "New board"],
@@ -1509,13 +1189,15 @@ const SHORTCUTS = [
 
 function mountOverlays() {
   $("#shortcutGrid").replaceChildren(...SHORTCUTS.flatMap(([keys, what]) => [el("kbd", { text: keys }), el("span", { text: what })]));
-  $("#helpNote").innerHTML =
-    "Notes and text understand Markdown and LaTeX (<code>$x^2$</code>, <code>$$\\int f$$</code>). Math cards evaluate and typeset each line. Boards are saved as files in <code>data/</code> on the host.";
-  for (const overlay of $$(".overlay")) {
-    overlay.addEventListener("pointerdown", (event) => {
-      if (event.target === overlay && overlay.id !== "presentOverlay" && overlay.id !== "nameOverlay") overlay.hidden = true;
-    });
-  }
+  const notes = "Notes and text understand Markdown and LaTeX (<code>$x^2$</code>, <code>$$\\int f$$</code>). Math cards evaluate and typeset each line.";
+  const where = () => (demo || state.serverless
+    ? "Boards are saved in this browser."
+    : account.enabled
+      ? "Boards are saved as files on your Quanta server."
+      : "Boards are saved as JSON files on the computer running Quanta: <code>~/.quanta/data</code> for an installed copy, <code>./data</code> from a clone, or <code>QUANTA_DATA</code>.");
+  const paint = () => { $("#helpNote").innerHTML = `${notes} ${where()}`; };
+  paint();
+  on("workspace", paint);
 }
 
 // ------------------------------------------------------------------ clipboard
@@ -1609,6 +1291,8 @@ function mountKeys() {
     if (document.querySelector("dialog[open]")) return;
     const typing = event.target.matches("input, textarea, select, [contenteditable='true']");
     const mod = event.ctrlKey || event.metaKey;
+    // A control reached with the keyboard keeps its own Space and Enter.
+    if ((event.key === " " || event.key === "Enter") && !mod && event.target.matches("button:focus-visible, a:focus-visible, summary:focus-visible")) return;
 
     if (event.key === " " && !typing) {
       app.spacePan = true;
@@ -1637,10 +1321,10 @@ function mountKeys() {
       return;
     }
     if (event.key === "Escape") {
-      if (!$("#palette").hidden || !$("#nameOverlay").hidden) return;
       stopEdit();
       closeMenus();
       for (const node of $$(".panel:not([hidden]), .overlay:not([hidden])")) {
+        if (node.contains(document.activeElement)) $(`[aria-controls="${node.id}"]`)?.focus();
         if (node.id === "presentOverlay") emit("present:stop");
         node.hidden = true;
         node.classList.remove("open");

@@ -115,9 +115,7 @@ export function workspaceSettings() {
 export function mountAccount() {
   const button = document.querySelector("#workspaceSettingsBtn");
   button.onclick = () => emit("settings:open");
-  document.querySelector("#sidebarInviteBtn").onclick = () => document.querySelector("#shareBtn").click();
   button.querySelector("small").textContent = account.enabled ? "Account, tools, workspace" : "Tools, toolbar, sharing";
-  document.querySelector("#workspaceLabel").textContent = account.enabled ? "Team workspace" : "My workspace";
 }
 
 export function showNoFolders() {

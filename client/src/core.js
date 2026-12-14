@@ -51,6 +51,13 @@ export function el(tag, attrs = {}, children = []) {
 
 export const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+/** A board name as a file name. */
+export const slug = (text) =>
+  String(text || "board")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "") || "board";
+
 export const uid = (prefix = "o") =>
   `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -122,12 +129,17 @@ let toastTimer = null;
 export function toast(message, kind = "") {
   const node = $("#toast");
   if (!node) return;
+  // A popover sits in the top layer, so messages show above open dialogs.
+  try { node.hidePopover?.(); node.showPopover?.(); } catch { /* older browsers */ }
+  node.setAttribute?.("role", kind === "bad" ? "alert" : "status");
   node.textContent = message;
   node.className = `toast show ${kind}`;
   clearTimeout(toastTimer);
+  // Longer messages and failures stay long enough to read.
+  const time = Math.min(8000, Math.max(2800, String(message).length * 60)) + (kind === "bad" ? 2000 : 0);
   toastTimer = setTimeout(() => {
     node.className = "toast";
-  }, 2600);
+  }, time);
 }
 
 export function download(filename, text, type = "application/json") {
@@ -144,9 +156,49 @@ export async function copyText(text) {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
-    return false;
+    return selectionCopy(text);
   }
 }
+
+// Plain-HTTP network addresses have no Clipboard API.
+function selectionCopy(text) {
+  const page = globalThis.document;
+  if (!page?.execCommand) return false;
+  const previous = page.activeElement;
+  const field = page.createElement("textarea");
+  field.value = text;
+  field.className = "copy-buffer";
+  field.setAttribute("readonly", "");
+  field.setAttribute("aria-hidden", "true");
+  // Anything outside an open modal dialog is inert and cannot be selected.
+  const open = page.querySelectorAll("dialog[open]");
+  (open[open.length - 1] ?? page.body).append(field);
+  field.focus();
+  field.select();
+  let copied = false;
+  try { copied = page.execCommand("copy"); } catch { /* the caller offers Ctrl+C */ }
+  field.remove();
+  previous?.focus?.();
+  return copied;
+}
+
+/** Text on a person's colour: dark or light, whichever reads better. */
+export function peerInk(color) {
+  const hex = /^#([0-9a-f]{6})$/i.exec(color ?? "")?.[1];
+  if (!hex) return "#fff";
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const value = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (luminance + 0.05) >= 4.5 ? "#fff" : "#15171a";
+}
+
+/** Inline custom properties for anything drawn in a person's colour. */
+export const peerStyle = (color) => `--peer:${color};--peer-ink:${peerInk(color)}`;
+
+export const PEER_NAMES = ["Indigo", "Coral", "Amber", "Green", "Violet", "Teal", "Pink", "Slate"];
+export const colorName = (color) => PEER_NAMES[PEER_COLORS.indexOf(color)] ?? "Custom";
 
 export function relativeTime(ts) {
   if (!ts) return "";

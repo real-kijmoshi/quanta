@@ -5,9 +5,10 @@ import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { emitKeypressEvents } from "node:readline";
+import { noColor } from "./style.mjs";
 
 const out = process.stdout;
-const plain = "NO_COLOR" in process.env || process.env.TERM === "dumb";
+const plain = noColor();
 const truecolor = /truecolor|24bit/i.test(process.env.COLORTERM ?? "") || !!process.env.WT_SESSION
   || process.platform === "win32" || /iTerm|vscode|WezTerm|ghostty/i.test(process.env.TERM_PROGRAM ?? "");
 
@@ -132,7 +133,7 @@ export async function runTui(ctx) {
     const info = readJson(runFile);
     state.info = info?.pid && alive(info.pid) ? info : null;
     state.health = state.info
-      ? await fetch(`http://127.0.0.1:${state.info.port}/health`, { signal: AbortSignal.timeout(900) }).then(r => r.json()).catch(() => null)
+      ? await fetch(`http://127.0.0.1:${state.info.port}/health`, { signal: AbortSignal.timeout(900) }).then(r => r.ok ? r.json() : null).catch(() => null)
       : null;
     render();
   }

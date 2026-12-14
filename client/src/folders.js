@@ -1,13 +1,13 @@
-import { $, copyText, el, emit, on, prefs, setPrefs, toast } from "./core.js";
+import { $, el, emit, on, prefs, setPrefs, toast } from "./core.js";
 import { api, createBoard, createFolder, deleteFolder, flushSave, loadWorkspace, moveBoard, openBoard, state } from "./doc.js";
 import { restoreView } from "./view.js";
 import { confirmSheet, openPanel } from "./ui.js";
-import { account } from "./account.js";
+import { closeModal, createDialog, openMenu, openModal } from "./dialog.js";
+import { icon } from "./icons.js";
+import { openShare } from "./share.js";
 
 const owner = () => state.workspace.access?.owner !== false;
 const safe = (fn) => async (...args) => { try { await fn(...args); } catch (error) { toast(error.message, "bad"); } };
-let healthInfo = null;
-on("health", (info) => { healthInfo = info; });
 
 export function folderPath(id) {
   const names = [], seen = new Set();
@@ -31,20 +31,6 @@ function inside(id, ancestor) {
   return false;
 }
 
-function dialog(title) {
-  const previous = document.activeElement;
-  const box = el("dialog", { class: "sheet-box folder-dialog", "aria-label": title });
-  const close = () => box.close();
-  box.append(el("header", {}, [el("h2", { text: title }), el("button", { class: "panel-close", type: "button", text: "×", "aria-label": "Close", onclick: close })]));
-  box.addEventListener("close", () => { box.remove(); if (previous?.isConnected) previous.focus(); });
-  box.addEventListener("click", (event) => { if (event.target === box && (event.clientX < box.getBoundingClientRect().left || event.clientX > box.getBoundingClientRect().right || event.clientY < box.getBoundingClientRect().top || event.clientY > box.getBoundingClientRect().bottom)) close(); });
-  // Keep board shortcuts and editing tools out of native dialog inputs.
-  box.addEventListener("keydown", (event) => { if (event.key !== "Escape") event.stopPropagation(); });
-  document.body.append(box);
-  box.showModal();
-  return box;
-}
-
 async function go(id) {
   await flushSave();
   await openBoard(id);
@@ -53,7 +39,7 @@ async function go(id) {
 
 export function editFolder(folder = null, parentId = null) {
   if (state.serverless) return toast("Start the local server to organize folders.");
-  const box = dialog(folder ? "Edit folder" : "New folder");
+  const box = createDialog({ title: folder ? "Edit folder" : "New folder", className: "narrow folder-dialog" });
   const name = el("input", { class: "folder-input", value: folder?.name ?? "", placeholder: "e.g. Product design", maxlength: 80, required: true, "aria-label": "Folder name" });
   const parent = el("select", { class: "folder-input", "aria-label": "Parent folder" }, [
     el("option", { value: "", text: "Workspace · top level" }),
@@ -74,95 +60,35 @@ export function editFolder(folder = null, parentId = null) {
         await api(`/api/folders/${folder.id}`, { method: "PATCH", body: { name: name.value.trim(), parentId: parent.value || null } });
         await loadWorkspace();
       } else await createFolder(name.value.trim(), parent.value || null);
-      box.close();
+      closeModal(box);
     } finally { save.disabled = false; }
   }));
   box.append(form);
-  name.focus();
+  openModal(box, { focus: name });
 }
 
-export async function shareFolder(folder) {
-  if (!owner()) return toast("The workspace owner manages invitations.");
-  const box = dialog(`Share “${folder.name}”`);
-  box.append(el("div", { class: "share-folder-summary" }, [el("span", { class: "share-folder-icon", text: "↗", "aria-hidden": "true" }), el("div", {}, [el("strong", { text: folder.name }), el("p", { text: "Shared access to this folder and everything inside" })]), el("span", { class: "status-badge", text: "Can edit" })]));
-  box.append(el("p", { text: account.enabled ? "Invite a teammate by email. Copy their invitation and send it to them to join with a personal account." : "Give each teammate their own invitation link. You can remove their access at any time." }));
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
-  const base = el("input", { class: "folder-input", "aria-label": "Server address", value: local ? healthInfo?.tunnelUrl ?? healthInfo?.lan?.[0] ?? location.origin : location.origin, type: "url", required: true });
-  const connection = el("details", { class: "hosting-details" }, [el("summary", { text: "Connection settings" }), el("label", { class: "folder-label", text: "Server address" }), base]);
-  if (!account.enabled) box.append(connection);
-  else base.value = account.publicUrl;
-  if (!account.enabled && local && !healthInfo?.shared) box.append(el("p", { class: "hint", text: "For other devices, start Quanta with quanta --share (network) or quanta --tunnel (internet), or enter your tunnel URL above." }));
-  const name = el("input", { class: "folder-input", "aria-label": "Person's name", placeholder: "Person's name", maxlength: 80, required: true });
-  if (account.enabled) {
-    name.type = "email"; name.placeholder = "teammate@example.com"; name.maxLength = 254;
-    name.setAttribute("aria-label", "Teammate's email address");
-  }
-  const invite = el("button", { class: "solid-btn", text: "Invite teammate", type: "submit" });
-  const result = el("div", { class: "invite-result", "aria-live": "polite" });
-  const list = el("div", { class: "folder-members", text: "Loading invitations…" });
-  const refresh = async () => {
-    const data = await api(`/api/folders/${folder.id}/invitations`);
-    if (!box.isConnected) return;
-    list.replaceChildren(...data.invitations.map((person) => el("div", { class: "folder-member" }, [
-      el("span", { class: "member-initial", text: (person.member?.name || person.name)[0].toUpperCase() }),
-      el("div", { class: "member-name" }, [el("strong", { text: person.member?.name || person.name }), el("small", { text: person.member ? `${person.member.email} · Member` : person.expiresAt && person.expiresAt < Date.now() ? "Invitation expired" : account.enabled ? `${person.email} · Pending invitation` : "Can edit · Invitation link" })]),
-      el("button", { class: "ghost-btn small danger", text: person.member ? "Remove" : "Revoke", onclick: safe(async () => {
-        await api(`/api/folders/${folder.id}/invitations/${person.id}`, { method: "DELETE" });
-        result.replaceChildren();
-        await refresh();
-        await loadWorkspace();
-      }) }),
-    ])));
-    if (!data.invitations.length) list.append(el("p", { class: "hint", text: "Only the workspace owner has access. Create an invitation to work together." }));
-  };
-  const form = el("form", { class: "invite-form" }, [name, invite]);
-  form.addEventListener("submit", safe(async (event) => {
-    event.preventDefault();
-    const url = new URL(base.value);
-    if (!["http:", "https:"].includes(url.protocol)) throw new Error("Use an http or https server address");
-    if (!name.value.trim()) return name.focus();
-    invite.disabled = true;
-    try {
-      const person = await api(`/api/folders/${folder.id}/invitations`, { method: "POST", body: { name: name.value.trim(), ...(account.enabled ? { email: name.value.trim() } : {}) } });
-      url.pathname = "/"; url.search = ""; url.hash = new URLSearchParams({ invite: person.token }).toString();
-      const link = url.href;
-      result.replaceChildren(el("strong", { text: `Invitation for ${person.name}` }), el("div", { class: "share-link" }, [
-        el("input", { value: link, readonly: true, "aria-label": "Invitation link", onclick: (event) => event.target.select() }),
-        el("button", { class: "solid-btn", text: "Copy link", onclick: safe(async () => toast(await copyText(link) ? "Invitation copied" : "Select the link and copy it.")) }),
-      ]), el("p", { class: "hint", text: account.enabled ? "Copy and send this link to your teammate. It expires in 7 days and can be accepted once, with their email address." : "Copy and send this link now. Anyone holding it can use it until you revoke the invitation." }));
-      name.value = "";
-      await refresh();
-      await loadWorkspace();
-    } finally { invite.disabled = false; }
-  }));
-  box.append(form, result, el("h3", { text: "People with access" }), list);
-  const ancestors = state.workspace.folders.filter((f) => f.id !== folder.id && inside(folder.id, f.id) && f.sharedWith);
-  if (ancestors.length) box.append(el("p", { class: "hint", text: `Also shared through: ${ancestors.map((f) => folderPath(f.id)).join(", ")}. Manage those invitations in the parent folder.` }));
-  box.append(el("p", { class: "hint", text: account.enabled ? "Members can create and edit boards. Removing a member revokes this folder membership; access through other memberships continues." : "The owner manages folders and invitations. Guests can create and edit boards within their folder." }));
-  await refresh().catch((error) => { list.textContent = error.message; });
-  const stopRefresh = on("workspace", () => { refresh().catch(() => {}); });
-  box.addEventListener("close", stopRefresh, { once: true });
+export const shareFolder = (folder) => openShare({ folderId: folder.id });
+
+async function newBoardIn(folder) {
+  const board = await createBoard("Untitled board", folder.id);
+  await go(board.id);
+  $("#boardName").focus();
+  $("#boardName").select();
 }
 
-export function folderActions(folder) {
-  const box = dialog(folder.name);
-  box.append(el("p", { class: "hint", text: folderPath(folder.id) }));
-  const action = (text, fn, className = "") => el("button", { class: `folder-action ${className}`, text, onclick: safe(async () => { box.close(); await fn(); }) });
-  box.append(action("+ New board in this folder", async () => {
-    const board = await createBoard("Untitled board", folder.id);
-    await go(board.id);
-    $("#boardName").focus(); $("#boardName").select();
-  }));
-  box.append(action("+ New notebook in this folder", () => emit("notebook:new", folder.id)));
-  if (owner()) box.append(
-    action("+ New subfolder", () => editFolder(null, folder.id)),
-    action("Share folder & manage access", () => shareFolder(folder)),
-    action("Rename or move folder", () => editFolder(folder)),
-    action("Delete folder", () => confirmSheet(`Delete “${folder.name}”?`, "Boards and subfolders move to the parent folder. Invitations to this folder are revoked.", async () => { await deleteFolder(folder.id); await loadWorkspace(); }), "danger"),
-  );
+export function folderActions(folder, anchor) {
+  openMenu(anchor, [
+    { label: "New board here", icon: "plus", run: safe(() => newBoardIn(folder)) },
+    { label: "New notebook here", icon: "notebook", run: () => emit("notebook:new", folder.id) },
+    owner() ? { label: "New subfolder", icon: "folder", run: () => editFolder(null, folder.id) } : null,
+    owner() ? { label: "Share folder…", icon: "share", run: safe(() => shareFolder(folder)) } : null,
+    owner() ? { label: "Rename or move…", icon: "edit", run: () => editFolder(folder) } : null,
+    owner() ? "-" : null,
+    owner() ? { label: "Delete folder…", icon: "trash", danger: true, run: () => confirmSheet(`Delete “${folder.name}”?`, "Boards and subfolders move to the parent folder. Invitations to this folder are revoked.", async () => { await deleteFolder(folder.id); await loadWorkspace(); }, "Delete folder") } : null,
+  ], { label: `Actions for folder ${folder.name}` });
 }
 
-export function folderTree(boards, boardRow, refresh, sharedOnly = false) {
+export function folderTree(boards, boardRow, refresh, sharedOnly = false, filledOnly = false) {
   const folders = state.workspace.folders;
   const roots = folders.filter((f) => !f.parentId || !folders.some((p) => p.id === f.parentId));
   const render = (folder) => {
@@ -170,14 +96,18 @@ export function folderTree(boards, boardRow, refresh, sharedOnly = false) {
     const shared = folder.sharedWith > 0 || folders.some((f) => f.sharedWith > 0 && inside(folder.id, f.id)) || !owner();
     if (sharedOnly && !shared && !folders.some((f) => f.sharedWith > 0 && inside(f.id, folder.id))) return [];
     const count = boards.filter((b) => inside(b.folderId, folder.id)).length;
+    // A filtered list shows only the folders that hold a match.
+    if (filledOnly && !count) return [];
     const header = el("div", { class: `folder-row${shared ? " is-shared" : ""}`, dataset: { folder: folder.id }, draggable: owner() ? "true" : null }, [
-      el("button", { class: "folder-open", "aria-expanded": String(open), title: folderPath(folder.id), onclick: () => { setPrefs(`folderOpen:${folder.id}`, !open); refresh(); } }, [
-        el("span", { class: "folder-toggle", text: open ? "⌄" : "›" }),
-        el("span", { class: "folder-symbol", text: shared ? "♧" : "▱", "aria-hidden": "true" }),
+      el("button", { type: "button", class: "folder-open", "aria-expanded": String(open), title: folderPath(folder.id), dataset: { key: `folder:${folder.id}` }, onclick: () => { setPrefs(`folderOpen:${folder.id}`, !open); refresh(); } }, [
+        icon("chevron", "folder-toggle"),
+        icon(shared ? "shared" : "folder"),
         el("strong", { text: folder.name }),
-        el("span", { class: "folder-count", text: String(count) }),
+        shared ? el("span", { class: "sr-only", text: "Shared folder" }) : null,
+        el("span", { class: "folder-count", text: String(count), "aria-label": `${count} ${count === 1 ? "board" : "boards"}` }),
       ]),
-      el("button", { class: "folder-more", "aria-label": `Actions for ${folder.name}`, text: "⋯", onclick: () => folderActions(folder) }),
+      el("button", { type: "button", class: "row-btn", title: "New board in this folder", "aria-label": `New board in ${folder.name}`, onclick: safe(() => newBoardIn(folder)) }, [icon("plus")]),
+      el("button", { type: "button", class: "row-btn", title: "Folder actions", "aria-label": `Actions for folder ${folder.name}`, "aria-haspopup": "menu", "aria-expanded": "false", dataset: { key: `folder-menu:${folder.id}` }, onclick: (event) => folderActions(folder, event.currentTarget) }, [icon("more")]),
     ]);
     header.addEventListener("dragstart", (event) => { if (!owner()) return; event.dataTransfer.setData("text/quanta-folder", folder.id); event.stopPropagation(); });
     header.addEventListener("dragover", (event) => {
@@ -194,8 +124,8 @@ export function folderTree(boards, boardRow, refresh, sharedOnly = false) {
     }));
     const rows = [header];
     if (open) {
-      const content = [...folders.filter((f) => f.parentId === folder.id).flatMap(render), ...boards.filter((b) => b.folderId === folder.id && (!sharedOnly || shared)).map(boardRow)];
-      if (!content.length) content.push(el("button", { class: "folder-empty", text: "+ Add your first file", onclick: () => folderActions(folder) }));
+      const content = [...folders.filter((f) => f.parentId === folder.id).flatMap(render), ...boards.filter((b) => b.folderId === folder.id && (!sharedOnly || shared)).map((b) => boardRow(b))];
+      if (!content.length) content.push(el("button", { type: "button", class: "folder-empty", text: "No boards yet. Create one", onclick: safe(() => newBoardIn(folder)) }));
       rows.push(el("div", { class: "folder-children" }, content));
     }
     return rows;
@@ -228,12 +158,14 @@ export function mountFolders() {
     const folderId = current ? current.folderId : state.board?.folderId;
     const path = folderPath(folderId);
     const breadcrumb = $("#boardFolderLocation");
-    breadcrumb.textContent = path || "Workspace";
-    breadcrumb.title = path || "Workspace";
     const folder = state.workspace.folders.find((f) => f.id === folderId);
-    breadcrumb.onclick = folder ? () => folderActions(folder) : null;
+    breadcrumb.hidden = !folder;
+    breadcrumb.textContent = path;
+    breadcrumb.title = `Folder: ${path}`;
+    breadcrumb.onclick = folder ? () => folderActions(folder, breadcrumb) : null;
     const count = (state.workspace.links ?? []).filter((pair) => pair.includes(state.board?.id)).length;
     $("#boardLinksCount").textContent = count || "";
+    $("#boardLinksBtn").setAttribute("aria-label", count ? `Related boards (${count})` : "Related boards");
     $("#newFolderBtn").hidden = !owner();
     document.querySelectorAll('[data-command="delete-board"], [data-command="recover-board"]').forEach((button) => { button.hidden = !owner(); });
     renderLinks();

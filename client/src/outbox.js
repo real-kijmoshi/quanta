@@ -25,3 +25,18 @@ export function acknowledgeChanges(id, sent) {
     return true;
   } catch { return false; }
 }
+
+// Board names are not part of /ops, so unsent renames are journaled on their
+// own, for every board at once: { boardId: name }.
+let unsavedRenames = null; // holds the journal if storage refuses a write
+export const readRenames = () => unsavedRenames ?? prefs('renames', {});
+function writeRenames(renames) {
+  try { localStorage.setItem(storageKey('renames'), JSON.stringify(renames)); unsavedRenames = null; return true; }
+  catch { unsavedRenames = renames; return false; }
+}
+export const queueRename = (id, name) => writeRenames({ ...readRenames(), [id]: name });
+// Only the name that was sent is cleared; a newer one stays queued.
+export function settleRename(id, sent) {
+  const { [id]: queued, ...rest } = readRenames();
+  return queued === sent ? writeRenames(rest) : true;
+}

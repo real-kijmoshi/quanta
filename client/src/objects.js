@@ -1,6 +1,6 @@
 // Board objects: DOM rendering, text editing, selection, and the selection
 // toolbar. Geometry lives in the document; this module only reflects it.
-import { $, app, el, emit, on, relativeTime, toast } from "./core.js";
+import { $, app, el, emit, on, peerStyle, relativeTime, toast } from "./core.js";
 import {
   addObject,
   beginGesture,
@@ -305,7 +305,7 @@ function build(obj) {
   } else if (obj.type === "shape") {
     node.append(el("div", { class: "shape-art", html: "<svg><g></g></svg>" }), textArea(obj, "obj-src shape-label"));
   } else if (obj.type === "frame") {
-    node.append(el("input", { class: "frame-name", value: obj.text || "Frame", spellcheck: "false" }), el("div", { class: "frame-fill" }));
+    node.append(el("input", { class: "frame-name", value: obj.text || "Frame", spellcheck: "false", "aria-label": "Frame name" }), el("div", { class: "frame-fill" }));
     const input = node.querySelector(".frame-name");
     input.addEventListener("change", () => updateObject(obj.id, { text: input.value }));
     input.addEventListener("keydown", (event) => {
@@ -381,7 +381,8 @@ function build(obj) {
         else area.blur();
         return;
       }
-      if (event.key === "Tab" && (obj.type === "code" || obj.type === "math" || obj.type === "plot")) {
+      // A read-only editor must not swallow Tab, or keyboard users cannot leave.
+      if (event.key === "Tab" && !area.readOnly && (obj.type === "code" || obj.type === "math" || obj.type === "plot")) {
         event.preventDefault();
         area.setRangeText(object(obj.id)?.props?.lang === "python" ? "    " : "  ", area.selectionStart, area.selectionEnd, "end");
         area.dispatchEvent(new Event("input"));
@@ -754,7 +755,7 @@ export function selectionBounds() {
 }
 
 const btn = (act, text, title, value, extra = {}) =>
-  el("button", { class: `tb-btn${extra.cls ? ` ${extra.cls}` : ""}`, dataset: { act, ...(value !== undefined ? { value } : {}) }, title, type: "button", text, ...extra.attrs });
+  el("button", { class: `tb-btn${extra.cls ? ` ${extra.cls}` : ""}`, dataset: { act, ...(value !== undefined ? { value } : {}) }, title, type: "button", text, "aria-label": /[a-z]{2}/i.test(text) ? null : title, ...extra.attrs });
 
 function toolbarContent(items) {
   const parts = [];
@@ -763,7 +764,7 @@ function toolbarContent(items) {
   const group = (children) => el("div", { class: "tb-group" }, children);
 
   if (types.has("note") || types.has("shape")) {
-    parts.push(group(NOTE_COLORS.map((color) => el("button", { class: "swatch", dataset: { act: "color", value: color, color }, title: color, type: "button" }))));
+    parts.push(group(NOTE_COLORS.map((color) => el("button", { class: "swatch", dataset: { act: "color", value: color, color }, title: color, "aria-label": `${color} colour`, type: "button" }))));
   }
   if (only("shape")) parts.push(group(SHAPE_KINDS.map(([kind, glyph]) => btn("shape", glyph, kind, kind, { cls: items[0].props?.kind === kind ? "on" : "" }))));
   if (only("code") && items.length === 1) {
@@ -786,7 +787,7 @@ function toolbarContent(items) {
       btn("head", "—", "Plain line", "none", { cls: head === "none" ? "on" : "" }),
       btn("dash", "┄", "Dashed", undefined, { cls: items[0].props?.dash ? "on" : "" }),
     ]));
-    parts.push(group(INK_COLORS.slice(0, 5).map((color) => el("button", { class: "ink-color small", style: `--ink:${displayInk(color)}`, dataset: { act: "arrow-color", value: color }, title: "Colour", type: "button" }))));
+    parts.push(group(INK_COLORS.slice(0, 5).map((color) => el("button", { class: "ink-color small", style: `--ink:${displayInk(color)}`, dataset: { act: "arrow-color", value: color }, title: "Colour", "aria-label": `Line colour ${color}`, type: "button" }))));
   }
   if (only("portal") && items.length === 1) {
     const windowed = items[0].props?.style === "window";
@@ -876,7 +877,7 @@ function renderPeerSelections() {
     tags.push(
       el("span", {
         class: "peer-tag",
-        style: `--peer:${peer.color}; transform: translate(${obj.x + obj.w}px, ${obj.y - 6}px)`,
+        style: `${peerStyle(peer.color)}; transform: translate(${obj.x + obj.w}px, ${obj.y - 6}px)`,
         text: peer.editing === id ? `${peer.name} is typing…` : peer.name,
       }),
     );

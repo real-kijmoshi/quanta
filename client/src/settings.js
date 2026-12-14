@@ -1,6 +1,6 @@
 // One settings dialog for everything a person can change: who they are, how
 // the canvas and toolbar behave, the assistant, and the workspace itself.
-import { $, app, el, identity, on, PEER_COLORS, prefs, setIdentity, setPrefs } from "./core.js";
+import { $, app, colorName, el, identity, on, PEER_COLORS, prefs, setIdentity, setPrefs } from "./core.js";
 import { inkSettings, setInk } from "./ink.js";
 import { toggleStickyTool } from "./canvas.js";
 import { account, accountSection } from "./account.js";
@@ -102,7 +102,7 @@ function generalSection() {
   });
   const colors = el("div", { class: "color-row" });
   const paint = () => colors.replaceChildren(...PEER_COLORS.map((color) =>
-    el("button", { type: "button", class: `color-dot${color === identity().color ? " on" : ""}`, style: `--peer:${color}`, title: color, "aria-label": `Colour ${color}`, onclick: () => { setIdentity({ color }); paint(); } })));
+    el("button", { type: "button", class: `color-dot${color === identity().color ? " on" : ""}`, style: `--peer:${color}`, title: colorName(color), "aria-label": colorName(color), "aria-pressed": String(color === identity().color), onclick: () => { setIdentity({ color }); paint(); } })));
   paint();
   return [
     row("Theme", "Paper is light; Studio is dark with bright citron ink. System follows your device. Saved on this device.", choice(THEMES, themeChoice(), setTheme, "Theme")),
