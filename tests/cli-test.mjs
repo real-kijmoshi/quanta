@@ -25,6 +25,7 @@ assert.match((await quanta("-v")).stdout, new RegExp(`^${pkg.version.replaceAll(
 assert.match((await quanta("--help")).stdout, /Usage: quanta/);
 assert.match((await quanta("--help")).stdout, /setup\s+Interactive server setup/);
 assert.match((await quanta("setup", "--help")).stdout, /Usage: quanta setup/);
+assert.match((await quanta("--no-ui", "setup", "--help")).stdout, /Usage: quanta setup/);
 {
   const help = (await quanta("--help")).stdout;
   assert.match(help, /Examples:/);
@@ -36,6 +37,7 @@ assert.match((await quanta("setup", "--help")).stdout, /Usage: quanta setup/);
 }
 if (process.platform !== "linux") {
   await assert.rejects(quanta("setup"), error => /Linux server/.test(error.stderr));
+  await assert.rejects(quanta("--no-ui", "setup"), error => /Linux server/.test(error.stderr));
 }
 assert.match((await quanta("doctor")).stdout, /Node\.js/);
 await assert.rejects(quanta("nonsense"), error => /unknown command/.test(error.stderr));

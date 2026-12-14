@@ -212,11 +212,11 @@ function parseArgs(argv) {
 
 const args = process.argv.slice(2);
 // The standalone wizard owns its options, prompts, and help.
-async function setup() {
-  if (args.includes("--help") || args.includes("-h")) return console.log(SETUP_HELP);
+async function setup(rest = args.slice(1)) {
+  if (rest.includes("--help") || rest.includes("-h")) return console.log(SETUP_HELP);
   if (process.platform !== "linux") fail("quanta setup runs on your Linux server. Use quanta for a local workspace.");
   process.exitCode = await new Promise(done => {
-    const child = spawn("bash", [join(root, "deploy/install.sh"), ...args.slice(1)], { stdio: "inherit" });
+    const child = spawn("bash", [join(root, "deploy/install.sh"), ...rest], { stdio: "inherit" });
     child.on("error", error => { console.error(`quanta: could not start the server wizard: ${error.message}`); done(1); });
     child.on("exit", code => done(code ?? 1));
     for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
@@ -584,8 +584,24 @@ async function dashboard(autoStart) {
 
 const notRunning = () => { console.log("Quanta is not running. Start it with: quanta"); process.exitCode = NOT_RUNNING; };
 
+// The wizard passes its own options through, so find `setup` after any global
+// options before handing the remaining arguments to it.
+function setupArgs(argv) {
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "setup") return argv.slice(i + 1);
+    if (a === "-h" || a === "--help" || a === "-v" || a === "--version") return null;
+    if (a === "-f" || Object.hasOwn(FLAGS, a)) continue;
+    const name = a.startsWith("--") && a.includes("=") ? a.slice(0, a.indexOf("=")) : a;
+    if (Object.hasOwn(VALUES, name)) { if (name === a) i++; continue; }
+    return null;
+  }
+  return null;
+}
+
 async function main() {
-  if (args[0] === "setup") return setup();
+  const setupRest = setupArgs(args);
+  if (setupRest !== null) return setup(setupRest);
   const parsed = parseArgs(args);
   opts = parsed.opts;
   const [first, ...others] = parsed.rest;
@@ -601,7 +617,7 @@ async function main() {
   [command, extra] = [first ?? "start", others];
   if (command === "share" || command === "tunnel") { opts.mode ??= command; command = "start"; }
   if (command === "dashboard") command = "ui";
-  if (!Object.hasOwn(COMMAND_HELP, command) && command !== "setup") fail(`unknown command "${command}". Run "quanta --help".`, USAGE);
+  if (!Object.hasOwn(COMMAND_HELP, command)) fail(`unknown command "${command}". Run "quanta --help".`, USAGE);
   if (command !== "backup" && parsed.rest.includes("--verify")) unknownOption("--verify");
 
   // The server runs from the install folder, so that is what a relative QUANTA_DATA means.

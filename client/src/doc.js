@@ -631,6 +631,7 @@ export async function openBoard(id) {
     }
   }
   state.board = normalize(doc);
+  confirmName(doc.id, doc.name);
   state.board.name = nameFor(doc.id, doc.name);
   const row = state.workspace.boards.find((item) => item.id === doc.id);
   if (row && row.kind !== doc.kind) {
@@ -697,9 +698,14 @@ export async function importBoard(name, doc) {
 // A rename is journaled before it is sent, like any other edit. Until the server
 // accepts it, the queued name beats every name the server reports.
 const nameFor = (id, name) => readRenames()[id] ?? name;
+const confirmedNames = new Map();
+const confirmName = (id, name) => { if (id && typeof name === "string") confirmedNames.set(id, name); };
 
 function overlayRenames(workspace) {
-  for (const row of workspace.boards) row.name = nameFor(row.id, row.name);
+  for (const row of workspace.boards) {
+    confirmName(row.id, row.name);
+    row.name = nameFor(row.id, row.name);
+  }
   return workspace;
 }
 
@@ -717,6 +723,10 @@ function showName(id, name) {
 
 export async function renameBoard(id, name) {
   renameRefused = false;
+  if (!confirmedNames.has(id)) {
+    const current = state.board?.id === id ? state.board.name : state.workspace.boards.find((b) => b.id === id)?.name;
+    if (current !== undefined) confirmName(id, current);
+  }
   // The website demo has no server to send this to, now or later.
   if (!demo && !queueRename(id, name)) emit("cache:failed");
   showName(id, name);
@@ -742,6 +752,7 @@ async function sendRenames() {
     try {
       await api(`/api/boards/${id}`, { method: "PATCH", body: { name } });
       settleRename(id, name);
+      confirmName(id, name);
     } catch (error) {
       if (readRenames()[id] !== name) continue; // replaced or deleted meanwhile
       // Sign-in, timeouts, conflicts and rate limits pass; other 4xx do not.
@@ -757,9 +768,10 @@ async function sendRenames() {
     renameRetry = setTimeout(flushRenames, 2500);
     return;
   }
-  const settled = state.status === "saving" || (state.status === renameFailure && app.online !== false);
   renameFailure = null;
-  if (settled && !state.serverless && !saving && !dirty.objects.size && !dirty.strokes.size && !dirty.settings) setStatus("saved");
+  if (state.serverless) { setStatus("offline"); return; }
+  if (saving || dirty.objects.size || dirty.strokes.size || dirty.settings || Object.keys(readRenames()).length) return;
+  setStatus("saved");
 }
 
 async function refuseRename(id, name, error) {
@@ -767,7 +779,9 @@ async function refuseRename(id, name, error) {
   setStatus("rename-failed");
   emit("rename:failed", { id, name, message: error.message });
   const fresh = await api(`/api/boards/${id}`).catch(() => null);
-  if (fresh) showName(id, nameFor(id, fresh.name));
+  if (fresh) confirmName(id, fresh.name);
+  const reverted = fresh ? nameFor(id, fresh.name) : confirmedNames.get(id);
+  if (reverted !== undefined) showName(id, reverted);
 }
 
 export async function moveBoard(id, folderId) {
@@ -938,6 +952,7 @@ function connectSync() {
     } else if (payload.type === "board" && payload.board?.id === boardId) {
       metadataVersion += 1;
       mergeRemote(payload.board);
+      confirmName(boardId, payload.board.name);
       const name = nameFor(boardId, payload.board.name);
       if (name !== state.board.name) {
         state.board.name = name;
@@ -946,6 +961,7 @@ function connectSync() {
     } else if (payload.type === "meta" && payload.boardId === boardId) {
       metadataVersion += 1;
       if ("folderId" in payload) state.board.folderId = payload.folderId;
+      if (payload.name) confirmName(boardId, payload.name);
       const name = payload.name && nameFor(boardId, payload.name);
       if (name && name !== state.board.name) {
         state.board.name = name;
