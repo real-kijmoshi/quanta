@@ -1,6 +1,6 @@
 // One settings dialog for everything a person can change: who they are, how
 // the canvas and toolbar behave, the assistant, and the workspace itself.
-import { $, app, colorName, el, identity, on, PEER_COLORS, prefs, setIdentity, setPrefs } from "./core.js";
+import { $, app, colorName, el, identity, on, PEER_COLORS, prefs, setIdentity, setPrefs, UNNAMED } from "./core.js";
 import { inkSettings, setInk } from "./ink.js";
 import { toggleStickyTool } from "./canvas.js";
 import { account, accountSection } from "./account.js";
@@ -93,7 +93,7 @@ function choice(options, current, onPick, label) {
 
 function generalSection() {
   const me = identity();
-  const name = el("input", { class: "folder-input", value: me.name === "You" ? "" : me.name, maxlength: 32, placeholder: "Your name", autocomplete: "nickname", "aria-label": "Your name", disabled: account.enabled ? true : null });
+  const name = el("input", { class: "folder-input", value: me.name === UNNAMED ? "" : me.name, maxlength: 32, placeholder: "Your name", autocomplete: "nickname", "aria-label": "Your name", disabled: account.enabled ? true : null });
   name.addEventListener("change", () => {
     const value = name.value.trim();
     if (!value) return;

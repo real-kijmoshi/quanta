@@ -69,47 +69,50 @@
         <div class="top-spacer"></div>
         <div class="peer-stack" id="peerStack" role="group" aria-label="People on this board"></div>
         <button class="pill-btn team-btn" id="teamBtn" type="button" title="People on this board" hidden><span class="live-dot" aria-hidden="true"></span><span id="teamCount"></span></button>
-        <div class="panel-toggles">
-          <button class="icon-btn with-count" id="boardLinksBtn" type="button" title="Related boards" aria-label="Related boards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><b id="boardLinksCount"></b></button>
-          <button class="icon-btn" id="overviewBtn" type="button" title="Find content on this board" aria-label="Board overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg></button>
-          <button class="icon-btn" id="notesToolsBtn" type="button" title="Writing tools" aria-label="Writing tools" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg></button>
-          <button class="icon-btn" id="pagesBtn" type="button" title="Pages and frames (Shift+G)" aria-label="Pages and frames"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M4 6v15h12"/></svg></button>
-          <button class="icon-btn with-count" id="commentsBtn" type="button" title="Comments (Shift+C)" aria-label="Comments (0)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4z"/></svg><b id="commentCount"></b></button>
-          <button class="icon-btn" id="aiBtn" type="button" title="Assistant (Shift+A)" aria-label="Assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg></button>
+        <div class="panel-toggles" role="group" aria-label="Board panels">
+          <button class="top-action" id="pagesBtn" type="button" title="Pages and frames (Shift+G)" aria-label="Pages and frames"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M4 6v15h12"/></svg><span>Pages</span></button>
+          <button class="top-action" id="commentsBtn" type="button" title="Comments (Shift+C)" aria-label="Comments (0)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4z"/></svg><span>Comments</span><b id="commentCount"></b></button>
+          <button class="top-action" id="aiBtn" type="button" title="Assistant (Shift+A)" aria-label="Assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg><span>Assistant</span></button>
+          <button class="top-action" id="presentBtn" type="button" title="Present frames (Shift+P)" aria-label="Present"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z"/></svg><span>Present</span></button>
         </div>
-        <button class="pill-btn" id="presentBtn" type="button" title="Present frames (Shift+P)" aria-label="Present"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z"/></svg></span><span class="pill-label">Present</span></button>
         <button class="pill-btn accent" id="shareBtn" type="button" title="Share this board">Share</button>
         <div class="menu-wrap">
           <button class="icon-btn" id="moreBtn" type="button" title="Board menu" aria-label="Board menu" aria-expanded="false" aria-controls="moreMenu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
           <div class="menu" id="moreMenu" hidden>
             <div class="menu-quick" aria-label="Board panels">
-              <button data-proxy="pagesBtn"><svg viewBox="0 0 24 24"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M4 6v15h12"/></svg>Pages</button>
-              <button data-proxy="commentsBtn"><svg viewBox="0 0 24 24"><path d="M20 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4z"/></svg>Comments</button>
-              <button data-proxy="aiBtn"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg>Assistant</button>
-              <button data-proxy="presentBtn"><svg viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg>Present</button>
-              <button data-proxy="overviewBtn"><svg viewBox="0 0 24 24"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg>Overview</button>
-              <button data-proxy="notesToolsBtn"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>Write</button>
-              <button data-proxy="teamBtn"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 4.6V20"/></svg>People</button>
-              <button data-proxy="boardLinksBtn"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Links</button>
-              <button data-proxy="favoriteBoardBtn"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg>Star</button>
+              <button type="button" data-proxy="pagesBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M4 6v15h12"/></svg>Pages</button>
+              <button type="button" data-proxy="commentsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4z"/></svg>Comments</button>
+              <button type="button" data-proxy="aiBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg>Assistant</button>
+              <button type="button" data-proxy="presentBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z"/></svg>Present</button>
+              <button type="button" data-proxy="overviewBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg>Overview</button>
+              <button type="button" data-proxy="notesToolsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>Write</button>
+              <button type="button" data-proxy="teamBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 4.6V20"/></svg>People</button>
+              <button type="button" data-proxy="boardLinksBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Links</button>
+              <button type="button" data-proxy="favoriteBoardBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg>Star</button>
             </div>
             <hr class="menu-quick-rule" />
+            <div class="menu-tools">
+              <button id="overviewBtn" type="button" title="Find content on this board" aria-label="Board overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg>Board overview</button>
+              <button id="boardLinksBtn" type="button" aria-label="Related boards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Related boards<b id="boardLinksCount"></b></button>
+              <button id="notesToolsBtn" type="button" aria-label="Writing tools" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>Writing tools</button>
+              <hr />
+            </div>
             <div class="menu-label">Background</div>
             <div class="menu-row" id="bgChoices"></div>
             <hr />
-            <button data-command="add-page">Add a notebook page</button>
-            <button data-command="import-pdf">Import PDF to annotate…</button>
-            <button data-command="insert-image">Insert image…</button>
-            <button data-command="print">Print / save pages as PDF</button>
+            <button type="button" data-command="add-page">Add a notebook page</button>
+            <button type="button" data-command="import-pdf">Import PDF to annotate…</button>
+            <button type="button" data-command="insert-image">Insert image…</button>
+            <button type="button" data-command="print">Print / save pages as PDF</button>
             <hr />
-            <button data-command="export-json">Export board as JSON</button>
-            <button data-command="copy-markdown">Copy board as Markdown</button>
-            <button data-command="import-json">Import a board file…</button>
-            <button data-command="duplicate-board">Duplicate this board</button>
-            <button data-command="recover-board">Recently deleted boards</button>
+            <button type="button" data-command="export-json">Export board as JSON</button>
+            <button type="button" data-command="copy-markdown">Copy board as Markdown</button>
+            <button type="button" data-command="import-json">Import a board file…</button>
+            <button type="button" data-command="duplicate-board">Duplicate this board</button>
+            <button type="button" data-command="recover-board">Recently deleted boards</button>
             <hr />
-            <button data-command="clear-ink">Erase all ink</button>
-            <button data-command="delete-board" class="danger">Delete this board…</button>
+            <button type="button" data-command="clear-ink">Erase all ink</button>
+            <button type="button" data-command="delete-board" class="danger">Delete this board…</button>
           </div>
         </div>
         <button class="me-chip" id="meBtn" type="button" title="Your display name" aria-label="Your name and colour"></button>

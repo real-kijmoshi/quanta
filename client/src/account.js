@@ -70,7 +70,7 @@ function signIn(token) {
           screen.remove(); resolve();
         } catch (issue) { error.textContent = issue.message; submit.disabled = false; }
       };
-      card.replaceChildren(...[el("span", { class: "brand", text: "Quanta" }), el("span", { class: "eyebrow", text: token ? "YOU'RE INVITED" : "YOUR SHARED WORKSPACE" }), el("h1", { text: register ? "Make room for your ideas." : "Welcome back." }), el("p", { class: "account-intro", text: token ? "Join your team with a personal account. Your folders will be waiting here whenever you sign in." : "Pick up where you left off. Your boards and your people, all in one place." }), form,
+      card.replaceChildren(...[el("span", { class: "brand", text: "Quanta" }), el("span", { class: "eyebrow", text: token ? "You're invited" : "Your shared workspace" }), el("h1", { text: register ? "Make room for your ideas." : "Welcome back." }), el("p", { class: "account-intro", text: token ? "Join your team with a personal account. Your folders will be waiting here whenever you sign in." : "Pick up where you left off. Your boards and your people, all in one place." }), form,
         token ? el("button", { class: "account-switch", text: register ? "Already have an account? Sign in" : "New here? Create an account", onclick: () => { register = !register; render(); } }) : el("p", { class: "hint", text: "Joining a team? Open the invitation link from your workspace owner." }),
         token ? el("button", { class: "account-switch", text: "Continue without this invitation", onclick: () => { token = null; register = false; clearInvitation(); render(); } }) : null].filter(Boolean));
     };

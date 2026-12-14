@@ -19,7 +19,7 @@ dialog::backdrop { background: var(--scrim); }
 }
 .sheet.narrow, .sheet-box.narrow { width: min(440px, calc(100vw - 32px)); }
 .sheet-box.wide { width: min(860px, calc(100vw - 32px)); }
-dialog[open] { animation: rise .14s ease-out; }
+dialog[open] { animation: rise var(--motion); }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 
 .sheet header, .sheet-box header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
@@ -151,15 +151,16 @@ dialog.palette { width: min(620px, calc(100vw - 32px)); max-width: none; max-hei
 .palette-group { padding: var(--space-3) var(--space-3) var(--space-1); font-size: var(--text-xs); font-weight: 800; color: var(--muted); }
 .palette-item { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 40px; padding: 0 var(--space-2); text-align: left; border-radius: var(--radius); font-size: var(--text-md); }
 .palette-item.active { background: var(--blue-wash); color: var(--blue-dark); }
-.palette-icon { display: grid; place-items: center; width: 26px; height: 26px; flex: 0 0 auto; border-radius: var(--radius-sm); background: var(--sunken); color: var(--muted); font-size: var(--text-sm); }
+.palette-icon { display: grid; place-items: center; width: 26px; height: 26px; flex: 0 0 auto; border-radius: var(--radius-sm); background: var(--sunken); color: var(--muted); }
 .palette-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-item small { font-size: var(--text-xs); color: var(--faint); white-space: nowrap; }
 .palette-empty { padding: var(--space-6); text-align: center; color: var(--muted); font-size: var(--text-md); }
 
 /* ----------------------------------------------------------- board switcher */
 
-dialog.switcher { width: min(1000px, calc(100vw - 32px)); max-width: none; max-height: none; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); overflow: hidden; }
-.switcher-box { display: grid; grid-template-columns: 340px minmax(0, 1fr); height: min(640px, calc(100dvh - 32px)); }
+.switcher, .spot-picker { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; padding: var(--space-4); background: var(--scrim); }
+.switcher-box, .spot-box { min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); animation: rise var(--motion); }
+.switcher-box { display: grid; grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); width: min(1000px, 100%); height: min(640px, calc(100dvh - 32px)); }
 .switcher-side { display: flex; flex-direction: column; min-height: 0; background: var(--chrome); border-right: 1px solid var(--line); }
 .switcher-head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-4) var(--space-4) var(--space-2); }
 .switcher-title { font-size: var(--text-lg); font-weight: 800; }
@@ -172,6 +173,7 @@ dialog.switcher { width: min(1000px, calc(100vw - 32px)); max-width: none; max-h
 .switcher-row.active .switcher-icon { background: var(--solid); color: var(--on-solid); }
 .switcher-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .switcher-row small { font-size: var(--text-xs); color: var(--faint); white-space: nowrap; }
+.switcher-row.active small { color: inherit; }
 .switcher-empty { padding: var(--space-5) var(--space-3); text-align: center; color: var(--muted); }
 .switcher-foot { display: flex; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); font-size: var(--text-xs); color: var(--faint); }
 .switcher-foot kbd { margin-right: 3px; }
@@ -182,8 +184,7 @@ dialog.switcher { width: min(1000px, calc(100vw - 32px)); max-width: none; max-h
 .switcher-meta small { font-size: var(--text-sm); color: var(--muted); }
 
 /* Landing spot picker */
-dialog.spot-picker { width: min(1100px, calc(100vw - 32px)); max-width: none; max-height: none; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); overflow: hidden; }
-.spot-box { display: flex; flex-direction: column; height: min(720px, calc(100dvh - 32px)); }
+.spot-box { display: flex; flex-direction: column; width: min(1100px, 100%); height: min(720px, calc(100dvh - 32px)); }
 .spot-head { padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line); }
 .spot-head strong { display: block; font-size: var(--text-lg); }
 .spot-head small { display: block; margin-top: 2px; font-size: var(--text-sm); color: var(--muted); }
@@ -292,7 +293,7 @@ dialog.spot-picker { width: min(1100px, calc(100vw - 32px)); max-width: none; ma
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 12px);
-  transition: opacity .16s ease, transform .16s ease;
+  transition: opacity var(--motion), transform var(--motion);
 }
 .toast::before { content: ""; width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: var(--brand-citron); }
 .toast:empty { visibility: hidden; }
@@ -332,5 +333,7 @@ dialog.spot-picker { width: min(1100px, calc(100vw - 32px)); max-width: none; ma
 .account-card .solid-btn { width: 100%; min-height: 44px; margin: var(--space-4) 0; background: var(--primary); color: var(--on-primary); }
 .account-card .solid-btn:hover { background: var(--primary-hover); }
 .account-switch { display: block; margin: var(--space-4) auto 0; padding: var(--space-1); font-size: var(--text-xs); color: var(--brand-olive); }
+
+.account-switch:hover { text-decoration: underline; }
 
 @media print { .switcher, .portal-warp, .spot-picker, .account-screen, .settings-dialog, .folder-dialog, .toast { display: none !important; } }

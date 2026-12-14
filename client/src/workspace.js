@@ -2,6 +2,7 @@
 // coalesced; overview DOM is built only when its panel is visible.
 import { isNotebook } from "../../shared/document-kind.js";
 import { $, $$, app, el, emit, identity, initials, on, peerStyle, prefs } from "./core.js";
+import { account } from "./account.js";
 import { objectList, state } from "./doc.js";
 import { createObjectAt, select } from "./objects.js";
 import { setMode } from "./canvas.js";
@@ -105,8 +106,9 @@ function renderTeam() {
   if ($("#teamPanel").hidden) return;
   const person = (peer, self = false) => el("div", { class: "team-person" }, [
     el("span", { class: "team-avatar", style: peerStyle(peer.color), "aria-hidden": "true", text: initials(peer.name) }),
-    el("div", { class: "team-person-name" }, [el("strong", { text: `${peer.name}${self ? " (you)" : ""}` }), el("small", { text: self ? "You" : "Online" })]),
-    self ? el("span", { class: "team-you", text: "You" }) : el("button", { class: `ghost-btn small${app.following === peer.id ? " is-following" : ""}`, text: app.following === peer.id ? "Following" : "Follow", "aria-label": `${app.following === peer.id ? "Stop following" : "Follow"} ${peer.name}`, onclick: () => toggleFollow(peer.id) }),
+    el("div", { class: "team-person-name" }, [el("strong", { text: peer.name }), el("small", { text: self ? "You" : "Online" })]),
+    // A hosted account's name comes from the account, so there is nothing to change.
+    self ? (account.enabled ? null : el("button", { class: "ghost-btn small", type: "button", text: "Change name", onclick: () => runCommand("rename-me") })) : el("button", { class: `ghost-btn small${app.following === peer.id ? " is-following" : ""}`, text: app.following === peer.id ? "Following" : "Follow", "aria-label": `${app.following === peer.id ? "Stop following" : "Follow"} ${peer.name}`, onclick: () => toggleFollow(peer.id) }),
   ]);
   $("#teamList").replaceChildren(person(identity(), true), ...peers.map((peer) => person(peer)));
   if (!peers.length) $("#teamList").append(el("p", { class: "panel-empty", text: paused ? "Reconnecting. Who else is here is unknown right now." : "No one else is on this board." }));

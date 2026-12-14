@@ -3,6 +3,7 @@
 // cycles like Alt+Tab; releasing Ctrl opens the highlighted board. The same
 // overlay picks a destination for portals.
 import { $, el, emit, on, prefs, relativeTime, setPrefs, toast } from "./core.js";
+import { trapTab } from "./dialog.js";
 import { createBoard, object, objectList, state, updateObject } from "./doc.js";
 import { paintStroke, strokeBounds } from "./stroke.js";
 import { displayInk, drawnTheme } from "./theme.js";
@@ -21,6 +22,7 @@ let rows = [];
 let active = 0;
 let holdOpen = false; // B tapped again while Ctrl is held: releasing Ctrl commits
 let picking = null; // portal id while choosing a destination
+let opener = null; // focus returns here when the switcher closes
 let previewTimer = null;
 
 export function mountSwitcher() {
@@ -71,6 +73,12 @@ export function mountSwitcher() {
     commit();
   });
   overlay.addEventListener("pointerdown", (event) => { if (event.target === overlay) close(); });
+  // The input handles its own keys; this covers focus on the rows.
+  overlay.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (event.key === "Escape") close();
+    else trapTab(event, overlay);
+  });
 
   on("board:opened", (doc) => {
     const recent = [doc.id, ...prefs("recentBoards", []).filter((id) => id !== doc.id)].slice(0, 50);
@@ -97,6 +105,7 @@ function open({ hold = false, pick = null } = {}) {
   holdOpen = false;
   input.value = "";
   title.textContent = picking ? "Portal destination" : "Switch board";
+  opener = document.activeElement;
   overlay.hidden = false;
   render();
   // Start on the previous board so Ctrl+B, release flips between the last two;
@@ -107,6 +116,7 @@ function open({ hold = false, pick = null } = {}) {
 }
 
 function close() {
+  if (overlay.contains(document.activeElement)) opener?.focus?.({ preventScroll: true });
   overlay.hidden = true;
   holdOpen = false;
   picking = null;
@@ -405,7 +415,8 @@ async function pickSpot(portalId) {
   picker.addEventListener("keydown", (event) => {
     event.stopPropagation();
     if (event.key === "Escape") close();
-    else if (event.key === "Enter" && spot) save(spot);
+    else if (event.key === "Enter" && spot && event.target === stage) save(spot);
+    else trapTab(event, picker);
   });
 
   let press = null;

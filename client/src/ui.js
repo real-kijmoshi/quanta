@@ -22,6 +22,7 @@ import {
   slug,
   toast,
   uid,
+  UNNAMED,
 } from "./core.js";
 import {
   addObject,
@@ -65,6 +66,7 @@ import { startPresentation } from "./present.js";
 import { closeMenu, closeModal, createDialog, openModal, trapTab } from "./dialog.js";
 import { account } from "./account.js";
 import { icon } from "./icons.js";
+import { isNotebook } from "../../shared/document-kind.js";
 import { mountSidebar, switchBoard, toggleStar } from "./sidebar.js";
 import { copyBoardLink, openShare } from "./share.js";
 import { openDefaultBoard } from "./screens.js";
@@ -159,7 +161,7 @@ export function mountUi() {
     toast("This board was deleted or is no longer shared with you", "warn");
     openDefaultBoard().catch((error) => toast(error.message, "bad"));
   });
-  const who = (peer) => (peer.name && peer.name !== "You" ? peer.name : "Someone");
+  const who = (peer) => (peer.name && peer.name !== UNNAMED && peer.name !== "You" ? peer.name : "Someone");
   on("peer:joined", (peer) => toast(`${who(peer)} joined this board`));
   on("peer:departed", (peer) => toast(`${who(peer)} left this board`));
 
@@ -224,6 +226,8 @@ function mountTopbar() {
       $(`#${proxy}`).click();
       return;
     }
+    // These open a panel themselves; the menu only needs to get out of the way.
+    if (event.target.closest("#overviewBtn, #boardLinksBtn, #notesToolsBtn")) return closeMenus();
     const command = event.target.closest("[data-command]")?.dataset.command;
     if (!command) return;
     closeMenus();
@@ -239,7 +243,7 @@ function mountTopbar() {
     button.addEventListener("click", () => {
       const target = $(`#${button.dataset.close}`);
       if (target.tagName === "DIALOG") return closeModal(target);
-      if (target.contains(document.activeElement)) $(`[aria-controls="${target.id}"]`)?.focus();
+      if (target.contains(document.activeElement)) panelOpener(target.id)?.focus();
       target.hidden = true;
       target.classList.remove("open");
       if (button.dataset.close === "presentOverlay") emit("present:stop");
@@ -415,7 +419,7 @@ function openNameSheet() {
   const sheet = $("#nameOverlay");
   const input = $("#nameInput");
   const error = $("#nameError");
-  input.value = me.name === "You" ? "" : me.name;
+  input.value = me.name === UNNAMED ? "" : me.name;
   input.removeAttribute("aria-invalid");
   error.textContent = "";
   let color = me.color;
@@ -857,7 +861,8 @@ function renderComments() {
         ]),
         ...thread.map((message) =>
           el("div", { class: "thread-message" }, [
-            el("span", { class: "msg-author", style: message.color ? `color:${message.color}` : null, text: message.author }),
+            // The person's colour is a mark beside the name; as text it would not always be legible.
+            el("span", { class: "msg-author" }, [el("i", { style: message.color ? `--peer:${message.color}` : null }), message.author]),
             el("p", { text: message.text }),
           ]),
         ),
@@ -880,6 +885,12 @@ function renderComments() {
 }
 
 // --------------------------------------------------------------- panels, menus
+
+/** Where focus goes when a panel closes; some openers live in the closed menu. */
+function panelOpener(id) {
+  const button = $(`[aria-controls="${id}"]`);
+  return button?.checkVisibility?.() === false ? $("#moreBtn") : button;
+}
 
 function closeMenus() {
   closeMenu({ refocus: false });
@@ -968,32 +979,32 @@ const viewCenter = () => {
 
 // Ordered by how often they are needed; `keys` shows the shortcut in the palette.
 const COMMANDS = [
-  { id: "switch-board", icon: "⇄", title: "Switch board", keys: "Ctrl B", run: () => emit("switcher:open") },
-  { id: "new-notebook", icon: "▤", title: "New notebook file…", run: () => emit("notebook:new") },
-  { id: "new-board", icon: "＋", title: "New file…", keys: "Ctrl ⇧ N", run: () => openNewFile() },
-  { id: "add-portal", icon: "◎", title: "Add a portal to another board", keys: "O", run: () => createObjectAt("portal", viewCenter()) },
-  { id: "add-window", icon: "▣", title: "Add a window into another board", keys: "W", run: () => createObjectAt("window", viewCenter()) },
-  { id: "customize-toolbar", icon: "⚙", title: "Customize toolbar", run: () => emit("settings:open", "canvas") },
-  { id: "theme", icon: "◐", title: "Switch theme: Paper / Studio", run: () => setTheme(activeTheme() === "studio" ? "paper" : "studio") },
-  { id: "settings", icon: "⚙", title: "Settings", keys: "Ctrl ,", run: () => emit("settings:open") },
-  { id: "add-page", icon: "▯", title: "Add a notebook page", run: () => addPage(pagePaper) },
-  { id: "insert-image", icon: "▨", title: "Insert image", run: () => $("#imageInput").click() },
-  { id: "import-pdf", icon: "⎙", title: "Import PDF to annotate", run: () => $("#pdfInput").click() },
-  { id: "share", icon: "↗", title: "Share this board", run: () => openShare() },
-  { id: "copy-link", icon: "⧉", title: "Copy link to this board", run: () => copyBoardLink(state.board.id) },
-  { id: "pages", icon: "▤", title: "Show pages", keys: "⇧ G", run: () => openPanel("pagesPanel") },
-  { id: "overview", icon: "☰", title: "Board overview: find a card or frame", run: () => togglePanel("overviewPanel") },
-  { id: "fit", icon: "⤢", title: "Fit board to screen", keys: "⇧ 1", run: fitBoard },
-  { id: "present", icon: "▶", title: "Start presentation", keys: "⇧ P", run: () => startPresentation() },
-  { id: "comments", icon: "✎", title: "Open comments", keys: "⇧ C", run: () => openPanel("commentsPanel") },
-  { id: "assistant", icon: "✦", title: "Open assistant", keys: "⇧ A", run: () => openPanel("aiPanel") },
-  { id: "star-board", icon: "☆", title: "Star or unstar this board", run: () => toggleStar(state.board.id) },
-  { id: "print", icon: "⎙", title: "Print / save pages as PDF", keys: "Ctrl P", run: () => printPages() },
-  { id: "python-card", icon: "λ", title: "Add a Python card", run: () => createObjectAt("code", viewCenter(), { lang: "python", text: "# Python — Ctrl+Enter to run\nimport math\nmath.sqrt(2)" }) },
-  { id: "js-card", icon: "λ", title: "Add a JavaScript card", run: () => createObjectAt("code", viewCenter(), { lang: "javascript" }) },
+  { id: "switch-board", icon: "switch", title: "Switch board", keys: "Ctrl B", run: () => emit("switcher:open") },
+  { id: "new-notebook", icon: "notebook", title: "New notebook file…", run: () => emit("notebook:new") },
+  { id: "new-board", icon: "plus", title: "New file…", keys: "Ctrl ⇧ N", run: () => openNewFile() },
+  { id: "add-portal", icon: "portal", title: "Add a portal to another board", keys: "O", run: () => createObjectAt("portal", viewCenter()) },
+  { id: "add-window", icon: "window", title: "Add a window into another board", keys: "W", run: () => createObjectAt("window", viewCenter()) },
+  { id: "customize-toolbar", icon: "sliders", title: "Customize toolbar", run: () => emit("settings:open", "canvas") },
+  { id: "theme", icon: "theme", title: "Switch theme: Paper / Studio", run: () => setTheme(activeTheme() === "studio" ? "paper" : "studio") },
+  { id: "settings", icon: "settings", title: "Settings", keys: "Ctrl ,", run: () => emit("settings:open") },
+  { id: "add-page", icon: "page", title: "Add a notebook page", run: () => addPage(pagePaper) },
+  { id: "insert-image", icon: "image", title: "Insert image", run: () => $("#imageInput").click() },
+  { id: "import-pdf", icon: "upload", title: "Import PDF to annotate", run: () => $("#pdfInput").click() },
+  { id: "share", icon: "share", title: "Share this board", run: () => openShare() },
+  { id: "copy-link", icon: "link", title: "Copy link to this board", run: () => copyBoardLink(state.board.id) },
+  { id: "pages", icon: "pages", title: "Show pages", keys: "⇧ G", run: () => openPanel("pagesPanel") },
+  { id: "overview", icon: "list", title: "Board overview: find a card or frame", run: () => togglePanel("overviewPanel") },
+  { id: "fit", icon: "fit", title: "Fit board to screen", keys: "⇧ 1", run: fitBoard },
+  { id: "present", icon: "play", title: "Start presentation", keys: "⇧ P", run: () => startPresentation() },
+  { id: "comments", icon: "comment", title: "Open comments", keys: "⇧ C", run: () => openPanel("commentsPanel") },
+  { id: "assistant", icon: "sparkle", title: "Open assistant", keys: "⇧ A", run: () => openPanel("aiPanel") },
+  { id: "star-board", icon: "star", title: "Star or unstar this board", run: () => toggleStar(state.board.id) },
+  { id: "print", icon: "print", title: "Print / save pages as PDF", keys: "Ctrl P", run: () => printPages() },
+  { id: "python-card", icon: "code", title: "Add a Python card", run: () => createObjectAt("code", viewCenter(), { lang: "python", text: "# Python — Ctrl+Enter to run\nimport math\nmath.sqrt(2)" }) },
+  { id: "js-card", icon: "code", title: "Add a JavaScript card", run: () => createObjectAt("code", viewCenter(), { lang: "javascript" }) },
   {
     id: "run-selected",
-    icon: "▶",
+    icon: "play",
     title: "Run selected code cards",
     keys: "Ctrl ↵",
     run: () => {
@@ -1004,7 +1015,7 @@ const COMMANDS = [
   },
   {
     id: "run-all",
-    icon: "▶",
+    icon: "play",
     title: "Run every code card on this board",
     run: () => {
       const ids = objectList().filter((o) => o.type === "code").map((o) => o.id);
@@ -1012,18 +1023,18 @@ const COMMANDS = [
       toast(ids.length ? `Running ${ids.length} card${ids.length === 1 ? "" : "s"}` : "No code cards here");
     },
   },
-  { id: "recognize-text", icon: "Aa", title: "Recognize handwriting or scan text (OCR)", run: () => emit("notes:recognize") },
-  { id: "board-audio", icon: "♪", title: "Audio recordings and transcripts", run: () => emit("notes:audio") },
-  { id: "study-cards", icon: "◫", title: "Study flashcards on this board", run: () => emit("notes:study") },
-  { id: "notes-tools", icon: "✐", title: "Writing & learning tools", run: () => emit("notes:tools") },
-  { id: "team", icon: "◉", title: "People: follow a collaborator", run: () => togglePanel("teamPanel") },
-  { id: "select-all", icon: "⬚", title: "Select everything", keys: "Ctrl A", run: selectAll },
-  { id: "rename-me", icon: "☺", title: "Change my name", run: () => openNameSheet() },
-  { id: "help", icon: "?", title: "Show shortcuts", keys: "?", run: () => toggleOverlay("helpOverlay") },
-  { id: "export-json", icon: "⇩", title: "Export board as JSON", run: () => download(`${slug(state.board.name)}.quanta.json`, JSON.stringify(state.board, null, 2)) },
+  { id: "recognize-text", icon: "recognize", title: "Recognize handwriting or scan text (OCR)", run: () => emit("notes:recognize") },
+  { id: "board-audio", icon: "mic", title: "Audio recordings and transcripts", run: () => emit("notes:audio") },
+  { id: "study-cards", icon: "cards", title: "Study flashcards on this board", run: () => emit("notes:study") },
+  { id: "notes-tools", icon: "edit", title: "Writing & learning tools", run: () => emit("notes:tools") },
+  { id: "team", icon: "users", title: "People: follow a collaborator", run: () => togglePanel("teamPanel") },
+  { id: "select-all", icon: "select", title: "Select everything", keys: "Ctrl A", run: selectAll },
+  { id: "rename-me", icon: "user", title: "Change my name", run: () => openNameSheet() },
+  { id: "help", icon: "help", title: "Show shortcuts", keys: "?", run: () => toggleOverlay("helpOverlay") },
+  { id: "export-json", icon: "download", title: "Export board as JSON", run: () => download(`${slug(state.board.name)}.quanta.json`, JSON.stringify(state.board, null, 2)) },
   {
     id: "copy-markdown",
-    icon: "⧉",
+    icon: "duplicate",
     title: "Copy board as Markdown",
     run: async () => {
       const text = await fetch(`/api/boards/${state.board.id}/markdown`).then((r) => r.text()).catch(() => null);
@@ -1031,10 +1042,10 @@ const COMMANDS = [
       toast(ok ? "Board copied as Markdown" : "Could not copy — is the server running?", ok ? "" : "bad");
     },
   },
-  { id: "import-json", icon: "⇧", title: "Import a board file", run: () => $("#importInput").click() },
+  { id: "import-json", icon: "upload", title: "Import a board file", run: () => $("#importInput").click() },
   {
     id: "duplicate-board",
-    icon: "⧉",
+    icon: "duplicate",
     title: "Duplicate this board",
     run: async () => {
       const copy = await importBoard(`${state.board.name} copy`, state.board);
@@ -1043,10 +1054,10 @@ const COMMANDS = [
       toast("Board duplicated");
     },
   },
-  { id: "recover-board", icon: "↺", title: "Recently deleted boards", run: () => openRecovery() },
+  { id: "recover-board", icon: "restore", title: "Recently deleted boards", run: () => openRecovery() },
   {
     id: "clear-ink",
-    icon: "⌫",
+    icon: "eraser",
     title: "Erase all ink",
     run: () => {
       const count = clearAllInk();
@@ -1055,7 +1066,7 @@ const COMMANDS = [
   },
   {
     id: "delete-board",
-    icon: "✕",
+    icon: "trash",
     title: "Delete this board",
     run: () =>
       confirmSheet(`Delete “${state.board.name}”?`, "The board moves to Recently deleted boards. You can restore it from the board menu.", async () => {
@@ -1065,7 +1076,7 @@ const COMMANDS = [
         toast("Board deleted");
       }),
   },
-  ...["dots", "grid", "graph", "lines", "blank"].map((bg) => ({ id: `bg-${bg}`, icon: "░", title: `Background: ${bg}`, run: () => setBoardSettings({ background: bg }) })),
+  ...["dots", "grid", "graph", "lines", "blank"].map((bg) => ({ id: `bg-${bg}`, icon: "background", title: `Background: ${bg}`, run: () => setBoardSettings({ background: bg }) })),
 ];
 
 export function runCommand(id) {
@@ -1112,15 +1123,15 @@ function mountPalette() {
       .filter((b) => b.id !== state.board?.id && has(b.name, words))
       .toSorted((a, b) => rank(a.id) - rank(b.id) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
       .slice(0, words.length ? 8 : 4)
-      .map((b) => ({ icon: "▤", label: b.name, hint: relativeTime(b.updatedAt), run: () => switchBoard(b.id) }));
+      .map((b) => ({ icon: isNotebook(b) ? "notebook" : "board", label: b.name, hint: relativeTime(b.updatedAt), run: () => switchBoard(b.id) }));
     const commands = COMMANDS.filter((c) => has(c.title, words))
       .slice(0, words.length ? 12 : 10)
       .map((c) => ({ icon: c.icon, label: c.title, keys: c.keys, run: c.run }));
     const frames = words.length
-      ? pages().filter((f) => has(f.text || "", words)).slice(0, 6).map((f) => ({ icon: "▯", label: f.text || "Frame", hint: f.props?.page ? "page" : "frame", run: () => goToPage(f) }))
+      ? pages().filter((f) => has(f.text || "", words)).slice(0, 6).map((f) => ({ icon: "page", label: f.text || "Frame", hint: f.props?.page ? "page" : "frame", run: () => goToPage(f) }))
       : [];
     const tools = words.length
-      ? Object.entries(TOOL_KEYS).filter(([, tool]) => has(`${tool} tool`, words)).map(([key, tool]) => ({ icon: "✎", label: `${tool[0].toUpperCase()}${tool.slice(1)} tool`, keys: key.toUpperCase(), run: () => setMode(tool) }))
+      ? Object.entries(TOOL_KEYS).filter(([, tool]) => has(`${tool} tool`, words)).map(([key, tool]) => ({ icon: "edit", label: `${tool[0].toUpperCase()}${tool.slice(1)} tool`, keys: key.toUpperCase(), run: () => setMode(tool) }))
       : [];
     const sections = words.length
       ? [["Actions", commands], ["Boards", boards], ["Pages", frames], ["Tools", tools]]
@@ -1132,7 +1143,7 @@ function mountPalette() {
       const options = [];
       for (const item of group) {
         options.push(el("button", { class: "palette-item", type: "button", role: "option", id: `palette-option-${items.length}`, tabindex: "-1", "aria-selected": "false", dataset: { index: String(items.length) } }, [
-          el("span", { class: "palette-icon", "aria-hidden": "true", text: item.icon ?? "›" }),
+          el("span", { class: "palette-icon", "aria-hidden": "true" }, [icon(item.icon ?? "open")]),
           el("span", { class: "palette-label", text: item.label }),
           item.keys ? el("kbd", { text: item.keys }) : el("small", { text: item.hint ?? "" }),
         ]));
@@ -1337,7 +1348,7 @@ function mountKeys() {
       stopEdit();
       closeMenus();
       for (const node of $$(".panel:not([hidden]), .overlay:not([hidden])")) {
-        if (node.contains(document.activeElement)) $(`[aria-controls="${node.id}"]`)?.focus();
+        if (node.contains(document.activeElement)) panelOpener(node.id)?.focus();
         if (node.id === "presentOverlay") emit("present:stop");
         node.hidden = true;
         node.classList.remove("open");

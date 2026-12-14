@@ -100,6 +100,10 @@
 
   --control: 32px;
   --sidebar-width: 264px;
+  --topbar-h: 56px;
+
+  /* Motion that answers an action; prefers-reduced-motion cuts it to nothing. */
+  --motion: .16s ease;
 
   /* Board content that canvas.css reads */
   --note-yellow: #ffe79a;
