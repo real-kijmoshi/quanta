@@ -2,10 +2,15 @@
 
 ## Unreleased
 
+- Make a board and share it without a terminal. When only this computer can reach Quanta, **Share** offers **Share on my network** and **Share over the internet** (Cloudflare quick tunnel, with progress, Cancel and install instructions if cloudflared is unavailable). The running server switches in place: nothing restarts, open boards stay connected, and **Stop sharing** disconnects everyone else at once. The invite link appears as soon as sharing starts, with **Copy invite** and, where the device has one, **Share…**. The choice is kept for the next `quanta` start only if you tick the box.
+- Only the owner, on the computer running Quanta, can change who reaches it (`/api/sharing`). Accounts mode, and servers started with `HOST` set, are not switchable.
+- **New board** asks where to put it: no folder, an existing one, or a new folder named in the same dialog.
+- Invited friends are asked for their name, prefilled from the invitation, and appear to others under it.
+- Network share links now prefer Wi-Fi and wired addresses over VPN adapters such as Tailscale.
 - Redesigned everything around the board; the canvas and its tools behave as before. One set of design tokens for colour, type, space, radius and shadow, readable contrast in both themes, and shared breakpoints so nothing overlaps on narrow screens.
 - The theme now follows the system until you choose one.
 - Sidebar: visible **New board** and **New folder** buttons, search, filters, recent boards, readable details and an actions menu on every board and folder.
-- One **Share** dialog: board link with a copy button that also works on plain-HTTP network addresses, a clear warning with commands when the server is only reachable from this computer, an explicit choice of this board or a folder for each invitation, live people and access lists, join and leave notices, and a confirmation before leaving a shared folder.
+- One **Share** dialog: board link with a copy button that also works on plain-HTTP network addresses, a clear warning when the server is only reachable from this computer, a choice of this board (preselected) or a folder for each invitation, live people and access lists, join and leave notices, and a confirmation before leaving a shared folder.
 - Accessibility: every overlay is a modal dialog that keeps focus and returns it; toolbar, history, zoom and shortcuts are reachable with Tab; the command palette is a combobox; controls have text names.
 - A link to a missing board says so instead of opening another board. Startup failures show a screen with **Retry**. The first-run name prompt can be skipped.
 - Website demo rebuilt around nine showcase boards: a **Start here** hub with live portal windows, block on a ramp (the trailer sketch), projectile motion, Taylor series & calculus, waves & signals, vectors & data, a study-plan flowchart, a thermodynamics notebook with flashcards, and revision slides for Present mode. Boards use handwritten ink, highlighter, comment threads, sliders, connectors and task lists.

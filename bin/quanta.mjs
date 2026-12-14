@@ -233,7 +233,8 @@ const logFile = join(home, "quanta.log");
 
 const readJson = file => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; } };
 const config = { mode: "local", open: true, autoUpdate: true, ...readJson(configFile) };
-const env = { ...process.env, QUANTA_HOME: home };
+// QUANTA_CLI lets the server offer "remember this way of sharing" (it saves `config mode`).
+const env = { ...process.env, QUANTA_HOME: home, QUANTA_CLI: "1" };
 let opts = {}, command = "start", extra = [], port, mode;
 
 function ensureHome() {
@@ -338,8 +339,9 @@ async function startForeground() {
   writeFileSync(runFile, JSON.stringify({ pid: process.pid, port: +port, mode, startedAt: Date.now(), data: dataDir() }, null, 2));
   const cleanup = () => { if (readJson(runFile)?.pid === process.pid) rmSync(runFile, { force: true }); };
   process.on("exit", cleanup);
+  // The server updates run.json when sharing is changed from the app.
   if (mode === "tunnel") return run("scripts/tunnel.mjs", [], { QUANTA_RUN_FILE: runFile });
-  return run("server/index.mjs", mode === "share" ? ["--share"] : []);
+  return run("server/index.mjs", mode === "share" ? ["--share"] : [], { QUANTA_RUN_FILE: runFile });
 }
 
 async function startBackground() {

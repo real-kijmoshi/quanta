@@ -284,6 +284,11 @@
   <dialog class="template-dialog" id="templateOverlay" aria-labelledby="templateTitle" aria-describedby="templateStatus" tabindex="-1">
     <section class="sheet-box wide">
       <header><h2 id="templateTitle">New board</h2><button class="panel-close" id="templateClose" aria-label="Close">×</button></header>
+      <div class="template-folder" id="templateFolderField">
+        <label class="field-label" for="templateFolder">Folder</label>
+        <select class="folder-input" id="templateFolder"></select>
+        <input class="folder-input" id="templateFolderName" maxlength="80" placeholder="New folder name, e.g. Physics" aria-label="New folder name" autocomplete="off" hidden />
+      </div>
       <div class="template-grid" id="templateGrid"></div>
       <p id="templateStatus" role="status" aria-live="polite"></p>
       <p id="templateError" role="alert" hidden></p>

@@ -68,6 +68,7 @@ import { icon } from "./icons.js";
 import { mountSidebar, switchBoard, toggleStar } from "./sidebar.js";
 import { copyBoardLink, openShare } from "./share.js";
 import { openDefaultBoard } from "./screens.js";
+import { folderPicker } from "./folders.js";
 
 export { switchBoard };
 import { centerOn, fitBoard, screenToWorld, setZoom, shellRect, view, zoomBy } from "./view.js";
@@ -170,8 +171,9 @@ export function mountUi() {
 
 /** First run: ask for a name once the workspace is actually on screen. */
 export function promptName() {
-  // Names only matter to collaborators, and the website demo has none.
-  if (!demo && !prefs("identity:named") && state.workspace.access?.owner !== false) openNameSheet();
+  // Names only matter to collaborators, and the website demo has none. Invited
+  // guests are asked too (accounts already have a name).
+  if (!demo && !prefs("identity:named")) openNameSheet();
 }
 
 // --------------------------------------------------------------------- topbar
@@ -695,6 +697,12 @@ function mountTemplates() {
   let created = null;
   let previousFocus = null;
   let openedBoard = false;
+  const where = { select: $("#templateFolder"), input: $("#templateFolderName") };
+  const folder = folderPicker({ field: $("#templateFolderField"), ...where, onEnter: () => $("#templateGrid button").focus() });
+  const busy = (on) => {
+    close.disabled = where.select.disabled = where.input.disabled = on;
+    for (const button of $$("#templateGrid button")) button.disabled = on;
+  };
   const dismiss = () => { if (!pending) dialog.close(); };
   close.addEventListener("click", dismiss);
   dialog.addEventListener("cancel", (event) => { if (pending) event.preventDefault(); });
@@ -712,6 +720,8 @@ function mountTemplates() {
   dialog.addEventListener("template:open", () => {
     previousFocus = document.activeElement;
     openedBoard = false;
+    folder.reset();
+    error.hidden = true;
     dialog.showModal();
     $("#templateGrid button").focus();
   });
@@ -733,16 +743,19 @@ function mountTemplates() {
     dialog.setAttribute("aria-busy", "true");
     error.hidden = true;
     status.textContent = "Creating and opening your board…";
-    close.disabled = true;
-    for (const button of $$("#templateGrid button")) button.disabled = true;
-    dialog.focus();
+    let refocus = null;
     try {
+      // The folder is read before the controls are disabled.
+      const choosing = folder.resolve();
+      busy(true);
+      dialog.focus();
+      const folderId = await choosing;
       // If opening failed after creation, retry that board rather than creating
       // a second copy when the same template is selected again.
-      if (created?.template !== template.id) {
+      if (created?.template !== template.id || created.folderId !== folderId) {
         created = null;
-        const board = await createBoard(template.id === "blank" ? "Untitled board" : template.name, state.workspace.access?.folderId ?? null, templateDoc(template.id));
-        created = { template: template.id, board };
+        const board = await createBoard(template.id === "blank" ? "Untitled board" : template.name, folderId, templateDoc(template.id));
+        created = { template: template.id, folderId, board };
       }
       await switchBoard(created.board.id);
       if (state.board?.id !== created.board.id) throw new Error("The new board is not available yet.");
@@ -755,15 +768,15 @@ function mountTemplates() {
         $("#boardName").select();
       }
     } catch (cause) {
-      error.textContent = `${created ? "Could not open the board. Select the same template to retry." : "Could not create the board. Select a template to retry."} ${cause?.message ?? "Please try again."}`;
+      refocus = cause?.field ?? null;
+      error.textContent = refocus ? cause.message : `${created ? "Could not open the board. Select the same template to retry." : "Could not create the board. Select a template to retry."} ${cause?.message ?? "Please try again."}`;
       error.hidden = false;
     } finally {
       pending = false;
       dialog.removeAttribute("aria-busy");
       status.textContent = "";
-      close.disabled = false;
-      for (const button of $$("#templateGrid button")) button.disabled = false;
-      if (dialog.open) card.closest("button")?.focus();
+      busy(false);
+      if (dialog.open) (refocus ?? card.closest("button"))?.focus();
     }
   });
 }

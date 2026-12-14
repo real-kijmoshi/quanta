@@ -64,6 +64,7 @@ class Node {
   contains(node) { return node === this || this.children.some((c) => c.contains(node)); }
   closest(selector) { return this.matches(selector) ? this : this.parentElement?.closest(selector) ?? null; }
   addEventListener(type, handler) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), handler]); }
+  dispatchEvent(event) { this.dispatch(event.type); return true; }
   dispatch(type, extra = {}) {
     const event = { type, target: this, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...extra };
     for (const handler of this.listeners.get(type) ?? []) handler(event);
@@ -191,7 +192,7 @@ function shareContext({ serverless = false, hostname = 'localhost' } = {}) {
   assert.match(box.textContent, /quanta restart --share/);
 
   // Copying with no clipboard at all selects the link and says what to press.
-  const field = box.querySelector('input');
+  const field = box.querySelectorAll('input').find((node) => node.getAttribute('aria-label') === 'Board link');
   button('Copy link').dispatch('click');
   await settle();
   assert.equal(document.activeElement, field);
@@ -213,12 +214,129 @@ function shareContext({ serverless = false, hostname = 'localhost' } = {}) {
   core.emit('peers');
   assert.match(box.textContent, /Only you are here/);
 
-  // Inviting always needs an explicit scope.
+  // An invitation is for this board unless the folder is chosen instead.
   const scopes = box.querySelectorAll('input').filter((node) => node.type === 'radio');
   assert.equal(scopes.length, 2);
-  assert.ok(scopes.every((node) => !node.checked), 'no scope is preselected');
+  assert.deepEqual(scopes.map((node) => Boolean(node.checked)), [true, false], 'this board is preselected');
   dialogs.closeModal(box);
   core.emit('peers');
+}
+
+// ------------------------------------- share states: local, sharing, stopped
+function liveShare({ tunnelError = null, shareSheet = false, saved = false } = {}) {
+  const server = { mode: 'local', busy: null, phase: null, error: null, reason: null, canControl: true, canRemember: true, remembered: saved };
+  const posts = [], invitations = [], shares = [], created = [];
+  const state = { serverless: false, status: 'saved', board: { id: 'b1', name: 'Mechanics', folderId: 'p' }, workspace: { access: { owner: true }, folders: [{ id: 'p', name: 'Physics', parentId: null }], boards: [{ id: 'b1', name: 'Mechanics', folderId: 'p' }] } };
+  const address = () => (server.mode === 'lan' ? 'http://192.168.1.20:4173' : null);
+  const status = () => ({ ...server, url: server.mode === 'tunnel' ? 'https://fake.trycloudflare.com' : address() });
+  let finishTunnel = false;
+  const context = vm.createContext({
+    ...core, ...dialogs, state, document, URL, URLSearchParams, CustomEvent,
+    setTimeout: (run) => setImmediate(run),
+    navigator: shareSheet ? { ...navigator, share: async (data) => { shares.push(data); } } : navigator,
+    demo: false,
+    account: { enabled: false },
+    location: { hostname: 'localhost', origin: 'http://localhost:4173', pathname: '/' },
+    fetch: async () => ({ ok: true, json: async () => ({ lan: address() ? [address()] : [], tunnelUrl: server.mode === 'tunnel' ? 'https://fake.trycloudflare.com' : null }) }),
+    api: async (path, options = {}) => {
+      if (path === '/api/sharing') {
+        if (options.method === 'POST') {
+          assert.equal(options.headers['x-quanta-request'], 'sharing');
+          posts.push(options.body);
+          server.error = null;
+          if (options.body.mode === 'tunnel') Object.assign(server, { busy: 'tunnel', phase: 'Asking Cloudflare for a link' });
+          else Object.assign(server, { mode: options.body.mode, busy: null, remembered: options.body.remember ?? server.remembered });
+        } else if (server.busy && finishTunnel) {
+          Object.assign(server, { busy: null, phase: null, ...(tunnelError ? { error: tunnelError } : { mode: 'tunnel' }) });
+        }
+        return status();
+      }
+      if (options.method === 'POST') {
+        invitations.push({ id: `i${invitations.length + 1}`, name: options.body.name });
+        created.push(path);
+        return { ...invitations.at(-1), token: `token${invitations.length}` };
+      }
+      return { invitations };
+    },
+    createFolder() { assert.fail('a board alone in its folder is not moved'); },
+    loadWorkspace: async () => {}, moveBoard() {}, confirmSheet() {},
+  });
+  vm.runInContext(source('share.js'), context);
+  return { context, state, server, posts, invitations, shares, created, finishTunnel: () => { finishTunnel = true; },
+    open: async () => { const box = await context.openShare(); await settle(); return box; } };
+}
+const until = async (ready, message) => {
+  for (let i = 0; i < 200 && !ready(); i++) await new Promise(setImmediate);
+  assert.ok(ready(), message);
+};
+const inviteLink = (box) => box.querySelectorAll('input').find((node) => node.getAttribute('aria-label') === 'Invitation link');
+const inviteSectionOf = (box) => box.querySelector('.invite-form').parentElement;
+
+{
+  const f = liveShare({ shareSheet: true });
+  const box = await f.open();
+  assert.match(box.textContent, /Only this computer can open this board/);
+  assert.ok(button('Share on my network') && button('Share over the internet'));
+  assert.doesNotMatch(box.textContent, /quanta restart/, 'no terminal needed');
+  assert.equal(inviteSectionOf(box).hidden, true, 'no invite link until it can be reached');
+  assert.equal(f.posts.length, 0);
+
+  button('Share on my network').dispatch('click');
+  await until(() => inviteLink(box), 'the invite link appears once shared');
+  await settle();
+  assert.equal(JSON.stringify(f.posts), JSON.stringify([{ mode: 'lan' }]), 'nothing is remembered unless ticked');
+  assert.match(box.textContent, /Shared on your network/);
+  assert.equal(inviteSectionOf(box).hidden, false);
+  assert.match(inviteLink(box).value, /^http:\/\/192\.168\.1\.20:4173\/\?board=b1#invite=token1$/);
+  assert.deepEqual(f.created, ['/api/folders/p/invitations']);
+  assert.ok(button('Copy invite'));
+  button('Share…').dispatch('click');
+  await settle();
+  assert.equal(f.shares[0].url, inviteLink(box).value, 'the native share sheet gets the invite link');
+
+  // Reopening shows the same link rather than inviting again.
+  dialogs.closeModal(box);
+  const again = await f.open();
+  await until(() => inviteLink(again), 'the link is still there');
+  assert.equal(f.invitations.length, 1);
+
+  button('Stop sharing').dispatch('click');
+  await until(() => /Only this computer can open this board/.test(again.textContent), 'one click stops sharing');
+  await settle();
+  assert.equal(f.posts.at(-1).mode, 'local');
+  assert.equal(inviteSectionOf(again).hidden, true);
+  dialogs.closeModal(again);
+}
+
+{
+  const f = liveShare();
+  const box = await f.open();
+  assert.equal(button('Share…'), undefined, 'no share button without navigator.share');
+  const remember = box.querySelectorAll('input').find((node) => node.getAttribute('name') === 'rememberSharing');
+  remember.checked = true;
+  remember.dispatch('change');
+  assert.equal(f.posts.length, 0, 'ticking alone does not share');
+  button('Share over the internet').dispatch('click');
+  await until(() => /Creating your internet link/.test(box.textContent), 'progress is shown');
+  assert.match(box.textContent, /Asking Cloudflare for a link/);
+  assert.ok(button('Cancel'));
+  f.finishTunnel();
+  await until(() => /Shared over the internet/.test(box.textContent), 'and then the result');
+  await settle();
+  assert.equal(f.posts[0].remember, true);
+  dialogs.closeModal(box);
+}
+
+{
+  const message = 'Could not share over the internet. cloudflared download failed. Install cloudflared manually.';
+  const f = liveShare({ tunnelError: message });
+  const box = await f.open();
+  button('Share over the internet').dispatch('click');
+  f.finishTunnel();
+  await until(() => box.textContent.includes(message), 'the reason and what to do are shown');
+  assert.ok(button('Share on my network'), 'sharing can still be chosen');
+  assert.equal(f.invitations.length, 0);
+  dialogs.closeModal(box);
 }
 
 // ------------------------------------------------------------ missing board
