@@ -17,6 +17,7 @@ import { detectRuntimes, runCode } from "./exec.mjs";
 import * as ai from "./ai.mjs";
 import { hosted, publicUrl, initAuth, handleAuth, currentUser, invitationMembers, accessForUserId } from "./auth.mjs";
 import * as connections from "./connections.mjs";
+import { createSharing, isWildcard } from "./sharing.mjs";
 import { fetchModels } from "./providers.mjs";
 import { DEFAULT_PORT, displayHost, invalidPort, nextSteps, parsePort, portTaken, startupError, summaryLines } from "./startup.mjs";
 
@@ -41,21 +42,27 @@ const VENDOR = {
   "tesseract-core": join(root, "node_modules", "tesseract.js-core"),
 };
 
+// Sharing can widen or narrow the listening address while the server runs.
+let bindHost = host;
+
 function lanUrls() {
-  if (host !== "0.0.0.0" && host !== "::") return [];
+  if (!isWildcard(bindHost)) return [];
   const found = [];
   for (const [name, list] of Object.entries(networkInterfaces())) {
     for (const address of list ?? []) {
       if (address.family === "IPv4" && !address.internal) found.push({ name, ip: address.address });
     }
   }
-  // Home Wi-Fi first; link-local, VM and container adapters last.
+  // Home Wi-Fi first; VPN, VM, container and link-local adapters last. A friend
+  // on the same network cannot open a VPN address (100.64.0.0/10 is Tailscale's).
   const rank = ({ name, ip }) => (/^169\.254\./.test(ip) ? 8 : 0) + (/vbox|virtualbox|vmware|vethernet|wsl|docker|hyper-v|br-|veth/i.test(name) ? 4 : 0)
+    + (/tailscale|zerotier|wireguard|vpn|^(tun|tap|utun|wg)\d/i.test(name) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip) ? 5 : 0)
     + (/^192\.168\.56\./.test(ip) ? 3 : 0) + (/^172\./.test(ip) ? 2 : /^10\./.test(ip) ? 1 : 0);
   return found.sort((a, b) => rank(a) - rank(b)).map(({ ip }) => `http://${ip}:${port}`);
 }
 
 let runtimes = { javascript: true };
+const sharing = createSharing({ port, bindHost: () => bindHost, rebind, lanUrls, disconnectHost });
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -110,19 +117,18 @@ async function readBody(req, limit = 12 * 1024 * 1024) {
   return body;
 }
 
-function isLoopback(req) {
-  const address = req.socket.remoteAddress ?? "";
-  return address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
-}
+const isLoopbackAddress = (address) => address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
+const isLoopback = (req) => isLoopbackAddress(req.socket.remoteAddress ?? "");
 
-function isLocalAssistant(req) {
-  if (hosted) return false;
+/** Sent from this computer, to a local name: not over the network or a tunnel. */
+function isLocalRequest(req) {
   if (!isLoopback(req)) return false;
   try {
     const hostname = new URL(`http://${req.headers.host}`).hostname;
     return ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
   } catch { return false; }
 }
+const isLocalAssistant = (req) => !hosted && isLocalRequest(req);
 
 // Hosted members run the assistant on their own keys; the operator's server keys stay owner-only.
 const assistantAllowed = (access) => access.owner || (hosted && Boolean(access.userId));
@@ -198,11 +204,11 @@ store.events.on("meta", (meta) => broadcast({ type: "meta", ...meta }, { boardId
 store.events.on("board-deleted", ({ id }) => broadcast({ type: "board-deleted", id }, { boardId: id }));
 store.events.on("workspace", (index) => { liveIndex = index; broadcast({ type: "workspace" }); });
 
-function updatePresence(body, access, id, boardId) {
+function updatePresence(body, access, id, boardId, guestName) {
   const previous = presence.get(id)?.boardId === boardId ? presence.get(id) : null;
   const peer = {
     boardId,
-    name: String(access.owner ? body.name ?? "Someone" : access.name).slice(0, 40),
+    name: String(access.owner ? body.name ?? "Someone" : (!access.userId && guestName) || access.name).slice(0, 40),
     color: String(body.color ?? "#5a67eb").slice(0, 24),
     x: Number.isFinite(body.x) ? body.x : previous?.x ?? 0,
     y: Number.isFinite(body.y) ? body.y : previous?.y ?? 0,
@@ -222,6 +228,8 @@ function openLiveSocket(req, ws, url) {
   req.socket.setNoDelay(true);
   const id = url.searchParams.get("client") || store.uid("c");
   const client = { id, req, ws, boardId: url.searchParams.get("board") || null, identity: accessIdentity(accessFor(req, liveIndex)) };
+  // An invited guest says once, when connecting, what to be called. Accounts keep their own name.
+  const guestName = url.searchParams.get("as")?.trim().slice(0, 40);
   let alive = true;
   clients.add(client);
   ws.on("error", () => ws.terminate());
@@ -235,7 +243,7 @@ function openLiveSocket(req, ws, url) {
       validateJson(body);
       if (!body || Array.isArray(body) || body.type !== "presence" || !client.boardId) throw new Error("Expected board presence");
       // The authenticated socket owns its board and identity; ignore client overrides.
-      updatePresence(body, access, id, client.boardId);
+      updatePresence(body, access, id, client.boardId, guestName);
     } catch (error) {
       if (error.status === 401 || error.status === 403) {
         send(client, { type: "access-revoked" });
@@ -317,11 +325,32 @@ async function handleApi(req, res, url) {
       mcp: "/mcp",
       clients: clients.size,
       lan: lanUrls(),
-      shared: host === "0.0.0.0" || host === "::",
+      shared: isWildcard(bindHost),
       hosted,
       publicUrl: hosted ? publicUrl : null,
       // The owner builds invitation links on localhost; they must use the tunnel address.
-      tunnelUrl: !hosted && access.owner ? process.env.QUANTA_TUNNEL_URL ?? null : null,
+      tunnelUrl: !hosted && access.owner ? sharing.tunnelUrl() : null,
+    });
+  }
+
+  // Who can reach this server. Accounts mode is deployed, not switched from the app.
+  if (pathname === "/api/sharing" && !hosted && ["GET", "POST"].includes(method)) {
+    requireOwner(access);
+    const local = isLocalRequest(req);
+    if (method === "POST") {
+      // Opening this computer to others: only from this computer, and only from
+      // our own page (a cross-site form cannot send this header or content type).
+      if (!local) return json(res, 403, { error: "Change sharing from the computer running Quanta." });
+      if (req.headers["x-quanta-request"] !== "sharing" || !(req.headers["content-type"] ?? "").startsWith("application/json")) {
+        return json(res, 403, { error: "Sharing can only be changed from the Quanta app." });
+      }
+      await sharing.change(await readBody(req, 1024));
+    }
+    const status = sharing.status();
+    return json(res, method === "POST" && status.busy ? 202 : 200, {
+      ...status,
+      canControl: local && !status.reason,
+      reason: local ? status.reason : "Change sharing from the computer running Quanta.",
     });
   }
 
@@ -587,7 +616,7 @@ async function serveStatic(req, res, url) {
   }
 }
 
-const httpServer = createServer(async (req, res) => {
+async function handleRequest(req, res) {
   if (!ready) {
     res.writeHead(503, { "content-type": "application/json; charset=utf-8", "retry-after": "1" });
     res.end(JSON.stringify({ error: "Quanta is starting" }));
@@ -597,7 +626,7 @@ const httpServer = createServer(async (req, res) => {
   responseHeaders(res, requestId);
   let url;
   try {
-    url = checkRequest(req, { host, port });
+    url = checkRequest(req, { host: bindHost, port });
     if (url.pathname === "/mcp" || url.pathname.startsWith("/mcp/")) {
       const index = await store.listWorkspace();
       // A personal token (Authorization header, or /mcp/<token> for connectors that cannot
@@ -657,15 +686,15 @@ const httpServer = createServer(async (req, res) => {
     if (!res.headersSent) json(res, status, { error: status >= 500 ? "Internal server error" : error.message, requestId });
     else res.end();
   }
-});
+}
 // Upgrades bypass the HTTP request handler, so repeat its host/origin and access checks.
 const liveSockets = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024, perMessageDeflate: false });
-httpServer.on("upgrade", async (req, socket, head) => {
+async function handleUpgrade(req, socket, head) {
   const onError = () => socket.destroy();
   socket.on("error", onError);
   try {
     if (!ready) throw Object.assign(new Error("Server starting"), { status: 503 });
-    const url = checkRequest(req, { host, port });
+    const url = checkRequest(req, { host: bindHost, port });
     if (url.pathname !== "/api/events") throw Object.assign(new Error("Not found"), { status: 404 });
     if (shuttingDown) throw Object.assign(new Error("Server shutting down"), { status: 503 });
     const index = await store.listWorkspace();
@@ -684,23 +713,68 @@ httpServer.on("upgrade", async (req, socket, head) => {
     const status = error.status ?? 400;
     if (!socket.destroyed) socket.end(`HTTP/1.1 ${status} ${STATUS_CODES[status] ?? "Bad Request"}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
   }
-});
-httpServer.headersTimeout = 15000;
-httpServer.requestTimeout = 30000;
-httpServer.keepAliveTimeout = 5000;
+}
+
+// --------------------------------------------------------------- listening
+
+// Every open connection, including those of a listener that sharing has replaced.
+const sockets = new Set();
+
+function createListener() {
+  const server = createServer(handleRequest);
+  server.on("upgrade", handleUpgrade);
+  server.on("connection", (socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+  });
+  server.headersTimeout = 15000;
+  server.requestTimeout = 30000;
+  server.keepAliveTimeout = 5000;
+  return server;
+}
+let httpServer = createListener();
+
+/**
+ * Listen on another address without restarting. Connections from this computer
+ * stay open; going back to this computer only drops everyone else at once.
+ */
+async function rebind(address) {
+  if (address === bindHost || (isWildcard(address) && isWildcard(bindHost)) || shuttingDown) return;
+  const previous = bindHost;
+  httpServer.close(); // stops accepting; open connections carry on
+  httpServer = createListener();
+  try { await listen(address); }
+  catch (error) {
+    httpServer = createListener();
+    await listen(previous);
+    throw new Error(error.code === "EADDRINUSE" ? `Another program is using port ${port} on this network.` : `Could not change sharing (${error.code}).`);
+  }
+  bindHost = address;
+  if (!isWildcard(address)) {
+    for (const socket of sockets) if (!isLoopbackAddress(socket.remoteAddress)) socket.destroy();
+  }
+}
+
+/** Drop whoever came through an address that is no longer shared. */
+function disconnectHost(hostname) {
+  for (const client of clients) {
+    if (client.req.headers.host?.split(":")[0].toLowerCase() === hostname) client.ws.terminate();
+  }
+}
 
 let shuttingDown = false;
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   try {
+    sharing.close();
     const closed = new Promise((resolve) => httpServer.close(resolve));
     for (const client of clients) client.ws.close(1001, "Server shutting down");
     const liveClosed = new Promise((resolve) => liveSockets.close(resolve));
     httpServer.closeIdleConnections();
     const deadline = setTimeout(() => {
       for (const ws of liveSockets.clients) ws.terminate();
-      httpServer.closeAllConnections();
+      for (const socket of sockets) socket.destroy();
     }, 5000);
     deadline.unref();
     await Promise.all([closed, liveClosed]);
@@ -710,10 +784,10 @@ async function shutdown() {
   } catch (error) { console.error("Shutdown failed:", error); process.exit(1); }
 }
 
-function listen() {
+function listen(address) {
   return new Promise((done, reject) => {
     httpServer.once("error", reject);
-    httpServer.listen(port, host, () => { httpServer.off("error", reject); done(); });
+    httpServer.listen(port, address, () => { httpServer.off("error", reject); done(); });
   });
 }
 
@@ -721,7 +795,7 @@ async function start() {
   if (port === null) throw new Error(invalidPort(process.env.PORT));
   // Both checks come first, so a busy port leaves the disk untouched.
   if (await portTaken(port, host)) throw Object.assign(new Error("Port in use"), { code: "EADDRINUSE" });
-  await listen();
+  await listen(host);
 
   const index = await store.init();
   await initAuth();
@@ -732,16 +806,17 @@ async function start() {
   ready = true;
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
+  process.on("exit", () => sharing.close());
 
   const aiState = ai.status({ local: !hosted });
   const url = hosted ? publicUrl.replace(/\/+$/, "") : `http://${displayHost(host)}:${port}`;
   const tunnelUrl = process.env.QUANTA_TUNNEL_URL;
   const shareUrls = hosted ? [] : tunnelUrl ? [tunnelUrl] : lanUrls();
-  const sharing = !hosted && (Boolean(tunnelUrl) || host === "0.0.0.0" || host === "::" || shareUrls.length > 0);
-  const next = nextSteps({ url, sharing, hosted });
+  const shared = !hosted && (Boolean(tunnelUrl) || host === "0.0.0.0" || host === "::" || shareUrls.length > 0);
+  const next = nextSteps({ url, sharing: shared, hosted });
   if (process.stdout.isTTY) next.push("Press Ctrl+C to stop.");
   console.log(summaryLines({
-    url, sharing, shareUrls, data: dataPath, boards: index.boards.length, runtimes, next,
+    url, sharing: shared, shareUrls, data: dataPath, boards: index.boards.length, runtimes, next,
     assistant: aiState.available ? `${aiState.provider} / ${aiState.model || "CLI default"}` : "off (open Assistant for provider setup)",
   }).join("\n"));
 }

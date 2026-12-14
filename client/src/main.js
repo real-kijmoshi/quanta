@@ -1,6 +1,6 @@
 // Boot order: view and layers first, then chrome, then load the board.
-import { demo, on, prefs, setPrefs, toast, setIdentity } from "./core.js";
-import { api, createBoard, importBoard, loadWorkspace, openBoard, state } from "./doc.js";
+import { demo, identity, on, prefs, setPrefs, toast, setIdentity } from "./core.js";
+import { api, createBoard, importBoard, loadWorkspace, openBoard, reconnectLive, state } from "./doc.js";
 import { fitRect, mountView, restoreView, shellRect } from "./view.js";
 import { mountInk } from "./ink.js";
 import { mountObjects } from "./objects.js";
@@ -85,7 +85,10 @@ async function boot() {
     showNoFolders();
     return;
   }
-  if (state.workspace.access?.name) setIdentity({ name: state.workspace.access.name });
+  const access = state.workspace.access;
+  const guest = !hosted && access?.owner === false;
+  // The invitation may carry the guest's name: offer it, never overwrite a name they chose.
+  if (access?.name && (hosted || (guest && access.name !== "Guest" && !prefs("identity:named")))) setIdentity({ name: access.name });
   const seeded = demo ? await seedDemo() : null;
   const requested = new URL(location.href).searchParams.get("board");
   const last = prefs("lastBoard");
@@ -101,6 +104,14 @@ async function boot() {
   if (seeded?.focus && seeded.id === state.board.id && shellRect().width < 700) fitRect(seeded.focus, 12);
   setMode("select");
   promptName();
+  if (guest) {
+    let shown = identity().name;
+    on("identity", (me) => {
+      if (me.name === shown) return;
+      shown = me.name;
+      reconnectLive();
+    });
+  }
 
   if (demo) {
     toast("You're trying Quanta in your browser. Boards stay on this device; install it for files, sharing, and AI");

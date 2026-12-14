@@ -66,6 +66,34 @@ The bootstrap password creates the owner only on the first run. Change it throug
 Workspace settings after signing in; editing `.env` does not reset an existing
 account. There is no public signup or email delivery service.
 
+## Share from your own computer
+
+You do not need a server to draw with a friend. Run `quanta`, open a board and
+click **Share**. If only your computer can reach Quanta, choose:
+
+- **Share on my network:** for someone on the same Wi-Fi or cable network. Same as
+  `quanta --share`. If your firewall asks, allow Node.js on private networks.
+- **Share over the internet:** a free Cloudflare quick tunnel, same as
+  `quanta --tunnel`. The first use downloads `cloudflared` into `~/.quanta/bin`.
+  If that fails, install it (`winget install Cloudflare.cloudflared`,
+  `brew install cloudflared`, or
+  [Cloudflare's downloads](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)),
+  restart Quanta and try again. `QUANTA_CLOUDFLARED=/path/to/cloudflared` uses a
+  specific binary. The address is different every time the tunnel starts.
+
+The running server switches without a restart. The invite link appears for this
+board (or choose its whole folder); send it, and your friend enters a name and
+draws with you. **Stop sharing** disconnects everyone else at once. Invitations
+stay valid for the next time you share; revoke them under **People with access**.
+Tick **Share this way again next time Quanta starts** to save it as the
+`quanta config mode` default; otherwise the default is unchanged. `quanta restart`
+keeps whatever mode is running at that moment.
+
+Only the workspace owner, using Quanta on the computer that runs it, can change
+sharing. Invited guests, the owner link over a tunnel, and other web pages cannot.
+The dialog has no sharing buttons in accounts mode, and they are unavailable when
+the server was started with `HOST` set (including Docker): change sharing there.
+
 ## Invite your team
 
 1. Create a folder, or click **Share** on a board and choose an existing folder.
@@ -198,4 +226,4 @@ by clients on that proxy. Persistent data files and `.env` are never served.
 
 Board updates and presence share `/api/events` over WebSockets. HTTPS pages use `wss://`; local HTTP uses `ws://`. The bundled Caddy proxy forwards upgrades automatically. For nginx, forward `Upgrade` and `Connection: upgrade`, use `proxy_http_version 1.1`, and set `proxy_read_timeout 75s` or longer. Keep the public Host and Origin intact; the upgrade uses the same account/invitation cookie and access checks as the HTTP API. Board writes remain HTTP requests with disk-backed acknowledgements.
 
-`quanta --tunnel` keeps the local server on `127.0.0.1` and forwards WebSocket upgrades through the existing Cloudflare Quick Tunnel. The private owner link and folder invitations still apply.
+`quanta --tunnel` (or **Share over the internet**) keeps the local server on `127.0.0.1` and forwards WebSocket upgrades through the existing Cloudflare Quick Tunnel. The private owner link and folder invitations still apply.

@@ -1,0 +1,109 @@
+// Find (or download) cloudflared and open a Cloudflare quick tunnel to a local
+// port. Used by scripts/tunnel.mjs (`quanta --tunnel`) and by the running server
+// when the owner shares over the internet from the Share dialog.
+
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+export const INSTALL_HINT = "Install cloudflared manually: winget install Cloudflare.cloudflared · brew install cloudflared · https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/";
+
+export const quantaHome = (env = process.env) => env.QUANTA_HOME ?? join(homedir(), ".quanta");
+
+function onPath(name) {
+  return spawnSync(process.platform === "win32" ? "where" : "which", [name], { stdio: "ignore", windowsHide: true }).status === 0;
+}
+
+// cloudflared publishes a plain binary for Windows and Linux, and a .tgz for macOS.
+function releaseAsset() {
+  const arch = { x64: "amd64", arm64: "arm64", arm: "arm", ia32: "386" }[process.arch];
+  if (process.platform === "win32") return `cloudflared-windows-${arch === "386" ? "386" : "amd64"}.exe`;
+  if (process.platform === "darwin") return `cloudflared-darwin-${arch === "arm64" ? "arm64" : "amd64"}.tgz`;
+  if (process.platform === "linux" && arch) return `cloudflared-linux-${arch}`;
+  return null;
+}
+
+/** QUANTA_CLOUDFLARED, then PATH, then ~/.quanta/bin, then a download into it. */
+export async function findCloudflared({ home = quantaHome(), signal, onDownload = () => {} } = {}) {
+  const chosen = process.env.QUANTA_CLOUDFLARED;
+  if (chosen) {
+    if (!existsSync(chosen)) throw new Error(`QUANTA_CLOUDFLARED points to a missing file: ${chosen}`);
+    return chosen;
+  }
+  if (onPath("cloudflared")) return "cloudflared";
+  const binDir = join(home, "bin");
+  const local = join(binDir, process.platform === "win32" ? "cloudflared.exe" : "cloudflared");
+  if (existsSync(local)) return local;
+  const asset = releaseAsset();
+  if (!asset) throw new Error(`No cloudflared build for ${process.platform}/${process.arch}. Install it yourself and retry.`);
+  onDownload(asset, binDir);
+  let response, bytes;
+  try {
+    response = await fetch(`https://github.com/cloudflare/cloudflared/releases/latest/download/${asset}`, { signal });
+    if (response.ok) bytes = Buffer.from(await response.arrayBuffer());
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new Error("cloudflared download failed. Check your internet connection.");
+  }
+  if (!response.ok) throw new Error(`cloudflared download failed (HTTP ${response.status}).`);
+  mkdirSync(binDir, { recursive: true });
+  if (asset.endsWith(".tgz")) {
+    const archive = join(binDir, "cloudflared.tgz");
+    writeFileSync(archive, bytes);
+    const untar = spawnSync("tar", ["-xzf", archive, "-C", binDir], { stdio: "inherit" });
+    rmSync(archive, { force: true });
+    if (untar.status !== 0) throw new Error("Could not unpack cloudflared.");
+  } else {
+    writeFileSync(`${local}.part`, bytes);
+    renameSync(`${local}.part`, local);
+  }
+  if (process.platform !== "win32") chmodSync(local, 0o755);
+  return local;
+}
+
+/**
+ * Start a quick tunnel to 127.0.0.1:port. Resolves once cloudflared names the
+ * public hostname, with `closed` (exit code) and `stop()`. Aborting `signal`
+ * stops it. `timeout` of 0 waits for as long as cloudflared keeps running.
+ */
+export function openTunnel({ port, binary, signal, onLine, timeout = 0 }) {
+  const args = ["tunnel", "--url", `http://127.0.0.1:${port}`, "--no-autoupdate"];
+  // A script stands in for cloudflared in tests.
+  const script = /\.[cm]?js$/i.test(binary);
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error("Sharing was cancelled."));
+    const child = spawn(script ? process.execPath : binary, script ? [binary, ...args] : args, { windowsHide: true });
+    const closed = new Promise((done) => child.once("exit", (code) => done(code)));
+    const stop = () => { child.kill(); };
+    let settled = false, lastError = "";
+    const fail = (message) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      stop();
+      reject(new Error(message));
+    };
+    const timer = timeout ? setTimeout(() => fail(`Cloudflare did not answer in time. ${lastError}`.trim()), timeout) : null;
+    signal?.addEventListener("abort", () => { stop(); fail("Sharing was cancelled."); }, { once: true });
+    const onOutput = (data) => {
+      const text = data.toString();
+      for (const line of text.split("\n")) {
+        if (!line.trim()) continue;
+        if (/\bERR\b|error/i.test(line)) lastError = line.trim().slice(0, 200);
+        onLine?.(line);
+      }
+      // cloudflared also mentions its own api.trycloudflare.com endpoint.
+      const match = text.match(/https:\/\/(?!api\.)([a-z0-9-]+\.trycloudflare\.com)/);
+      if (match && !settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve({ url: `https://${match[1]}`, hostname: match[1], child, closed, stop });
+      }
+    };
+    child.stdout.on("data", onOutput);
+    child.stderr.on("data", onOutput);
+    child.on("error", (error) => fail(`could not start cloudflared: ${error.message}`));
+    child.on("exit", () => fail(`cloudflared exited before the link was ready. ${lastError}`.trim()));
+  });
+}

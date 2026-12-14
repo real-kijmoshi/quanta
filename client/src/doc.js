@@ -870,6 +870,9 @@ function retrySync(boardId) {
   }, delay);
 }
 
+/** Connect again, so the others see the name this guest just chose. */
+export const reconnectLive = () => connectSync();
+
 function connectSync() {
   clearTimeout(reconnectTimer);
   clearTimeout(heartbeatTimer);
@@ -882,6 +885,8 @@ function connectSync() {
   const boardId = state.board.id;
   const url = new URL(`/api/events?client=${encodeURIComponent(me.id)}&board=${encodeURIComponent(boardId)}`, location.href);
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  // An invited guest's own name goes with the connection; the server ignores later claims.
+  if (state.workspace.access?.owner === false && me.name !== "You") url.searchParams.set("as", me.name);
   let connection;
   try { connection = new WebSocket(url); }
   catch { app.online = false; setStatus("offline"); retrySync(boardId); return; }

@@ -37,6 +37,52 @@ async function go(id) {
   restoreView(id);
 }
 
+const NEW_FOLDER = "__new";
+
+/**
+ * Where the New board dialog puts the board: no folder, an existing one, or a
+ * new one named right there.
+ */
+export function folderPicker({ field, select, input, onEnter }) {
+  const sync = () => { input.hidden = select.value !== NEW_FOLDER; };
+  select.addEventListener("change", () => { sync(); if (!input.hidden) input.focus(); });
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    onEnter?.();
+  });
+  const option = (value, text) => el("option", { value, text });
+  return {
+    reset() {
+      // Without a server there are no folders; a guest stays inside the shared one.
+      field.hidden = Boolean(state.serverless);
+      select.replaceChildren(...[
+        owner() ? option("", "No folder") : null,
+        ...state.workspace.folders.map((folder) => option(folder.id, folderPath(folder.id))),
+        owner() ? option(NEW_FOLDER, "New folder…") : null,
+      ].filter(Boolean));
+      select.value = owner() ? "" : state.workspace.access.folderId ?? state.workspace.folders[0]?.id ?? "";
+      input.value = "";
+      sync();
+    },
+    /** The chosen folder's id, creating the new folder first. */
+    async resolve() {
+      if (field.hidden) return state.workspace.access?.folderId ?? null;
+      if (select.value !== NEW_FOLDER) return select.value || null;
+      const name = input.value.trim();
+      if (!name) throw Object.assign(new Error("Name the new folder, or pick another one."), { field: input });
+      const existing = state.workspace.folders.find((folder) => !folder.parentId && folder.name.toLowerCase() === name.toLowerCase());
+      const folder = existing ?? await createFolder(name, null);
+      // A retry after a failed board creation must not make a second folder.
+      if (!existing) select.append(option(folder.id, folder.name));
+      select.value = folder.id;
+      sync();
+      setPrefs(`folderOpen:${folder.id}`, true);
+      return folder.id;
+    },
+  };
+}
+
 export function editFolder(folder = null, parentId = null) {
   if (state.serverless) return toast("Start the local server to organize folders.");
   const box = createDialog({ title: folder ? "Edit folder" : "New folder", className: "narrow folder-dialog" });

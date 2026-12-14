@@ -33,6 +33,7 @@ dialog[open] { animation: rise .14s ease-out; }
 .template-dialog [role="status"]:empty { display: none; }
 .template-dialog [role="status"] { margin-top: var(--space-3); color: var(--muted); }
 .template-dialog [role="alert"] { margin-top: var(--space-3); color: var(--red); }
+.template-folder { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
 .template-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-3); }
 .template-card { display: grid; align-content: start; gap: 4px; padding: var(--space-2); text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .template-card:hover { border-color: var(--blue); }
@@ -101,6 +102,14 @@ textarea.folder-input { padding-block: var(--space-2); }
 .share-warning { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--warning-wash); border: 1px solid var(--line); border-radius: var(--radius); }
 .share-warning strong { display: block; color: var(--warning); font-size: var(--text-md); }
 .sheet .share-warning p { color: var(--ink); font-size: var(--text-sm); }
+.share-reach .share-warning { margin-top: 0; margin-bottom: var(--space-4); }
+.reach-choice { display: grid; justify-items: start; gap: var(--space-1); margin-top: var(--space-3); }
+.reach-remember { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); font-size: var(--text-sm); cursor: pointer; }
+.reach-remember input { width: 16px; height: 16px; accent-color: var(--blue); }
+.share-status { margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4); background: var(--blue-wash); border: 1px solid var(--line); border-radius: var(--radius); overflow-wrap: anywhere; }
+.share-status strong { display: block; font-size: var(--text-md); }
+.share-status p { margin-top: var(--space-1); font-size: var(--text-sm); }
+.share-status .sheet-actions { flex-wrap: wrap; margin-top: var(--space-3); }
 .share-command { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
 .share-command code { flex: 1; min-width: 0; padding: var(--space-2) var(--space-3); overflow-x: auto; white-space: nowrap; background: var(--code-bg); color: var(--code-ink); border: 0; border-radius: var(--radius-sm); font-size: var(--text-sm); }
 .share-command span { flex: 0 0 90px; font-size: var(--text-xs); color: var(--muted); }

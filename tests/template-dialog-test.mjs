@@ -4,8 +4,11 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../client/src/ui.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../client/index.html', import.meta.url), 'utf8');
+const folders = readFileSync(new URL('../client/src/folders.js', import.meta.url), 'utf8');
+const picker = folders.slice(folders.indexOf('const NEW_FOLDER'), folders.indexOf('export function editFolder')).replace(/^export /gm, '');
 assert.match(html, /<dialog[^>]*id="templateOverlay"[^>]*aria-labelledby="templateTitle"/);
 assert.match(html, /id="templateError" role="alert"/);
+for (const id of ['templateFolderField', 'templateFolder', 'templateFolderName']) assert.match(html, new RegExp(`id="${id}"`));
 
 const deferred = () => {
   let resolve, reject;
@@ -13,7 +16,7 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 
-function fixture() {
+function fixture({ workspace = { access: { owner: true }, folders: [] }, serverless = false } = {}) {
   const nodes = new Map();
   const document = {
     activeElement: null,
@@ -33,14 +36,15 @@ function fixture() {
     setAttribute(key, value) { this.attrs[key] = value; }
     removeAttribute(key) { delete this.attrs[key]; }
     replaceChildren(...children) { this.children = children; }
+    append(...children) { this.children.push(...children); }
     closest() { return this; }
   }
-  for (const id of ['templateOverlay', 'templateClose', 'templateStatus', 'templateError', 'templateGrid', 'boardName']) nodes.set(`#${id}`, new Node());
+  for (const id of ['templateOverlay', 'templateClose', 'templateStatus', 'templateError', 'templateGrid', 'templateFolderField', 'templateFolder', 'templateFolderName', 'boardName']) nodes.set(`#${id}`, new Node());
   const grid = nodes.get('#templateGrid');
   const opener = new Node();
   opener.focus();
-  const state = { board: { id: 'old', name: 'Previous board' }, workspace: {} };
-  const calls = { create: 0, open: 0, fit: 0 };
+  const state = { board: { id: 'old', name: 'Previous board' }, workspace, serverless };
+  const calls = { create: 0, open: 0, fit: 0, folders: [], boards: [], prefs: {} };
   let create = deferred(), opening = deferred();
   const context = vm.createContext({
     document, Event, window: { addEventListener() {} }, app: {}, state,
@@ -49,10 +53,20 @@ function fixture() {
     el: (tag, attrs = {}) => new Node(attrs),
     TEMPLATES: [{ id: 'blank', name: 'Blank board' }],
     templateDoc: () => ({}), stopEdit() {}, closeMenus() {}, trapTab() {},
-    createBoard() { calls.create++; return create.promise; },
+    createBoard(name, folderId) { calls.create++; calls.boards.push({ name, folderId }); return create.promise; },
+    async createFolder(name) {
+      const folder = { id: `f${calls.folders.length + 1}`, name, parentId: null };
+      calls.folders.push(name);
+      workspace.folders.push(folder);
+      return folder;
+    },
+    setPrefs(key, value) { calls.prefs[key] = value; },
+    owner: () => workspace.access?.owner !== false,
+    folderPath: id => workspace.folders.find(folder => folder.id === id)?.name,
     async switchBoard(id) { calls.open++; await opening.promise; state.board = { id }; },
     fitBoard() { calls.fit++; },
   });
+  vm.runInContext(picker, context);
   vm.runInContext(source.slice(source.indexOf('function mountTemplates()'), source.indexOf('// ------------------------------------------------------------------- comments')).replace(/^export /gm, ''), context);
   vm.runInContext(source.slice(source.indexOf('function mountKeys()'), source.indexOf('export { createObjectAt')), context);
   vm.runInContext(source.slice(source.indexOf('function mountClipboard()'), source.indexOf('function pasteObjects()')), context);
@@ -142,4 +156,83 @@ function fixture() {
   assert.equal(f.document.activeElement, f.opener, 'dismissal restores the opener focus');
 }
 
-console.log('Template dialog pending, failure/retry, shortcut and focus regressions passed');
+// ------------------------------------------------- the folder, in the same dialog
+const open = async (f, { fail } = {}) => {
+  const pending = f.click();
+  await new Promise(setImmediate);
+  if (fail) f.create.reject(new Error(fail));
+  else f.create.resolve({ id: 'new' });
+  f.opening.resolve();
+  await pending;
+};
+const options = f => f.nodes.get('#templateFolder').children.map(option => option.textContent ?? option.text);
+const choose = (f, value) => {
+  const select = f.nodes.get('#templateFolder');
+  select.value = value;
+  select.dispatchEvent({ type: 'change' });
+};
+
+{
+  const f = fixture();
+  const input = f.nodes.get('#templateFolderName');
+  assert.equal(f.nodes.get('#templateFolderField').hidden, false);
+  assert.deepEqual(options(f), ['No folder', 'New folder…']);
+  assert.equal(input.hidden, true);
+  await open(f);
+  assert.equal(f.calls.boards[0].folderId, null, 'no folder unless one is chosen');
+}
+
+{
+  const f = fixture();
+  const input = f.nodes.get('#templateFolderName');
+  choose(f, '__new');
+  assert.equal(input.hidden, false);
+  assert.equal(f.document.activeElement, input, 'the name field is ready to type in');
+  await f.click();
+  assert.equal(f.calls.create, 0, 'an unnamed folder creates nothing');
+  assert.equal(f.dialog.open, true);
+  assert.equal(f.nodes.get('#templateError').textContent, 'Name the new folder, or pick another one.');
+  assert.equal(f.document.activeElement, input);
+  assert.equal(f.nodes.get('#templateFolder').disabled, false);
+  let prevented = false;
+  input.dispatchEvent({ type: 'keydown', key: 'Enter', preventDefault() { prevented = true; } });
+  assert.ok(prevented);
+  assert.equal(f.document.activeElement, f.nodes.get('#templateGrid').children[0], 'Enter moves on to the templates');
+
+  input.value = '  Physics ';
+  await open(f, { fail: 'Server unavailable' });
+  assert.deepEqual(f.calls.folders, ['Physics']);
+  assert.equal(f.calls.boards[0].folderId, 'f1', 'the board is created inside the new folder');
+  assert.equal(f.calls.prefs['folderOpen:f1'], true, 'and the folder is shown open');
+  f.reset();
+  await open(f);
+  assert.deepEqual(f.calls.folders, ['Physics'], 'retrying does not make a second folder');
+  assert.equal(f.calls.boards[1].folderId, 'f1');
+  assert.equal(f.dialog.open, false);
+}
+
+{
+  const f = fixture({ workspace: { access: { owner: true }, folders: [{ id: 'p', name: 'Physics', parentId: null }] } });
+  assert.deepEqual(options(f), ['No folder', 'Physics', 'New folder…']);
+  choose(f, '__new');
+  f.nodes.get('#templateFolderName').value = 'physics';
+  await open(f);
+  assert.deepEqual(f.calls.folders, [], 'a name that exists means that folder');
+  assert.equal(f.calls.boards[0].folderId, 'p');
+}
+
+{
+  const f = fixture({ workspace: { access: { owner: false, folderId: 'p' }, folders: [{ id: 'p', name: 'Physics', parentId: null }] } });
+  assert.deepEqual(options(f), ['Physics'], 'a guest stays in the shared folder');
+  await open(f);
+  assert.equal(f.calls.boards[0].folderId, 'p');
+}
+
+{
+  const f = fixture({ serverless: true });
+  assert.equal(f.nodes.get('#templateFolderField').hidden, true, 'no folders without a server');
+  await open(f);
+  assert.equal(f.calls.boards[0].folderId, null);
+}
+
+console.log('Template dialog folder picker, pending, failure/retry, shortcut and focus regressions passed');

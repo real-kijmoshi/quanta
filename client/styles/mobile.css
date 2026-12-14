@@ -156,6 +156,7 @@
   .sheet-actions button { flex: 1; min-height: 48px; }
   .sheet input[type="text"], .sheet input:not([type]), .sheet input[type="email"], .sheet input[type="url"], .text-input, .folder-input { font-size: var(--text-lg); }
   .invite-form-row { flex-direction: column; }
+  .template-folder { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
   .share-command { flex-wrap: wrap; }
   .share-command span { flex-basis: 100%; }
   dialog.palette { margin-top: calc(12px + var(--m-safe-t)); }
