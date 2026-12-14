@@ -5,7 +5,7 @@ import { documentKind } from "../../shared/document-kind.js";
 // Sync model: each object and stroke has an `updatedAt`; the newest write per id
 // wins everywhere. We only ever send the ids we touched ("ops"), and the server
 // relays them to everyone else on the board over WebSockets.
-import { app, demo, emit, identity, prefs, setPrefs, uid } from "./core.js";
+import { app, demo, emit, identity, prefs, setPrefs, uid, UNNAMED } from "./core.js";
 import { cacheBoard, readCachedBoard } from "./local-cache.js";
 import { queueChanges, acknowledgeChanges, readOutbox, readRenames, queueRename, settleRename } from "./outbox.js";
 
@@ -900,7 +900,7 @@ function connectSync() {
   const url = new URL(`/api/events?client=${encodeURIComponent(me.id)}&board=${encodeURIComponent(boardId)}`, location.href);
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   // An invited guest's own name goes with the connection; the server ignores later claims.
-  if (state.workspace.access?.owner === false && me.name !== "You") url.searchParams.set("as", me.name);
+  if (state.workspace.access?.owner === false && me.name !== UNNAMED) url.searchParams.set("as", me.name);
   let connection;
   try { connection = new WebSocket(url); }
   catch { app.online = false; setStatus("offline"); retrySync(boardId); return; }

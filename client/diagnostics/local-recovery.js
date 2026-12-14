@@ -14,8 +14,8 @@ document.querySelector('#run').onclick = async () => {
     check(queueChanges(id, ops) && readOutbox(id)?.objects.test.updatedAt === 1, 'Pending edit journal');
     acknowledgeChanges(id, ops);
     check(readOutbox(id) === null, 'Acknowledged journal cleared');
-    const pdf = await import('/vendor/pdfjs/pdf.min.mjs?v=20261015');
-    pdf.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs?v=20261015';
+    const pdf = await import('/vendor/pdfjs/pdf.min.mjs?v=4.10.38');
+    pdf.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs?v=4.10.38';
     const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>'];
     let source = '%PDF-1.4\n', offsets = [0];
     objects.forEach((body, index) => { offsets.push(source.length); source += `${index + 1} 0 obj\n${body}\nendobj\n`; });

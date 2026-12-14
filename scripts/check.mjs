@@ -1,6 +1,6 @@
 // Syntax-checks every source file: node scripts/check.mjs
 import { execFile } from "node:child_process";
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -30,4 +30,18 @@ for (const file of files) {
   }
 }
 console.log(`${files.length - failed}/${files.length} files parse cleanly`);
+
+// The server caches `vendor/...?v=` for a year, so that version has to be the
+// locked package's: a dependency upgrade must change the URL.
+const lock = JSON.parse(await readFile(join(root, "package-lock.json"), "utf8"));
+const PACKAGES = { katex: "katex", pdfjs: "pdfjs-dist" };
+for (const file of files.filter((name) => name.startsWith(join(root, "client")))) {
+  const source = await readFile(file, "utf8");
+  for (const [url, dir, version] of source.matchAll(/vendor\/([\w-]+)\/[^"'`\s]*\?v=([\w.-]+)/g)) {
+    const expected = lock.packages[`node_modules/${PACKAGES[dir]}`]?.version;
+    if (version === expected) continue;
+    failed += 1;
+    console.error(`FAIL ${file.replace(root, ".")}\n${url} should end in ?v=${expected}`);
+  }
+}
 process.exit(failed ? 1 : 0);

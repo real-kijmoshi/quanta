@@ -10,10 +10,10 @@ export function ensureKatex() {
   katexState = "loading";
   const css = document.createElement("link");
   css.rel = "stylesheet";
-  css.href = "vendor/katex/katex.min.css?v=20261015";
+  css.href = "vendor/katex/katex.min.css?v=0.19.1";
   document.head.append(css);
   const script = document.createElement("script");
-  script.src = "vendor/katex/katex.min.js?v=20261015";
+  script.src = "vendor/katex/katex.min.js?v=0.19.1";
   script.onload = () => {
     katexState = "ready";
     emit("katex:ready");

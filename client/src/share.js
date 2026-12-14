@@ -98,7 +98,7 @@ function presenceSection(cleanups) {
   const note = el("p", { class: "hint", role: "status" });
   const person = (who, you) => el("span", { class: "person", style: peerStyle(who.color) }, [
     el("i", { "aria-hidden": "true", text: initials(who.name) }),
-    el("span", { text: you ? `${who.name} (you)` : who.name }),
+    el("span", { text: you && who.name !== "You" ? `${who.name} (you)` : who.name }),
   ]);
   const paint = () => {
     const paused = !state.serverless && (app.online === false || state.status === "offline");
