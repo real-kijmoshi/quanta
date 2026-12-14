@@ -6,13 +6,13 @@ import { readFile, stat } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
 import { extname, join, normalize, resolve as resolvePath, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { gzip, brotliCompress, constants as zlibConstants } from "node:zlib";
+import { promisify } from "node:util";
 import { checkRequest, responseHeaders } from "./http-policy.mjs";
 import { validateJson } from "./validation.mjs";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import * as store from "./store.mjs";
 import { accessFor, invitationAccess, ownerTokenMatches, visibleWorkspace, canBoard, requireBoard, requireFolder, requireOwner } from "./folder-access.mjs";
-import { createMcpServer } from "./mcp.mjs";
 import { detectRuntimes, runCode } from "./exec.mjs";
 import * as ai from "./ai.mjs";
 import { hosted, publicUrl, initAuth, handleAuth, currentUser, invitationMembers, accessForUserId } from "./auth.mjs";
@@ -87,6 +87,23 @@ function json(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+// MCP and its Zod schemas are only loaded when an MCP request arrives, so
+// ordinary page loads and API calls do not pay their startup cost.
+let mcpModulePromise = null;
+function loadMcp() {
+  mcpModulePromise ??= Promise.all([
+    import("@modelcontextprotocol/sdk/server/streamableHttp.js"),
+    import("./mcp.mjs"),
+  ]).then(([transport, mcp]) => ({
+    StreamableHTTPServerTransport: transport.StreamableHTTPServerTransport,
+    createMcpServer: mcp.createMcpServer,
+  })).catch((error) => {
+    mcpModulePromise = null;
+    throw error;
+  });
+  return mcpModulePromise;
+}
+
 async function readRaw(req, limit) {
   const chunks = [];
   let size = 0;
@@ -141,17 +158,22 @@ const presence = new Map();
 let liveIndex = null;
 const pendingAssets = new Map();
 
-function send(client, payload) {
+function sendText(client, text) {
   if (client.ws.readyState !== WebSocket.OPEN) return;
   // Drop stalled viewers; reconnect reloads a snapshot instead of queueing forever.
   if (client.ws.bufferedAmount > 1024 * 1024) {
     client.ws.terminate();
     return;
   }
-  client.ws.send(JSON.stringify(payload), (error) => { if (error) client.ws.terminate(); });
+  client.ws.send(text, (error) => { if (error) client.ws.terminate(); });
+}
+
+function send(client, payload) {
+  sendText(client, JSON.stringify(payload));
 }
 
 function broadcast(payload, { boardId, except } = {}) {
+  let serialized = null;
   for (const client of clients) {
     let access;
     try { access = accessFor(client.req, liveIndex); }
@@ -171,7 +193,8 @@ function broadcast(payload, { boardId, except } = {}) {
     }
     if (boardId && client.boardId !== boardId) continue;
     if (except && client.id === except) continue;
-    send(client, payload);
+    serialized ??= JSON.stringify(payload);
+    sendText(client, serialized);
   }
 }
 
@@ -531,6 +554,93 @@ async function handleApi(req, res, url) {
 // Only client/ and the explicitly shared runtime are public.
 const PRIVATE = /(^|[/\\])\.[^/\\]+/;
 
+const gzipAsync = promisify(gzip);
+const brotliAsync = promisify(brotliCompress);
+const COMPRESSIBLE = /^(?:text\/|application\/(?:json|javascript|wasm|xml)|image\/svg\+xml)/i;
+const COMPRESS_MIN_BYTES = 512;
+const STATIC_CACHE_LIMIT = 64 * 1024 * 1024;
+const staticCache = new Map();
+let staticCacheBytes = 0;
+
+function acceptedEncoding(header) {
+  if (!header) return null;
+  const q = { br: 0, gzip: 0, "*": 0 };
+  const seen = new Set();
+  for (const part of String(header).split(",")) {
+    const [rawName, ...params] = part.trim().toLowerCase().split(";");
+    const name = rawName.trim();
+    if (!name) continue;
+    let quality = 1;
+    for (const param of params) {
+      const match = /^\s*q\s*=\s*([0-9.]+)\s*$/.exec(param);
+      if (match) quality = Number(match[1]);
+    }
+    if (name in q) {
+      if (!seen.has(name)) q[name] = quality;
+      seen.add(name);
+    }
+  }
+  if ((seen.has("br") ? q.br : q["*"]) > 0) return "br";
+  if ((seen.has("gzip") ? q.gzip : q["*"]) > 0) return "gzip";
+  return null;
+}
+
+function etagMatches(header, etag) {
+  if (!header) return false;
+  const bare = etag.replace(/^W\//, "");
+  return String(header).split(",").some((tag) => {
+    const value = tag.trim();
+    return value === "*" || value.replace(/^W\//, "") === bare;
+  });
+}
+
+function rememberStatic(file, entry) {
+  const previous = staticCache.get(file);
+  if (previous) {
+    staticCacheBytes -= previous.raw.length;
+    staticCache.delete(file);
+  }
+  if (entry.raw.length > STATIC_CACHE_LIMIT / 2) return entry;
+  staticCache.set(file, entry);
+  staticCacheBytes += entry.raw.length;
+  while (staticCacheBytes > STATIC_CACHE_LIMIT) {
+    const oldest = staticCache.keys().next().value;
+    if (oldest === undefined || oldest === file) break;
+    const dropped = staticCache.get(oldest);
+    staticCache.delete(oldest);
+    staticCacheBytes -= dropped?.raw.length ?? 0;
+  }
+  return entry;
+}
+
+async function loadStatic(file, mime) {
+  const info = await stat(file);
+  if (!info.isFile()) throw new Error("Not a file");
+  const cached = staticCache.get(file);
+  if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return cached;
+  const raw = await readFile(file);
+  const entry = {
+    mtimeMs: info.mtimeMs,
+    size: info.size,
+    raw,
+    etag: `"${createHash("sha1").update(raw).digest("base64url")}"`,
+    compressible: COMPRESSIBLE.test(mime) && raw.length >= COMPRESS_MIN_BYTES,
+    compressed: new Map(),
+  };
+  return rememberStatic(file, entry);
+}
+
+async function encodedBody(entry, encoding) {
+  if (!encoding) return entry.raw;
+  if (!entry.compressed.has(encoding)) {
+    const body = encoding === "br"
+      ? await brotliAsync(entry.raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } })
+      : await gzipAsync(entry.raw, { level: 6 });
+    entry.compressed.set(encoding, body);
+  }
+  return entry.compressed.get(encoding);
+}
+
 async function serveStatic(req, res, url) {
   const requested = url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname);
   const safe = normalize(requested).replace(/^(\.\.[/\\])+/, "").replace(/^[/\\]+/, "");
@@ -545,7 +655,8 @@ async function serveStatic(req, res, url) {
   if (head === "vendor" && VENDOR[sub]) {
     base = VENDOR[sub];
     rel = rest.join(sep);
-    // Vendor URLs are stable across upgrades, so they must be revalidated.
+    // Vendor URLs are stable across upgrades; only explicitly versioned ones
+    // (the ?v= query the app appends) are immutable.
   } else if (head === "assets") {
     // Uploaded SVG/PDF documents must never run script with workspace cookies
     // when opened directly. Image embedding still works with a sandboxed origin.
@@ -574,13 +685,30 @@ async function serveStatic(req, res, url) {
     return;
   }
   try {
-    const info = await stat(file);
-    if (!info.isFile()) throw new Error("Not a file");
-    const body = await readFile(file);
-    res.writeHead(200, {
-      "content-type": MIME[extname(file)] ?? "application/octet-stream",
-      "cache-control": head === "assets" ? "private, no-store" : immutable ? "public, max-age=31536000, immutable" : "no-cache",
-    });
+    const mime = MIME[extname(file)] ?? "application/octet-stream";
+    const entry = await loadStatic(file, mime);
+    const versioned = url.searchParams.has("v");
+    const headers = {
+      "content-type": mime,
+      "cache-control": head === "assets" ? "private, no-store" : immutable || versioned ? "public, max-age=31536000, immutable" : "no-cache",
+      etag: entry.etag,
+    };
+    if (entry.compressible) headers.vary = "accept-encoding";
+    if (etagMatches(req.headers["if-none-match"], entry.etag)) {
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
+    let body = entry.raw;
+    if (entry.compressible) {
+      const encoding = acceptedEncoding(req.headers["accept-encoding"]);
+      if (encoding) {
+        body = await encodedBody(entry, encoding);
+        headers["content-encoding"] = encoding;
+      }
+    }
+    headers["content-length"] = String(body.length);
+    res.writeHead(200, headers);
     res.end(req.method === "HEAD" ? undefined : body);
   } catch {
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("Not Found");
@@ -629,6 +757,7 @@ const httpServer = createServer(async (req, res) => {
         return;
       }
       res.setHeader("access-control-expose-headers", "mcp-session-id");
+      const { StreamableHTTPServerTransport, createMcpServer } = await loadMcp();
       const server = createMcpServer(mcpAccess);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on("close", () => {
@@ -724,11 +853,16 @@ async function start() {
   await listen();
 
   const index = await store.init();
-  await initAuth();
-  if (hosted) await connections.initConnections();
   liveIndex = index;
-  runtimes = await detectRuntimes();
-  await ai.refreshProviders();
+  const [, detected] = await Promise.all([
+    (async () => {
+      await initAuth();
+      if (hosted) await connections.initConnections();
+    })(),
+    detectRuntimes(),
+    ai.refreshProviders(),
+  ]);
+  runtimes = detected;
   ready = true;
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);

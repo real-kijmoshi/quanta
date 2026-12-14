@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Performance: static files are served with Brotli/gzip compression, ETag revalidation and immutable caching for versioned assets; the server starts faster by loading MCP code on demand and running runtime/provider discovery in parallel; the client stops preloading KaTeX on boards without math and culls off-screen cards outside a viewport margin; collaborative broadcasts are serialized once per payload. Added `npm run bench` (cold start, page assets, browser FCP/TTI/pan frames, WebSocket edit-to-peer latency).
 - Redesigned everything around the board; the canvas and its tools behave as before. One set of design tokens for colour, type, space, radius and shadow, readable contrast in both themes, and shared breakpoints so nothing overlaps on narrow screens.
 - The theme now follows the system until you choose one.
 - Sidebar: visible **New board** and **New folder** buttons, search, filters, recent boards, readable details and an actions menu on every board and folder.

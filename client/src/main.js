@@ -9,7 +9,6 @@ import { mountUi, promptName } from "./ui.js";
 import { showAccessScreen, showMissingBoard, showStartupError } from "./screens.js";
 import { mountPresent } from "./present.js";
 import { mountAgent } from "./agent.js";
-import { ensureKatex } from "./rich.js";
 import { mountWorkspace } from "./workspace.js";
 import { mountFolders } from "./folders.js";
 import { ensureAccount, mountAccount, showNoFolders } from "./account.js";
@@ -107,8 +106,6 @@ async function boot() {
   } else if (state.serverless) {
     toast("Local-only mode: run `quanta` in a terminal for board files, Python, and sharing", "warn");
   }
-  // Warm up KaTeX so typeset math is ready by the time you look at it.
-  ensureKatex();
   await agentReady;
   if (new URL(location.href).searchParams.has("measure")) {
     (await import("../diagnostics/live-app-profile.js")).mountMeasurement();
