@@ -1,4 +1,5 @@
 import { openLive } from "./live-helper.mjs";
+import { stopServer } from "./stop-server.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -56,7 +57,7 @@ try {
   const port = reservation.address().port;
   await new Promise((done) => reservation.close(done));
   child = spawn(process.execPath, ["--import", pathToFileURL(preload).href, fileURLToPath(new URL("../server/index.mjs", import.meta.url))], {
-    windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true, stdio: ["ignore", "pipe", "pipe", "ipc"],
     env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", QUANTA_ALLOWED_HOSTS: "tunnel.test", QUANTA_OWNER_TOKEN: ownerToken, ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", OPENROUTER_API_KEY: "" },
   });
   let log = "", errors = "";
@@ -159,7 +160,7 @@ try {
   assert.equal(after.folders.find((f) => f.id === nested.id).parentId, null, "subfolders move to the deleted folder's parent");
   assert.equal((await call("/api/access", { method: "POST", body: { token: bob.token } })).status, 403, "deleted folder invitations cannot be redeemed");
   await Promise.all(streams.map((stream) => stream.close()));
-  child.kill(); await exit; child = null;
+  await stopServer(child, exit); child = null;
   await store.init();
   assert.equal((await store.listWorkspace()).boards.find((board) => board.id === a.id).folderId, null, "folder deletion survives restart");
   assert.equal((await store.listWorkspace()).folders.find((f) => f.id === nested.id).parentId, null);
@@ -169,7 +170,7 @@ try {
   console.log("PASS: nested folders, cycle validation, symmetric links, scoped invitations, protected APIs/assets/WebSockets, live revocation, guest collaboration, safe deletion, and restart persistence");
 } finally {
   await Promise.allSettled(streams.map((stream) => stream.close()));
-  if (child) { child.kill(); await exit; }
+  if (child) await stopServer(child, exit);
   await store.close();
   const target = resolve(work);
   assert.ok(target.startsWith(resolve(tmpdir()) + sep) && basename(target).startsWith("quanta-folders-test-"));

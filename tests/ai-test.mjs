@@ -7,6 +7,7 @@ import { createServer } from "node:net";
 import { request } from "node:http";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createBrowserTools } from "../client/src/webmcp.js";
+import { stopServer } from "./stop-server.mjs";
 
 const work = await mkdtemp(join(tmpdir(), "quanta-ai-test-"));
 const originalFetch = globalThis.fetch;
@@ -120,7 +121,7 @@ try {
   await new Promise((resolve) => reservation.close(resolve));
   await store.close();
   store = null;
-  const server = spawn(process.execPath, ["--import", pathToFileURL(preload).href, fileURLToPath(new URL("../server/index.mjs", import.meta.url))], { windowsHide: true, env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "" }, stdio: ["ignore", "pipe", "pipe"] });
+  const server = spawn(process.execPath, ["--import", pathToFileURL(preload).href, fileURLToPath(new URL("../server/index.mjs", import.meta.url))], { windowsHide: true, env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "" }, stdio: ["ignore", "pipe", "pipe", "ipc"] });
   let serverError = "";
   server.stderr.on("data", (part) => { serverError += part; });
   const exit = new Promise((resolve) => server.once("close", resolve));
@@ -178,7 +179,7 @@ try {
     const vendor = await originalFetch(`${base}/vendor/katex/katex.min.js`);
     assert.equal(vendor.status, 200);
     assert.equal(vendor.headers.get('cache-control'), 'no-cache', 'vendor upgrades must not retain an immutable old runtime');
-  } finally { server.kill(); await exit; }
+  } finally { await stopServer(server, exit); }
   console.log("PASS: six provider tool loops (including Anthropic SSE), discovery, model filtering, access controls, cancellation, API failures, and 11 validated WebMCP tools");
   console.log("PASS: HTTP provider catalog, assistant response, Origin/Host restrictions, and MCP initialization");
 } finally {

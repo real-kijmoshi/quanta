@@ -732,6 +732,7 @@ async function start() {
   ready = true;
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
+  if (process.channel) process.on("message", (message) => { if (message === "shutdown") shutdown(); });
 
   const aiState = ai.status({ local: !hosted });
   const url = hosted ? publicUrl.replace(/\/+$/, "") : `http://${displayHost(host)}:${port}`;
