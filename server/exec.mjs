@@ -33,20 +33,26 @@ function probe(command) {
 /** Which languages this machine can actually run. */
 export async function detectRuntimes() {
   const langs = { javascript: true };
-  for (const [lang, options] of Object.entries(CANDIDATES)) {
+  const detect = async (lang) => {
     if (resolved.has(lang)) {
       langs[lang] = true;
-      continue;
+      return;
     }
-    for (const [command, args] of options) {
-      if (await probe(command)) {
-        resolved.set(lang, [command, args]);
-        langs[lang] = true;
-        break;
-      }
+    if (lang === "node") {
+      // The server itself runs on Node, so there is nothing to probe.
+      resolved.set("node", [process.execPath, CANDIDATES.node[0][1]]);
+      langs.node = true;
+      return;
     }
-    langs[lang] ??= false;
-  }
+    const options = CANDIDATES[lang] ?? [];
+    const probes = await Promise.all(options.map(async ([command, args]) => ({ command, args, ok: await probe(command) })));
+    const hit = probes.find((result) => result.ok);
+    if (hit) {
+      resolved.set(lang, [hit.command, hit.args]);
+      langs[lang] = true;
+    } else langs[lang] = false;
+  };
+  await Promise.all(Object.keys(CANDIDATES).map(detect));
   return langs;
 }
 
