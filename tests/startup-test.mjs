@@ -1,5 +1,6 @@
 // Server startup summary and failure checks: node tests/startup-test.mjs
 import assert from "node:assert/strict";
+import { stopServer } from "./stop-server.mjs";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -20,7 +21,7 @@ const freePort = () => new Promise(resolve => {
 
 function start(env = {}) {
   const child = spawn(process.execPath, [server], {
-    cwd: root, env: { ...baseEnv, ...env }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
+    cwd: root, env: { ...baseEnv, ...env }, stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true,
   });
   const output = { stdout: "", stderr: "" };
   child.stdout.setEncoding("utf8").on("data", text => { output.stdout += text; });
@@ -45,7 +46,7 @@ async function waitExit(run, timeout = 30000) {
   return status;
 }
 
-async function stop(run) { run.child.kill(); await run.exited; }
+async function stop(run) { await stopServer(run.child, run.exited); }
 const lines = text => text.trimEnd().split(/\r?\n/).filter(Boolean);
 
 // A healthy start prints one summary: both URLs on the same host, an absolute

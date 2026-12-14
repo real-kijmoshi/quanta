@@ -1,5 +1,6 @@
 // Hosted members bring their own assistants: provider keys and personal MCP tokens.
 import assert from "node:assert/strict";
+import { stopServer } from "./stop-server.mjs";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,7 +36,7 @@ let child, closed;
 const password = "test-only-password-2026";
 async function start() {
   child = spawn(process.execPath, ["--import", pathToFileURL(preload).href, fileURLToPath(new URL("../server/index.mjs", import.meta.url))], {
-    windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true, stdio: ["ignore", "pipe", "pipe", "ipc"],
     env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", QUANTA_DATA: dataDir, QUANTA_AUTH: "1", QUANTA_PUBLIC_URL: "https://quanta.test", QUANTA_ADMIN_EMAIL: "owner@example.com", QUANTA_ADMIN_PASSWORD: password, OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "", OPENROUTER_API_KEY: "" },
   });
   closed = new Promise((done) => child.once("close", done));
@@ -47,7 +48,7 @@ async function start() {
     child.once("close", () => { clearTimeout(timer); reject(new Error(log)); });
   });
 }
-async function stop() { child.kill(); await closed; child = null; }
+async function stop() { await stopServer(child, closed); child = null; }
 function call(path, { cookie, body, method = "GET", headers = {} } = {}) {
   return new Promise((done, reject) => {
     const req = request(`http://127.0.0.1:${port}${path}`, { method, headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...headers } }, (res) => {
@@ -155,6 +156,6 @@ try {
   assert.equal(providerOf((await call("/api/ai/providers", { cookie: alice })).data, "openai").available, false);
   console.log("PASS: member API keys (validated, encrypted, isolated), per-account assistant runs, scoped personal MCP tokens, revocation, restart persistence");
 } finally {
-  if (child) { child.kill(); await closed; }
+  if (child) await stopServer(child, closed);
   await rm(work, { recursive: true, force: true });
 }

@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createServer as createHttpServer, request } from "node:http";
 import { createConnection, createServer } from "node:net";
 import { openLive } from "./live-helper.mjs";
+import { stopServer } from "./stop-server.mjs";
 
 const work = await mkdtemp(join(tmpdir(), "quanta-websocket-test-"));
 const preload = join(work, "preload.mjs");
@@ -21,7 +22,7 @@ let child, exited, proxy;
 const proxySockets = new Set();
 async function start() {
   child = spawn(process.execPath, ["--import", pathToFileURL(preload).href, fileURLToPath(new URL("../server/index.mjs", import.meta.url))], {
-    stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true,
     env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", QUANTA_DATA: join(work, "data"), QUANTA_AUTH: "0", QUANTA_ALLOWED_HOSTS: "tunnel.test", QUANTA_OWNER_TOKEN: "test-owner-token", ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", OPENROUTER_API_KEY: "" },
   });
   exited = new Promise((resolve) => child.once("close", resolve));
@@ -35,10 +36,8 @@ async function start() {
   });
 }
 async function stop() {
-  child.kill();
-  const timeout = setTimeout(() => child?.kill("SIGKILL"), 8000);
-  const code = await exited;
-  clearTimeout(timeout); child = null;
+  const code = await stopServer(child, exited);
+  child = null;
   assert.equal(code, 0, "graceful server shutdown");
 }
 async function api(path, { method = "GET", body, headers = {} } = {}) {
