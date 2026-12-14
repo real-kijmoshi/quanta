@@ -29,6 +29,7 @@ let observeEvent = null;
 const names = new Map();
 const saved = new Map();
 let renameError = null;
+let failBoardGet = 0;
 let holdRename = null;
 let listingDown = false;
 const statuses = [];
@@ -51,6 +52,7 @@ const environment = {
   WebSocket: class { static OPEN = 1; close() {} },
   fetch: async (path, options = {}) => {
     if (!options.method && path.endsWith('/missing')) return { ok: false, status: 404, json: async () => ({ error: 'Board not found' }) };
+    if (!options.method && path.startsWith('/api/boards/') && failBoardGet > 0) { failBoardGet -= 1; throw new Error('Network unavailable'); }
     if (!options.method && path === '/api/workspace') {
       if (fail || listingDown) throw new Error('Network unavailable');
       return { ok: true, status: 200, json: async () => workspace() };
@@ -224,6 +226,34 @@ assert.equal(run('state.board.name'), 'C');
 assert.equal(run('state.workspace.boards[1].name'), 'C');
 assert.deepEqual(outbox.readRenames(), {});
 renameError = null;
+
+// If the follow-up read fails too, the rejected name still reverts to the last
+// name the server confirmed, never staying on screen.
+fail = true;
+await run("renameBoard('r2', 'Rejected offline')");
+fail = false;
+renameError = 403;
+failBoardGet = 1;
+statuses.length = 0;
+await reconnect();
+assert.equal(run('state.status'), 'rename-failed');
+assert.equal(run('state.board.name'), 'C');
+assert.equal(run('state.workspace.boards[1].name'), 'C');
+assert.deepEqual(outbox.readRenames(), {});
+renameError = null;
+
+// A queued rename that succeeds over HTTP clears a stale offline status even
+// while the WebSocket stays down.
+sockets.at(-1).onclose();
+fail = true;
+await run("renameBoard('r1', 'HTTP only')");
+assert.equal(run('state.status'), 'offline');
+fail = false;
+await run('loadWorkspace()');
+assert.equal(names.get('r1'), 'HTTP only');
+assert.equal(run('state.status'), 'saved');
+assert.equal(run('app.online'), false);
+assert.deepEqual(outbox.readRenames(), {});
 
 // With no server at all (page loaded offline) the rename waits for the next load.
 fail = true;

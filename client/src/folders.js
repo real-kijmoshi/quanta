@@ -33,8 +33,7 @@ function inside(id, ancestor) {
 
 async function go(id) {
   await flushSave();
-  await openBoard(id);
-  restoreView(id);
+  if (await openBoard(id)) restoreView(id);
 }
 
 export function editFolder(folder = null, parentId = null) {

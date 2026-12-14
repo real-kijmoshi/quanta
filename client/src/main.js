@@ -95,6 +95,14 @@ async function boot() {
     const chosen = requested ? await showMissingBoard(state.workspace.boards) : null;
     if (!chosen || !(await openBoard(chosen))) await openBoard(fallback());
   }
+  if (!state.board) {
+    // Nothing could be opened (for example a stale listing): let the person
+    // pick instead of crashing on state.board.id.
+    const chosen = await showMissingBoard(state.workspace.boards);
+    if (chosen) await openBoard(chosen);
+    else await openBoard();
+    if (!state.board) return;
+  }
   restoreView(state.board.id);
   // A phone opens the demo on the hub's `focus` area (its welcome column)
   // rather than a postage stamp of the whole board.
