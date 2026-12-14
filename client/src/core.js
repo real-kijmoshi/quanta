@@ -95,6 +95,9 @@ export function setPrefs(key, value) {
 
 export const PEER_COLORS = ["#5a67eb", "#e5533d", "#d08a00", "#1f9d60", "#a24bd6", "#0e8fa8", "#e8417d", "#5c6b7a"];
 
+/** The name of someone who has not chosen one. Others see it, so never "You". */
+export const UNNAMED = "Guest";
+
 export function identity() {
   if (app.me) return app.me;
   const saved = prefs("identity");
@@ -102,7 +105,8 @@ export function identity() {
     ...saved,
     // A profile is shared across tabs; a live connection must never be.
     id: uid("c"),
-    name: saved?.name ?? "You",
+    // Earlier versions saved "You", which read as "You (you)" to its owner.
+    name: saved?.name && saved.name !== "You" ? saved.name : UNNAMED,
     color: saved?.color ?? PEER_COLORS[Math.floor(Math.random() * PEER_COLORS.length)],
   };
   setPrefs("identity", app.me);

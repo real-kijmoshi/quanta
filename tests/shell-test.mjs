@@ -243,4 +243,29 @@ function shareContext({ serverless = false, hostname = 'localhost' } = {}) {
   assert.match(main, /await showMissingBoard\(/, 'boot shows the notice');
 }
 
-console.log('Dialog focus, theme default, sharing and missing-board checks passed');
+// ------------------------------------------------- labels, presence, filters
+{
+  const read = (path) => readFileSync(new URL(`../client/${path}`, import.meta.url), 'utf8');
+  const html = read('index.html');
+  for (const [id, label] of [['pagesBtn', 'Pages'], ['commentsBtn', 'Comments'], ['aiBtn', 'Assistant'], ['presentBtn', 'Present']]) {
+    const markup = new RegExp(`<button[^>]*id="${id}"[^>]*>[\\s\\S]*?</button>`).exec(html)[0];
+    assert.match(markup, /aria-label="/, `${id} has an accessible name`);
+    assert.match(markup, new RegExp(`<span>${label}</span>`), `${id} shows its label`);
+  }
+  for (const id of ['overviewBtn', 'boardLinksBtn', 'notesToolsBtn']) assert.match(html, new RegExp(`class="menu-tools"[\\s\\S]*id="${id}"`), `${id} is in the board menu`);
+
+  store.clear();
+  core.app.me = null;
+  assert.equal(core.identity().name, core.UNNAMED);
+  core.app.me = null;
+  core.setPrefs('identity', { name: 'You', color: '#1f9d60' });
+  assert.equal(core.identity().name, core.UNNAMED, 'a saved "You" is renamed, so nobody reads "You (you)"');
+  core.app.me = null;
+  store.clear();
+  assert.doesNotMatch(source('workspace.js'), /\(you\)/, 'the people panel says "You" once');
+
+  assert.match(read('styles/styles.css'), /\.side-nav \{[^}]*overflow-x: auto/, 'filter tabs stay on one row');
+  assert.doesNotMatch(read('styles/styles.css'), /\.side-nav \{[^}]*flex-wrap/);
+}
+
+console.log('Dialog focus, theme default, sharing, labels, presence and missing-board checks passed');

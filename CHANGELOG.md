@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Interface polish: labelled top-bar actions, one-row sidebar filters, "Guest" instead of "You (you)", a fixed board switcher and landing-spot overlay, phone bottom sheets, 44px touch targets and readable card headers.
 - Redesigned everything around the board; the canvas and its tools behave as before. One set of design tokens for colour, type, space, radius and shadow, readable contrast in both themes, and shared breakpoints so nothing overlaps on narrow screens.
 - The theme now follows the system until you choose one.
 - Sidebar: visible **New board** and **New folder** buttons, search, filters, recent boards, readable details and an actions menu on every board and folder.

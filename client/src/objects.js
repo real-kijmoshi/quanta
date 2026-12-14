@@ -1,6 +1,7 @@
 // Board objects: DOM rendering, text editing, selection, and the selection
 // toolbar. Geometry lives in the document; this module only reflects it.
 import { $, app, el, emit, on, peerStyle, relativeTime, toast } from "./core.js";
+import { icon } from "./icons.js";
 import {
   addObject,
   beginGesture,
@@ -757,6 +758,9 @@ export function selectionBounds() {
 const btn = (act, text, title, value, extra = {}) =>
   el("button", { class: `tb-btn${extra.cls ? ` ${extra.cls}` : ""}`, dataset: { act, ...(value !== undefined ? { value } : {}) }, title, type: "button", text, "aria-label": /[a-z]{2}/i.test(text) ? null : title, ...extra.attrs });
 
+const iconBtn = (act, name, title, cls = "") =>
+  el("button", { class: `tb-btn tb-icon${cls ? ` ${cls}` : ""}`, dataset: { act }, title, type: "button", "aria-label": title }, [icon(name)]);
+
 function toolbarContent(items) {
   const parts = [];
   const types = new Set(items.map((o) => o.type));
@@ -808,11 +812,11 @@ function toolbarContent(items) {
   const locked = items.every((o) => o.props?.locked);
   parts.push(
     group([
-      btn("lock", locked ? "🔒" : "🔓", locked ? "Unlock" : "Lock in place", undefined, { cls: locked ? "on" : "" }),
-      btn("front", "⬆", "Bring to front"),
-      btn("back", "⬇", "Send to back"),
-      btn("duplicate", "⧉", "Duplicate (Ctrl+D)"),
-      btn("delete", "🗑", "Delete (Del)", undefined, { cls: "danger" }),
+      iconBtn("lock", locked ? "lock" : "unlock", locked ? "Unlock" : "Lock in place", locked ? "on" : ""),
+      iconBtn("front", "front", "Bring to front"),
+      iconBtn("back", "back", "Send to back"),
+      iconBtn("duplicate", "duplicate", "Duplicate (Ctrl+D)"),
+      iconBtn("delete", "trash", "Delete (Del)", "danger"),
     ]),
   );
   return parts;

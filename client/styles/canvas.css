@@ -142,13 +142,13 @@ body.space-pan .canvas-shell { cursor: grabbing; }
 .head-right { display: flex; align-items: center; gap: 6px; }
 .lang-select {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: .06em;
   color: var(--muted);
   cursor: pointer;
 }
-.run-meta { font-family: var(--mono); font-size: 10px; color: var(--faint); }
+.run-meta { font-family: var(--mono); font-size: 11px; color: var(--faint); }
 .run-btn {
   font-size: 11px;
   font-weight: 700;
@@ -199,7 +199,7 @@ body.space-pan .canvas-shell { cursor: grabbing; }
   line-height: 1.55;
 }
 .math-line { color: var(--blue-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.math-line.error { color: var(--red); font-size: 10.5px; }
+.math-line.error { color: var(--red); font-size: 11px; }
 .math-line.blank { color: transparent; }
 .obj-shape { background: none; }
 .shape-art { position: absolute; inset: 0; }
@@ -262,7 +262,7 @@ body.space-pan .canvas-shell { cursor: grabbing; }
 }
 .obj-comment.resolved { border-color: var(--line); opacity: .5; }
 .pin-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
-.pin-count { position: absolute; top: -6px; right: -6px; font-size: 9px; font-weight: 800; background: var(--amber); color: var(--white); border-radius: 999px; padding: 1px 5px; }
+.pin-count { position: absolute; top: -6px; right: -6px; font-size: 11px; font-weight: 800; background: var(--amber); color: var(--white); border-radius: 999px; padding: 1px 5px; }
 body.presenting .selection-frame { display: none !important; }
 body.presenting .canvas-grid { opacity: .4; }
 .canvas-grid { background-image: none; }
@@ -336,7 +336,7 @@ body.presenting .canvas-grid { opacity: .4; }
 .rich .tex-block { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
 .tex-pending { font-family: var(--mono); font-size: .9em; opacity: .7; }
 .katex { font-size: 1.08em; }
-.run-where { font-size: 10px; color: var(--faint); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.run-where { font-size: 11px; color: var(--faint); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .code-wrap { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .code-wrap textarea,
 .code-hl {
@@ -418,7 +418,7 @@ body.presenting .canvas-grid { opacity: .4; }
 }
 .obj-plot.editing .plot-editor { display: flex; }
 .plot-input { flex: 1; font-family: var(--mono); font-size: 12px; padding: 10px; white-space: pre; }
-.plot-errors { font-family: var(--mono); font-size: 10px; color: var(--red); padding: 0 10px 8px; white-space: pre-wrap; }
+.plot-errors { font-family: var(--mono); font-size: 11px; color: var(--red); padding: 0 10px 8px; white-space: pre-wrap; }
 .plot-errors:empty { display: none; }
 .obj-frame .frame-fill { border-radius: 7px; }
 .obj-frame.page { border: 0; border-radius: 3px; background: #fff; box-shadow: 0 1px 2px rgba(24, 26, 30, .08), 0 6px 22px rgba(24, 26, 30, .1); }
@@ -506,7 +506,7 @@ body.presenting .canvas-grid { opacity: .4; }
 .comment-preview:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .comment-avatar { flex: 0 0 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--blue); color: var(--paper); font-size: 11px; font-weight: 700; }
 .comment-copy { min-width: 0; display: grid; gap: 4px; }
-.comment-byline { font-size: 9px; line-height: 1.2; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.comment-byline { font-size: 11px; line-height: 1.2; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .comment-message { font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* from notes.css */
@@ -553,7 +553,7 @@ body.presenting .canvas-grid { opacity: .4; }
 .code-wrap textarea,
 .code-hl { padding: 12px 14px; }
 .obj-output { font-size: 11.5px; padding: 8px 12px; }
-.obj-output::before { content: "Output"; display: block; font-family: system-ui, sans-serif; font-size: 9.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin-bottom: 2px; }
+.obj-output::before { content: "Output"; display: block; font-family: system-ui, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin-bottom: 2px; }
 .obj-output.ok::before { color: var(--green); }
 .obj-output.bad::before { content: "Error"; color: var(--red); }
 .math-view { padding: 12px 16px; gap: 7px; }
@@ -581,7 +581,7 @@ body.presenting .canvas-grid { opacity: .4; }
 .obj-portal:hover .portal-ring { animation: portal-spin 5s linear infinite; }
 .obj-portal.unlinked .portal-ring { filter: grayscale(.75); }
 .portal-label { position: relative; display: grid; gap: 3px; max-width: 70%; margin-bottom: 18%; pointer-events: none; }
-.portal-label small { font-size: 10px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: #bdb5ff; }
+.portal-label small { font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: #bdb5ff; }
 .portal-label strong { font-size: 15px; font-weight: 700; line-height: 1.2; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .portal-go {
   position: absolute;
@@ -634,7 +634,7 @@ body.presenting .canvas-grid { opacity: .4; }
   background: rgba(255, 255, 255, .92);
   box-shadow: 0 1px 4px rgba(20, 24, 40, .12);
 }
-.obj-portal.window .portal-label small { color: #7a6cf0; font-size: 9px; white-space: nowrap; }
+.obj-portal.window .portal-label small { color: #7a6cf0; font-size: 11px; white-space: nowrap; }
 .obj-portal.window .portal-label strong { font-size: 12px; -webkit-line-clamp: 1; }
 .obj-portal.window .portal-go { z-index: 1; top: auto; bottom: 10px; left: auto; right: 10px; transform: none; color: #fff; background: #5a67eb; border-color: #5a67eb; }
 .obj-portal.window .portal-go:hover { background: #4652d6; }

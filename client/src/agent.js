@@ -293,7 +293,7 @@ async function registerWebMcp() {
   const registry = document.modelContext ?? navigator.modelContext;
   const status = $("#webMcpState");
   if (typeof registry?.registerTool !== "function") {
-    status.textContent = "Browser tools: native WebMCP unavailable ? MCP endpoint /mcp";
+    status.textContent = "This browser has no built-in agent tools (WebMCP). Other agents can connect at /mcp.";
     return false;
   }
   const tools = createBrowserTools(actions);
