@@ -66,6 +66,14 @@ Remove the installed app with `quanta uninstall` (asks for confirmation). Boards
 
 </details>
 
+### Share with friends over the internet
+
+1. Run `quanta --tunnel`. It downloads Cloudflare's connector the first time, then opens Quanta in your browser.
+2. Open a board and press **Share → Create invite link**.
+3. Send that link. Your friend only needs a browser.
+
+The address changes each time the tunnel restarts, so send a new invite link then. Quanta has to stay running while others are connected.
+
 ### Command line
 
 | Command | Purpose |

@@ -6,6 +6,7 @@
 - Only the owner, on the computer running Quanta, can change who reaches it (`/api/sharing`). Accounts mode, and servers started with `HOST` set, are not switchable.
 - **New board** asks where to put it: no folder, an existing one, or a new folder named in the same dialog.
 - Invited friends are asked for their name, prefilled from the invitation, and appear to others under it.
+- Fixed: on a computer that already had a Cloudflare tunnel configured, the internet link answered "404". Quanta's quick tunnel no longer reads that configuration, and the link is shown once Cloudflare reports it is connected.
 - Network share links now prefer Wi-Fi and wired addresses over VPN adapters such as Tailscale.
 - Redesigned everything around the board; the canvas and its tools behave as before. One set of design tokens for colour, type, space, radius and shadow, readable contrast in both themes, and shared breakpoints so nothing overlaps on narrow screens.
 - Every screen is polished: labelled top-bar actions, one-row sidebar filters, "Guest" as the default name instead of "You (you)", a fixed board switcher and landing-spot overlay, phone bottom sheets, 44px touch targets and readable card headers.

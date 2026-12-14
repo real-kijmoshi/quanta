@@ -62,25 +62,47 @@ export async function findCloudflared({ home = quantaHome(), signal, onDownload 
   return local;
 }
 
+// cloudflared applies any config.yml it finds (~/.cloudflared, /etc/cloudflared)
+// to quick tunnels too, and the rules of somebody's named tunnel answer 404 for
+// ours. So it always gets a config of our own (not empty, which it logs as ERR).
+function quickTunnelConfig() {
+  const home = quantaHome();
+  mkdirSync(home, { recursive: true });
+  const file = join(home, "quick-tunnel.yml");
+  writeFileSync(file, "no-autoupdate: true\n");
+  return file;
+}
+
+// How long to wait for cloudflared to say it is connected once it has a name.
+const CONNECT_WAIT = 20000;
+
 /**
  * Start a quick tunnel to 127.0.0.1:port. Resolves once cloudflared names the
- * public hostname, with `closed` (exit code) and `stop()`. Aborting `signal`
- * stops it. `timeout` of 0 waits for as long as cloudflared keeps running.
+ * public hostname and is connected, so the link works when it is handed out;
+ * with `closed` (exit code) and `stop()`. Aborting `signal` stops it. `timeout` of 0 waits for as long as cloudflared keeps running.
  */
 export function openTunnel({ port, binary, signal, onLine, timeout = 0 }) {
-  const args = ["tunnel", "--url", `http://127.0.0.1:${port}`, "--no-autoupdate"];
   // A script stands in for cloudflared in tests.
   const script = /\.[cm]?js$/i.test(binary);
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error("Sharing was cancelled."));
+    const args = ["tunnel", "--config", quickTunnelConfig(), "--url", `http://127.0.0.1:${port}`, "--no-autoupdate"];
     const child = spawn(script ? process.execPath : binary, script ? [binary, ...args] : args, { windowsHide: true });
     const closed = new Promise((done) => child.once("exit", (code) => done(code)));
     const stop = () => { child.kill(); };
-    let settled = false, lastError = "";
+    let settled = false, lastError = "", link = null, connected = false, grace = null;
+    const ready = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearTimeout(grace);
+      resolve(link);
+    };
     const fail = (message) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearTimeout(grace);
       stop();
       reject(new Error(message));
     };
@@ -95,11 +117,13 @@ export function openTunnel({ port, binary, signal, onLine, timeout = 0 }) {
       }
       // cloudflared also mentions its own api.trycloudflare.com endpoint.
       const match = text.match(/https:\/\/(?!api\.)([a-z0-9-]+\.trycloudflare\.com)/);
-      if (match && !settled) {
-        settled = true;
+      if (match && !link && !settled) {
+        link = { url: `https://${match[1]}`, hostname: match[1], child, closed, stop };
         clearTimeout(timer);
-        resolve({ url: `https://${match[1]}`, hostname: match[1], child, closed, stop });
+        grace = setTimeout(ready, CONNECT_WAIT);
       }
+      if (/Registered tunnel connection/.test(text)) connected = true;
+      if (link && connected) ready();
     };
     child.stdout.on("data", onOutput);
     child.stderr.on("data", onOutput);

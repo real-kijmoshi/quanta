@@ -17,6 +17,7 @@ const runFile = join(work, "run.json");
 const preload = join(work, "preload.mjs");
 const cloudflared = join(work, "cloudflared.mjs");
 const broken = join(work, "cloudflared-broken");
+const seenConfig = join(work, "cloudflared-config-seen");
 const TUNNEL_HOST = "fake-quanta-test.trycloudflare.com";
 // No provider calls; and since Windows cannot deliver SIGTERM to a child, a
 // message asks the server to run its own shutdown.
@@ -24,9 +25,12 @@ await writeFile(preload, `globalThis.fetch = async () => Response.json({ data: [
 if (process.send) process.on("message", (message) => { if (message === "shut down") process.emit("SIGTERM"); });
 `);
 // Stands in for cloudflared: prints a quick-tunnel address and keeps running.
-await writeFile(cloudflared, `import { existsSync } from "node:fs";
+await writeFile(cloudflared, `import { existsSync, readFileSync, writeFileSync } from "node:fs";
 if (existsSync(${JSON.stringify(broken)})) { console.error("ERR failed to request quick Tunnel"); process.exit(1); }
+const config = process.argv[process.argv.indexOf("--config") + 1];
+writeFileSync(${JSON.stringify(seenConfig)}, process.argv.includes("--config") ? readFileSync(config, "utf8") : "");
 console.error("INF |  https://${TUNNEL_HOST}  |");
+setTimeout(() => console.error("INF Registered tunnel connection connIndex=0"), 300);
 process.stdin.on("end", () => process.exit(0)).resume();
 `);
 
@@ -213,6 +217,9 @@ try {
   assert.equal(tunnel.error, null);
   assert.equal(tunnel.mode, "tunnel");
   assert.equal(tunnel.url, `https://${TUNNEL_HOST}`);
+  // Without its own config, cloudflared would apply a named tunnel's from
+  // ~/.cloudflared or /etc/cloudflared, and the quick link would answer 404.
+  assert.match(await readFile(seenConfig, "utf8"), /\S/, "cloudflared gets a non-empty config of our own");
   assert.equal(await runMode(), "tunnel");
   assert.equal((await call(`${base}/health`)).data.tunnelUrl, `https://${TUNNEL_HOST}`);
   // What cloudflared forwards: a loopback connection carrying the public host.

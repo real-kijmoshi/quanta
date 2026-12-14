@@ -302,7 +302,7 @@ export async function runTui(ctx) {
       lines.push("");
       lines.push(`  ${c.gray("Local  ")}  ${c.ul(`http://localhost:${info.port}`)}`);
       for (const url of (health?.lan ?? []).slice(0, 2)) lines.push(`  ${c.gray("Network")}  ${c.ul(url)}   ${c.gray("same Wi-Fi")}`);
-      if (info.publicUrl) lines.push(`  ${c.gray("Public ")}  ${c.ul(citron(info.publicUrl))}   ${c.gray("share this")}`);
+      if (info.publicUrl) lines.push(`  ${c.gray("Public ")}  ${c.ul(citron(info.publicUrl))}`);
       if (info.ownerUrl) lines.push(`  ${c.gray("Owner  ")}  ${c.ul(info.ownerUrl)}   ${c.yellow("keep private")}`);
       if (info.mode !== "local") lines.push(`  ${c.gray("Invite ")}  ${c.gray("the address alone shows a private page: open a board → Share → Create invite link")}`);
     } else {
