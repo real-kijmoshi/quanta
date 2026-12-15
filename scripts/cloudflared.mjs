@@ -4,6 +4,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { Resolver } from "node:dns/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -73,12 +74,44 @@ function quickTunnelConfig() {
   return file;
 }
 
+async function zoneServers() {
+  const resolver = new Resolver({ timeout: 2000, tries: 2 });
+  const names = await resolver.resolveNs("trycloudflare.com");
+  resolver.setServers((await Promise.all(names.map((name) => resolver.resolve4(name)))).flat());
+  return resolver;
+}
+
+/**
+ * Cloudflare reports a tunnel before its name is in DNS, sometimes by half a
+ * minute, and opening the link in that gap fails for another minute because the
+ * failure is cached. Wait for the name, asking the zone's own servers so that
+ * our asking caches nothing. A network that does not let us ask is not waited on.
+ */
+export async function waitForName(hostname, { resolver, stopped = () => false, timeout = 45000, interval = 700 } = {}) {
+  const deadline = Date.now() + timeout;
+  let unanswered = 0;
+  try {
+    resolver ??= await zoneServers();
+  } catch { return false; }
+  while (!stopped() && Date.now() < deadline) {
+    try {
+      await resolver.resolve4(hostname);
+      return true;
+    } catch (error) {
+      if (error.code !== "ENOTFOUND" && error.code !== "ENODATA" && ++unanswered >= 3) return false;
+    }
+    await new Promise((done) => setTimeout(done, interval));
+  }
+  return false;
+}
+
 // How long to wait for cloudflared to say it is connected once it has a name.
 const CONNECT_WAIT = 20000;
 
 /**
  * Start a quick tunnel to 127.0.0.1:port. Resolves once cloudflared names the
- * public hostname and is connected, so the link works when it is handed out;
+ * public hostname, is connected and the name resolves, so the link works when it
+ * is handed out;
  * with `closed` (exit code) and `stop()`. Aborting `signal` stops it. `timeout` of 0 waits for as long as cloudflared keeps running.
  */
 export function openTunnel({ port, binary, signal, onLine, timeout = 0 }) {
@@ -90,9 +123,14 @@ export function openTunnel({ port, binary, signal, onLine, timeout = 0 }) {
     const child = spawn(script ? process.execPath : binary, script ? [binary, ...args] : args, { windowsHide: true });
     const closed = new Promise((done) => child.once("exit", (code) => done(code)));
     const stop = () => { child.kill(); };
-    let settled = false, lastError = "", link = null, connected = false, grace = null;
-    const ready = () => {
-      if (settled) return;
+    let settled = false, lastError = "", link = null, connected = false, confirming = false, grace = null;
+    const ready = async () => {
+      if (settled || confirming) return;
+      confirming = true;
+      clearTimeout(grace);
+      // A stand-in's made-up name never appears in DNS.
+      if (!script) await waitForName(link.hostname, { stopped: () => settled });
+      if (settled) return; // cancelled, or cloudflared exited meanwhile
       settled = true;
       clearTimeout(timer);
       clearTimeout(grace);

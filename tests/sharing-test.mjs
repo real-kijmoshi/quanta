@@ -10,6 +10,7 @@ import { createServer } from "node:net";
 import { request } from "node:http";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { openLive } from "./live-helper.mjs";
+import { waitForName } from "../scripts/cloudflared.mjs";
 
 const work = await mkdtemp(join(tmpdir(), "quanta-sharing-test-"));
 const home = join(work, "home");
@@ -234,6 +235,25 @@ try {
   assert.equal((await viaTunnel("/api/sharing", { cookie, method: "POST", body: { mode: "local" }, headers: APP })).status, 403);
   assert.equal((await share(base, { mode: "local" })).data.mode, "local");
   assert.equal((await viaTunnel("/api/workspace", { cookie })).status, 403, "the public address stops working");
+
+  // ------------------------------------------- the link waits for its DNS name
+  const answers = (...codes) => {
+    const asked = [];
+    return { asked, resolve4: async (name) => {
+      asked.push(name);
+      const code = codes[Math.min(asked.length, codes.length) - 1];
+      if (code) throw Object.assign(new Error(code), { code });
+      return ["192.0.2.1"];
+    } };
+  };
+  const late = answers("ENOTFOUND", "ENOTFOUND", null);
+  assert.equal(await waitForName(TUNNEL_HOST, { resolver: late, interval: 5 }), true);
+  assert.equal(late.asked.length, 3, "a name that is not there yet is asked for again");
+  const blocked = answers("ETIMEOUT");
+  assert.equal(await waitForName(TUNNEL_HOST, { resolver: blocked, interval: 5 }), false);
+  assert.equal(blocked.asked.length, 3, "a network that cannot be asked is given up on");
+  assert.equal(await waitForName(TUNNEL_HOST, { resolver: answers("ENOTFOUND"), interval: 5, timeout: 30 }), false);
+  assert.equal(await waitForName(TUNNEL_HOST, { resolver: answers("ENOTFOUND"), stopped: () => true }), false);
 
   // ------------------------------------------- cloudflared unavailable
   await writeFile(broken, "");
