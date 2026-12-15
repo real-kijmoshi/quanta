@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0
 
 - Make a board and share it without a terminal. When only this computer can reach Quanta, **Share** offers **Share on my network** and **Share over the internet** (Cloudflare quick tunnel, with progress, Cancel and install instructions if cloudflared is unavailable). The running server switches in place: nothing restarts, open boards stay connected, and **Stop sharing** disconnects everyone else at once. The invite link appears as soon as sharing starts, with **Copy invite** and, where the device has one, **Share…**. The choice is kept for the next `quanta` start only if you tick the box.
 - Only the owner, on the computer running Quanta, can change who reaches it (`/api/sharing`). Accounts mode, and servers started with `HOST` set, are not switchable.
