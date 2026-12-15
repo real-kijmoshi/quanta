@@ -56,7 +56,7 @@
     "test:maintenance": "node tests/maintenance-test.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.6.0",
+    "@anthropic-ai/sdk": "^1.20.0",
     "@huggingface/transformers": "^4.3.2",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "katex": "^0.19.1",
