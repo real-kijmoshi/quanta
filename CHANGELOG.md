@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Search board content with `Ctrl+F`, browse beyond the first 150 cards and navigate sketches from the overview map. The command palette also finds card text and named views saved in this browser.
+- Use `Shift+F` for focus mode and `Shift+2` to zoom to a selection. Right-click the canvas to add a card at the pointer.
+- Align cards with drag guides or arrange a selection in a row, column or grid. Hold Alt to bypass snapping.
+- Copy ink and cards together across boards in one tab. Pasted connectors follow the copies, and one undo removes the entire paste.
+- Undo a deletion directly from its notification. Fixed an error when deleting the last selected stroke.
+- Keep pen size controls visible on phones and preserve active sliders while dragging. Palm touches no longer take over a stylus stroke or trigger undo during writing.
+- Fixed scrolling over long card results, clipped action bars, interrupted touch gestures, search result limits and board fitting with very large stroke counts.
+
 ## 0.14.0
 
 - Make a board and share it without a terminal. When only this computer can reach Quanta, **Share** offers **Share on my network** and **Share over the internet** (Cloudflare quick tunnel, with progress, Cancel and install instructions if cloudflared is unavailable). The running server switches in place: nothing restarts, open boards stay connected, and **Stop sharing** disconnects everyone else at once. The invite link appears as soon as sharing starts, with **Copy invite** and, where the device has one, **Share…**. The choice is kept for the next `quanta` start only if you tick the box.

@@ -104,9 +104,27 @@ Run `quanta --help` for everything else. See [local release and recovery](docs/L
 | `K` | Comment | `[` `]` | Tool size |
 | `Shift+G` | Pages | `Shift+P` | Present frames |
 | `Shift+A` | Assistant | `Ctrl+K` | Search & commands |
-| `Ctrl+P` | Print / save as PDF | | |
+| `Ctrl+F` | Find on the board or in the notebook | `Shift+F` | Toggle focus mode |
+| `Shift+1` | Fit board | `Shift+2` | Zoom to selected cards or ink |
+| `1` | Reset zoom to 100% | `Ctrl+P` | Print / save as PDF |
+| `Ctrl+C/X/V` | Copy, cut or paste a selection | `Ctrl+D` | Duplicate selection |
 
 ## Features
+
+### Moving around a board
+
+- **Find a card.** Press `Ctrl+F` outside a text editor. Search the board by card type, text, extracted PDF content, recognised handwriting or recording transcript. Press Enter to open the first result or use the arrow keys to choose one. In a notebook, `Ctrl+F` searches pages.
+- **Find a drawing.** Open **Board overview** from the board menu. Clear the search field to see the map, then click or tap the part you want to centre. The outline shows the current viewport.
+- **Save your place.** In **Board overview → Saved views**, name a position and zoom level. Type its name in `Ctrl+K` to return. Saved views belong to this board in this browser. They aren’t shared with collaborators or included in JSON exports.
+- **Make room.** Press `Shift+F` to hide the header and sidebar while keeping your tools. Use the exit button next to Undo or press `Shift+F` again.
+
+### Organising cards
+
+Right-click empty space to place a note, text, maths, code or a frame at that point. Right-click a card to see actions for it or its selection.
+
+Drag a card near another card to line up their edges or centres. Hold Alt to bypass the guides or Shift to constrain movement to one axis. Turn off **Align cards** in **Settings → Canvas & tools** to move freely by default.
+
+Select at least two unlocked cards and choose **Arrange** to align them or lay them out in a row, column or grid. Frames, connectors and locked cards stay out of the layout. Use `Ctrl+Z` to undo the whole arrangement.
 
 ### Handwriting
 
@@ -114,7 +132,8 @@ Run `quanta --help` for everything else. See [local release and recovery](docs/L
 - **Draw a shape and hold still** to snap it to a clean line, arrow, circle, ellipse, triangle, rectangle, or polygon.
 - **Marker** is a highlighter that multiplies under ink and text, like a real one.
 - **Eraser** removes whole strokes or cuts them precisely. A stylus barrel button erases too.
-- **Lasso** circles ink *and* cards; drag to move, drag a corner to scale, recolour, duplicate, or delete.
+- **Lasso** circles ink and cards. Drag inside to move them or drag a corner to scale them. Copy or cut the selection and paste it on another board in the same tab. Connectors between copied cards follow the copies.
+- **On a phone**, drag the size slider above the tools. Tap the colour and settings button to choose a colour, pen style or drawing options.
 - **Palm rejection:** with a stylus, fingers pan and two fingers pinch-zoom. Turn on "Finger draws" to draw with a finger.
 
 ### Maths, physics, and code
@@ -138,7 +157,7 @@ Run `quanta --help` for everything else. See [local release and recovery](docs/L
 - **Conflict handling:** undo only undoes *your* changes; concurrent edits merge per object (newest wins), deletes are kept as tombstones, and offline edits sync on reconnect.
 - **Folders and subfolders** can be nested, and boards or folders dragged between them. Deleting a folder keeps its boards in the parent.
 - **Related boards:** connect boards with Links and navigate between them. Connections are bidirectional and survive restarts.
-- **Overview and search** find cards and frames on a board; `Ctrl+K` opens the command palette. Stars are saved per browser.
+- **Commands and search.** Press `Ctrl+K` to find actions, boards, saved views, pages, tools and text on the current board.
 - **Templates:** Notebook, Math notebook, Physics problem, Coding session, Sprint planning, and Team retrospective.
 - **Presentation mode** (`Shift+P`) steps through frames; **comments** (`K`) attach to the board.
 
@@ -231,7 +250,8 @@ npm test
 
 | Script | Checks |
 |---|---|
-| `npm test` | Everything below: syntax, rendering, storage, recovery, collaboration, folders, hosted mode, mocked AI providers, and the CLI |
+| `npm test` | Syntax, rendering, storage, recovery, collaboration, folders, hosted mode, mocked AI providers and the CLI |
+| `npm run test:browser` | Optional [Chromium checks](CONTRIBUTING.md#browser-checks) for desktop and touch interactions |
 | `npm run check` | Syntax-checks every source file |
 | `npm run test:performance` | Retained ink, pan cache invalidation, pointer coalescing, connector updates, low-zoom pen rendering |
 | `npm run test:collaboration` | Distinct tab identities, ordered and bounded presence on slow connections, live ink retry, board-switch isolation, WebSocket backpressure |
