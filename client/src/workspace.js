@@ -35,13 +35,20 @@ export function mountWorkspace() {
       emit("boards:filter", button.dataset.boardFilter);
     };
   });
-  $("[data-quick-add]").onclick = (event) => {
-    if (!state.board) return;
-    const box = shellRect();
-    const point = screenToWorld(box.left + box.width / 2, box.top + box.height / 2);
-    setMode("select");
-    createObjectAt(event.currentTarget.dataset.quickAdd, point);
-  };
+  $$("[data-quick-add]").forEach((button) => {
+    const tool = button.dataset.quickAdd;
+    const icon = document.querySelector(`#toolbar [data-tool="${tool}"] svg`).cloneNode(true);
+    icon.setAttribute("aria-hidden", "true");
+    button.prepend(icon);
+    button.onclick = () => {
+      if (!state.board) return;
+      if (tool === "pen") return setMode("pen");
+      const box = shellRect();
+      const point = screenToWorld(box.left + box.width / 2, box.top + box.height / 2);
+      createObjectAt(tool, point);
+    };
+  });
+  on("mode", () => { $("#emptyBoard").hidden = !emptyCanvas || app.mode !== "select"; });
   // Keep canvas gestures from starting through the empty-state buttons.
   $("#emptyBoard").addEventListener("pointerdown", (event) => {
     if (event.target.closest("button")) event.stopPropagation();
@@ -86,6 +93,8 @@ function renderStar() {
   button.title = active ? "Unstar this board" : "Star this board";
 }
 
+let emptyCanvas = false;
+
 function renderSummary() {
   const cards = Object.keys(state.board?.objects ?? {}).length;
   const strokes = Object.keys(state.board?.strokes ?? {}).length;
@@ -93,7 +102,8 @@ function renderSummary() {
   $("#boardStats").textContent = isNotebook(state.board)
     ? `${pages} ${pages === 1 ? "page" : "pages"} · ${strokes.toLocaleString()} ${strokes === 1 ? "stroke" : "strokes"} · Notebook`
     : `${cards.toLocaleString()} ${cards === 1 ? "card" : "cards"} · ${strokes.toLocaleString()} ${strokes === 1 ? "stroke" : "strokes"} · Infinite canvas`;
-  $("#emptyBoard").hidden = !state.board || cards > 0 || strokes > 0;
+  emptyCanvas = Boolean(state.board) && !isNotebook(state.board) && !cards && !strokes;
+  $("#emptyBoard").hidden = !emptyCanvas || app.mode !== "select";
   if (!$("#overviewPanel").hidden) renderOverview();
 }
 

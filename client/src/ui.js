@@ -73,7 +73,7 @@ import { openDefaultBoard } from "./screens.js";
 import { folderPicker } from "./folders.js";
 
 export { switchBoard };
-import { centerOn, fitBoard, screenToWorld, setZoom, shellRect, view, zoomBy } from "./view.js";
+import { centerOn, fitBoard, fitRect, screenToWorld, setZoom, shellRect, view, zoomBy } from "./view.js";
 
 const TOOL_KEYS = {
   v: "select",
@@ -993,6 +993,7 @@ const COMMANDS = [
   { id: "copy-link", icon: "link", title: "Copy link to this board", run: () => copyBoardLink(state.board.id) },
   { id: "pages", icon: "pages", title: "Show pages", keys: "⇧ G", run: () => openPanel("pagesPanel") },
   { id: "overview", icon: "list", title: "Board overview: find a card or frame", run: () => togglePanel("overviewPanel") },
+  { id: "fit-selection", icon: "fit", title: "Zoom to selected cards", keys: "⇧ 2", run: fitSelectedCards },
   { id: "fit", icon: "fit", title: "Fit board to screen", keys: "⇧ 1", run: fitBoard },
   { id: "present", icon: "play", title: "Start presentation", keys: "⇧ P", run: () => startPresentation() },
   { id: "comments", icon: "comment", title: "Open comments", keys: "⇧ C", run: () => openPanel("commentsPanel") },
@@ -1201,6 +1202,7 @@ const SHORTCUTS = [
   ["Ctrl+D · Ctrl+C/X/V", "Duplicate · copy, cut, paste"],
   ["Delete", "Delete selection or lassoed ink"],
   ["Ctrl+Z / Ctrl+Shift+Z", "Undo / redo (only your own changes)"],
+  ["Shift+2", "Zoom to selected cards"],
   ["Shift+1 / 1", "Fit board / zoom to 100%"],
   ["Ctrl+K", "Command palette"],
   ["Ctrl+B", "Switch board · tap B again to cycle, release Ctrl to open"],
@@ -1448,6 +1450,7 @@ function mountKeys() {
     if (event.shiftKey && event.key.toLowerCase() === "a") return togglePanel("aiPanel");
     if (event.shiftKey && event.key.toLowerCase() === "g") return togglePanel("pagesPanel");
     if (event.key === "1" || event.key === "!") return event.shiftKey ? fitBoard() : setZoom(1);
+    if (event.shiftKey && (event.code === "Digit2" || event.key === "@")) return fitSelectedCards();
     if (event.key === "0") return fitBoard();
     if (event.key === "[" || event.key === "]") {
       const delta = event.key === "]" ? 1 : -1;
@@ -1475,3 +1478,9 @@ function mountKeys() {
 }
 
 export { createObjectAt, selectionBounds };
+
+function fitSelectedCards() {
+  const bounds = selectionBounds();
+  if (!bounds) return toast("Select one or more cards to zoom in");
+  fitRect(bounds, 80, 3);
+}

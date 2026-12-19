@@ -138,10 +138,14 @@
         <div class="follow-banner" id="followBanner" hidden></div>
         <div class="board-loading" id="boardLoading" role="status" hidden>Opening board…</div>
         <div class="empty-board" id="emptyBoard" hidden>
-          <h2>This board is empty</h2>
-          <p class="keys-hint">Press <kbd>N</kbd> to add a note, or <kbd>P</kbd> to draw.</p>
-          <p class="touch-hint">Pick the pen below to draw, or add a note.</p>
-          <div class="empty-actions"><button class="ghost-btn" type="button" data-quick-add="note">Add a note</button><button class="ghost-btn" type="button" id="emptyTemplates">Start from a template</button></div>
+          <h2>Start with an idea</h2>
+          <div class="empty-actions">
+            <button type="button" data-quick-add="note">Note <kbd>N</kbd></button>
+            <button type="button" data-quick-add="pen">Draw <kbd>P</kbd></button>
+            <button type="button" data-quick-add="math">Math <kbd>F</kbd></button>
+            <button type="button" data-quick-add="code">Code <kbd>C</kbd></button>
+          </div>
+          <button class="ghost-btn" type="button" id="emptyTemplates">New board from a template</button>
         </div>
 
         <div class="toolbar" id="toolbar" role="toolbar" aria-label="Tools">
