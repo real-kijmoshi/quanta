@@ -187,7 +187,7 @@ function interruptDrag() {
 
 function onPointerDown(event) {
   flushPointerMove();
-  if (event.target.closest("button, select, input, a, .obj.editing, .obj-toolbar, .lasso-bar, .plot-sliders")) return;
+  if (event.target.closest("button, select, input, a, .obj.editing, .obj-toolbar, .lasso-bar, .plot-sliders, .toolbar, .tools-more, .ink-bar, .zoom-bar")) return;
   // Direct manipulation owns the camera; remote follow updates must not move
   // the board out from under an in-progress stroke or edit.
   stopFollowing();
@@ -226,9 +226,9 @@ function onPointerDown(event) {
 
   if (app.editing && !node?.classList.contains("editing")) stopEdit();
 
-  // Fingers pan while drawing (palm rejection), unless finger drawing is on and
-  // no stylus has been used in this session.
-  const fingerDraws = inkSettings.fingerDraws && !penSeen;
+  // Auto-disable the phone default after stylus input, but respect an
+  // explicit choice to draw with a finger once the stylus is lifted.
+  const fingerDraws = inkSettings.fingerDraws && (!penSeen || inkSettings.fingerDrawsChosen);
   const wantsPan =
     event.button === 1 ||
     app.mode === "hand" ||

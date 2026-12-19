@@ -4,11 +4,18 @@ import { inkSettings } from "./ink.js";
 
 export function touchTapTracker(action) {
   const touches = new Map();
-  let started = 0, maximum = 0, invalid = false;
+  let started = 0, maximum = 0, invalid = false, pen = null;
   return (phase, event) => {
+    if (event.pointerType === "pen") {
+      if (phase === "down") {
+        pen = event.pointerId;
+        invalid = true;
+      } else if (phase !== "move" && pen === event.pointerId) pen = null;
+      return;
+    }
     if (event.pointerType !== "touch") return;
     if (phase === "down") {
-      if (!touches.size) { started = event.timeStamp; maximum = 0; invalid = false; }
+      if (!touches.size) { started = event.timeStamp; maximum = 0; invalid = pen !== null; }
       touches.set(event.pointerId, [event.clientX, event.clientY]);
       maximum = Math.max(maximum, touches.size);
       if (maximum > 3) invalid = true;
@@ -40,7 +47,7 @@ export function mountWritingGestures() {
     setTimeout(() => { if ((action === "undo" ? undo : redo)()) toast(action === "undo" ? "Undone" : "Redone"); }, 0);
   });
   for (const [name, phase] of [["pointerdown", "down"], ["pointermove", "move"], ["pointerup", "up"], ["pointercancel", "cancel"]]) shell.addEventListener(name, (event) => {
-    if (event.target.closest("button, input, textarea, select, .obj.editing")) return;
+    if (phase === "down" && event.target.closest("button, input, textarea, select, .obj.editing, .toolbar, .obj-toolbar, .zoom-bar, .ink-bar, .tools-more")) return;
     tracker(phase, event);
   }, { capture: true, passive: true });
 }

@@ -153,7 +153,12 @@ export function mountUi() {
   on("settings", renderBackgroundChoices);
   on("mode", renderToolState);
   on("selection:fit", fitSelection);
-  on("ink:settings", renderInkBar);
+  on("ink:settings", () => {
+    if (!updatingInkInput) renderInkBar();
+  });
+  document.addEventListener("pointerdown", event => {
+    if ($("#inkBar").classList.contains("expanded") && !event.target.closest("#inkBar")) expandInkOptions(false);
+  });
   on("theme", renderInkBar);
   on("ink:snapped", (shape) => toast(`Snapped to ${shape}`));
   on("identity", renderMe);
@@ -491,6 +496,7 @@ function renderToolState() {
   const inking = ["pen", "highlighter", "eraser", "lasso"].includes(app.mode);
   $("#inkBar").hidden = !inking;
   if (inking) renderInkBar();
+  else expandInkOptions(false);
   updateSelectionUI();
 }
 
@@ -507,10 +513,31 @@ function segmented(options, current, onPick) {
 const inkName = (color) => ["Black", "Blue", "Red", "Green", "Purple", "Orange", "Teal", "Pink"][INK_COLORS.indexOf(color)] ?? "Custom";
 const highlightName = (color) => ["Yellow", "Green", "Blue", "Pink", "Orange"][HIGHLIGHT_COLORS.indexOf(color)] ?? "Custom";
 
+// Do not replace native sliders and colour pickers during their input event.
+let updatingInkInput = false;
+function updateInkInput(change, value) {
+  updatingInkInput = true;
+  try { change(value); }
+  finally { updatingInkInput = false; }
+}
+
+function expandInkOptions(expanded) {
+  const bar = $("#inkBar");
+  if (bar.classList.contains("expanded") === expanded) return;
+  bar.classList.toggle("expanded", expanded);
+  bar.querySelector(".ink-options")?.setAttribute("aria-expanded", String(expanded));
+  bar.scrollTop = 0;
+}
+
 function renderInkBar() {
   const bar = $("#inkBar");
   if (bar.hidden) return;
   const mode = app.mode;
+  if (bar.dataset.mode !== mode) {
+    bar.dataset.mode = mode;
+    expandInkOptions(false);
+    bar.scrollLeft = 0;
+  }
   const parts = [];
   if (mode === "pen") {
     parts.push(
@@ -579,12 +606,36 @@ function renderInkBar() {
   } else if (mode === "lasso") {
     parts.push(el("span", { class: "ink-hint", text: "Circle ink or cards · drag inside to move · corner to resize · Del deletes" }));
   }
+  if (mode !== "lasso") {
+    const color = mode === "pen" ? displayInk(inkSettings.color) : inkSettings.highlightColor;
+    const label = mode === "eraser" ? "Eraser options" : "Colours and options";
+    const trigger = el("button", {
+      type: "button", class: "ink-options", title: label, "aria-label": label,
+      "aria-expanded": String(bar.classList.contains("expanded")),
+      onclick: () => expandInkOptions(!bar.classList.contains("expanded")),
+    }, [mode === "eraser" ? null : el("i", { style: `background:${color}` }), icon("sliders")]);
+    parts.unshift(trigger);
+  }
+  const focused = bar.contains(document.activeElement)
+    ? [...bar.querySelectorAll("button,input")].indexOf(document.activeElement) : -1;
   bar.replaceChildren(...parts);
+  if (focused >= 0) bar.querySelectorAll("button,input")[focused]?.focus({ preventScroll: true });
 }
 
 function customColor(value, onPick) {
   const input = el("input", { type: "color", value: /^#[0-9a-f]{6}$/i.test(value) ? value : "#1f2328", title: "Custom colour", "aria-label": "Custom colour" });
-  input.addEventListener("input", () => onPick(input.value));
+  input.addEventListener("input", () => {
+    updateInkInput(onPick, input.value);
+    const bar = $("#inkBar");
+    const color = app.mode === "pen" ? displayInk(input.value) : input.value;
+    bar.querySelector(".size-preview").style.setProperty("--ink", color);
+    bar.querySelector(".ink-options i").style.background = color;
+    for (const swatch of bar.querySelectorAll(".ink-color")) {
+      swatch.classList.remove("active");
+      swatch.setAttribute("aria-pressed", "false");
+    }
+  });
+  input.addEventListener("change", renderInkBar);
   return el("label", { class: "custom-color", title: "Custom colour" }, [input]);
 }
 
@@ -600,7 +651,7 @@ function sizeSlider(value, min, max, onChange, color) {
   input.addEventListener("input", () => {
     setPreview(Number(input.value));
     readout.textContent = `${Number(input.value).toFixed(1)} px`;
-    onChange(Number(input.value));
+    updateInkInput(onChange, Number(input.value));
   });
   return el("label", { class: "size-slider" }, [el("span", { class: "size-dot" }, [preview]), input, readout]);
 }
@@ -1410,6 +1461,11 @@ function mountKeys() {
       return;
     }
     if (event.key === "Escape") {
+      if ($("#inkBar").classList.contains("expanded")) {
+        expandInkOptions(false);
+        $("#inkBar .ink-options")?.focus();
+        return;
+      }
       stopEdit();
       closeMenus();
       for (const node of $$(".panel:not([hidden]), .overlay:not([hidden])")) {

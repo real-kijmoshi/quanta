@@ -164,3 +164,16 @@ console.log('Selection regressions passed: mouse, pen, and touch at three zoom l
   assert.equal(f.call("wheel('.math-view', true); zooms"), 1, 'pinch zoom stays available over long content');
   assert.equal(f.call("wheel('.canvas-shell'); zooms"), 2);
 }
+
+{
+  const f = fixture('touch');
+  f.call("setMode('pen'); penSeen = true; inkSettings.fingerDraws = true; function beginStroke() {}");
+  f.pointer('Down', 30, 30, { target: { closest: s => s.includes('.ink-bar') } });
+  assert.equal(f.call('drag'), null, 'the space between ink controls is not canvas');
+  f.pointer('Down', 30, 30);
+  assert.equal(f.call('drag.kind'), 'pan', 'a stylus overrides automatic finger drawing');
+  f.pointer('Up', 30, 30);
+  f.call('inkSettings.fingerDrawsChosen = true');
+  f.pointer('Down', 30, 30);
+  assert.equal(f.call('drag.kind'), 'ink', 'an explicit finger drawing preference is honored');
+}

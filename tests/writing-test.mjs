@@ -77,3 +77,28 @@ vm.runInContext("emit('canvas:focus')", context);
 assert.deepEqual(camera, { ...beforeFocus, x: beforeFocus.x + 150, y: beforeFocus.y + 30 });
 vm.runInContext("emit('canvas:focus')", context);
 assert.deepEqual(camera, beforeFocus, "the same world point stays centered across focus mode changes");
+
+// A palm may look like two short taps. It must not undo the line being drawn.
+{
+  const source = (await readFile(new URL("../client/src/writing-gestures.js", import.meta.url), "utf8"))
+    .replace(/^import .*?;\n/gm, "").replace(/export /g, "");
+  const tracker = vm.runInNewContext(source + "\ntouchTapTracker");
+  const actions = [];
+  const track = tracker(action => actions.push(action));
+  let timeStamp = 0;
+  const send = (phase, pointerId, pointerType = "touch", clientX = 0) =>
+    track(phase, { pointerType, pointerId, timeStamp: ++timeStamp, clientX, clientY: 0 });
+  const tap = count => {
+    for (let i = 0; i < count; i++) send("down", i);
+    for (let i = 0; i < count; i++) send("up", i);
+  };
+  send("down", 10, "pen");
+  tap(2);
+  send("up", 10, "pen");
+  assert.deepEqual(actions, [], "ignore touches during pen input");
+  send("down", 0); send("down", 1); send("down", 10, "pen");
+  send("up", 10, "pen"); send("up", 0); send("up", 1);
+  assert.deepEqual(actions, [], "ignore a touch gesture interrupted by a pen");
+  tap(2); tap(3);
+  assert.deepEqual(actions, ["undo", "redo"]);
+}
