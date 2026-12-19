@@ -337,3 +337,9 @@ dialog.palette { width: min(620px, calc(100vw - 32px)); max-width: none; max-hei
 .account-switch:hover { text-decoration: underline; }
 
 @media print { .switcher, .portal-warp, .spot-picker, .account-screen, .settings-dialog, .folder-dialog, .toast { display: none !important; } }
+.toast.show .toast-action {
+  pointer-events: auto; padding: 6px 10px; min-height: 36px;
+  color: var(--code-bg); background: var(--brand-citron); border-radius: var(--radius-sm); font-weight: 700;
+}
+.toast:has(.toast-action) { bottom: min(32vh, 185px); }
+@media (pointer: coarse) { .toast.show .toast-action { min-height: 44px; } }

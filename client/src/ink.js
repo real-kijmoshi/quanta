@@ -705,7 +705,7 @@ function mountLassoBar() {
     } else if (button.dataset.act === "recognize") emit("notes:recognize");
     else if (button.dataset.act === "fit") emit("selection:fit");
     else if (button.dataset.act === "duplicate") duplicateInkSelection();
-    else if (button.dataset.act === "delete") deleteInkSelection();
+    else if (button.dataset.act === "delete") emit("selection:delete");
   });
   on("view", positionLassoBar);
 }
@@ -722,10 +722,12 @@ function positionLassoBar() {
 
 export function deleteInkSelection() {
   if (!lasso || lasso.mode === "drawing") return 0;
-  const count = lasso.strokeIds.length + lasso.objectIds.length;
+  // Removing the final stroke can synchronously clear the live selection.
+  const { strokeIds, objectIds } = lasso;
+  const count = strokeIds.length + objectIds.length;
   transact(() => {
-    removeStrokes(lasso.strokeIds);
-    removeObjects(lasso.objectIds);
+    removeStrokes(strokeIds);
+    removeObjects(objectIds);
   });
   clearInkSelection();
   return count;

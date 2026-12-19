@@ -125,6 +125,24 @@ export function redo() {
   return true;
 }
 
+// A delayed action can only undo the exact entry it was offered for.
+export function undoCurrentEntry() {
+  const entry = undoStack.at(-1);
+  if (!entry || gesture) return null;
+  return () => !gesture && undoStack.at(-1) === entry && undo();
+}
+
+export function historyDescription(redo = false) {
+  const entry = (redo ? redoStack : undoStack).at(-1);
+  if (!entry || !state.board) return "";
+  const [key, before] = entry.entries().next().value;
+  const [kind, id] = key.split(/:(.*)/s);
+  const current = state.board[kind][id];
+  const noun = entry.size > 1 ? `${entry.size} items` : kind === "strokes" ? "stroke" : (current ?? before)?.type ?? "card";
+  const action = !before ? "remove" : !current ? "restore" : "update";
+  return `${action} ${noun}`;
+}
+
 export const canUndo = () => undoStack.length > 0;
 export const canRedo = () => redoStack.length > 0;
 

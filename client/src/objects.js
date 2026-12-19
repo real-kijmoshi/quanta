@@ -12,7 +12,6 @@ import {
   object,
   objectList,
   raiseObjects,
-  removeObjects,
   sendPresence,
   state,
   updateObject,
@@ -189,8 +188,7 @@ export function mountObjects() {
       const copies = duplicateObjects(ids);
       select(copies.map((c) => c.id));
     } else if (act === "delete") {
-      removeObjects(ids);
-      clearSelection();
+      emit("selection:delete");
     } else if (act === "run") {
       for (const id of ids) runCodeObject(id);
     } else if (act === "lang") {

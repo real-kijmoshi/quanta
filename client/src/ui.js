@@ -32,6 +32,8 @@ import {
   boardSettings,
   canRedo,
   canUndo,
+  historyDescription,
+  undoCurrentEntry,
   createBoard,
   deleteBoard,
   deletedBoards,
@@ -142,7 +144,12 @@ export function mountUi() {
     $("#zoomLabel").setAttribute("aria-label", `Zoom ${zoom}, reset to 100%`);
     scheduleCursors();
   });
-  on("history", renderHistoryButtons);
+  on("history", () => {
+    dismissUndo?.();
+    dismissUndo = null;
+    renderHistoryButtons();
+  });
+  on("selection:delete", deleteSelection);
   let pagesTimer = null;
   on("doc:changed", () => {
     renderHistoryButtons();
@@ -674,10 +681,34 @@ function mountZoom() {
   $("#redoBtn").addEventListener("click", () => redo());
 }
 
+let dismissUndo = null;
+
+function offerUndo(message) {
+  const revert = undoCurrentEntry();
+  if (!revert) return toast(message);
+  dismissUndo = toast(message, "", { label: "Undo", run: () => {
+    if (revert()) $("#canvasShell").focus({ preventScroll: true });
+  } });
+}
+
+function deleteSelection() {
+  const mixed = deleteInkSelection();
+  const count = mixed || removeObjects([...app.selection]);
+  if (!count) return;
+  clearSelection();
+  offerUndo(`${count} ${mixed ? "item" : "card"}${count === 1 ? "" : "s"} deleted`);
+}
+
 function renderHistoryButtons() {
   // aria-disabled keeps both buttons reachable with Tab.
-  $("#undoBtn").setAttribute("aria-disabled", String(!canUndo()));
-  $("#redoBtn").setAttribute("aria-disabled", String(!canRedo()));
+  for (const [id, label, keys, available] of [["undoBtn", "Undo", "Ctrl+Z", canUndo()], ["redoBtn", "Redo", "Ctrl+Shift+Z", canRedo()]]) {
+    const button = $("#" + id);
+    const description = available ? historyDescription(id === "redoBtn") : "";
+    const text = description ? `${label} · ${description}` : label;
+    button.setAttribute("aria-disabled", String(!available));
+    button.setAttribute("aria-label", text);
+    button.title = `${text} (${keys})`;
+  }
 }
 
 // --------------------------------------------------------------------- pages
@@ -1122,7 +1153,8 @@ const COMMANDS = [
     title: "Erase all ink",
     run: () => {
       const count = clearAllInk();
-      toast(count ? `Erased ${count} strokes · Ctrl+Z to undo` : "No ink on this board");
+      if (count) offerUndo(`Erased ${count} stroke${count === 1 ? "" : "s"}`);
+      else toast("No ink on this board");
     },
   },
   {
@@ -1551,13 +1583,7 @@ function mountKeys() {
     }
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
-      const ink = deleteInkSelection();
-      if (ink) return toast(`${ink} item${ink === 1 ? "" : "s"} deleted · Ctrl+Z to undo`);
-      if (app.selection.size) {
-        const count = removeObjects([...app.selection]);
-        clearSelection();
-        toast(`${count} card${count === 1 ? "" : "s"} deleted · Ctrl+Z to undo`);
-      }
+      deleteSelection();
       return;
     }
     if (event.key === "Enter" && app.selection.size === 1) {

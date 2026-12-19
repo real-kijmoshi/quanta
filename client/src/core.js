@@ -130,7 +130,7 @@ export function initials(name) {
 }
 
 let toastTimer = null;
-export function toast(message, kind = "") {
+export function toast(message, kind = "", action = null) {
   const node = $("#toast");
   if (!node) return;
   // A popover sits in the top layer, so messages show above open dialogs.
@@ -139,11 +139,25 @@ export function toast(message, kind = "") {
   node.textContent = message;
   node.className = `toast show ${kind}`;
   clearTimeout(toastTimer);
+  const dismiss = () => {
+    if (action && !node.contains(button)) return;
+    node.className = "toast";
+    node.querySelector?.(".toast-action")?.remove();
+    clearTimeout(toastTimer);
+  };
+  let button;
+  if (action) {
+    button = el("button", { class: "toast-action", text: action.label, type: "button", onclick: () => {
+      dismiss();
+      action.run();
+    } });
+    node.append(button);
+    toastTimer = setTimeout(dismiss, 6500);
+    return dismiss;
+  }
   // Longer messages and failures stay long enough to read.
   const time = Math.min(8000, Math.max(2800, String(message).length * 60)) + (kind === "bad" ? 2000 : 0);
-  toastTimer = setTimeout(() => {
-    node.className = "toast";
-  }, time);
+  toastTimer = setTimeout(dismiss, time);
 }
 
 export function download(filename, text, type = "application/json") {

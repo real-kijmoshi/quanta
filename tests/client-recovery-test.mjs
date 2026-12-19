@@ -157,6 +157,14 @@ assert.equal(vm.runInContext('strokeList().length', context), 0);
 assert.equal(vm.runInContext('insertCopies(originals.slice(1), 0, 0)[1].props.from', context), null);
 vm.runInContext('undo()', context);
 
+vm.runInContext("removeObjects(['history-note']); const restoreNote = undoCurrentEntry();", context);
+assert.equal(vm.runInContext('historyDescription()', context), 'restore note');
+assert.equal(vm.runInContext('restoreNote()', context), true);
+assert.equal(vm.runInContext('restoreNote()', context), false, 'a stale undo cannot affect another entry');
+vm.runInContext("updateObject('history-note', { text: 'latest' })", context);
+assert.equal(vm.runInContext('restoreNote()', context), false);
+assert.equal(vm.runInContext('object("history-note").text', context), 'latest');
+
 // A rename made while the server is down is queued, not dropped: it survives a
 // reconnect, is persisted, and the client never says "Saved" while it is pending.
 const run = code => vm.runInContext(code, context);

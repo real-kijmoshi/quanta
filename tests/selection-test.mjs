@@ -211,3 +211,9 @@ for (const zoom of [.5, 1, 2]) {
   assert.deepEqual(arrangeCards(cards, 'column').get('b'), { x: 1, y: 85 });
   assert.equal(cards[0].x, 90);
 }
+
+{
+  const f = fixture('pen');
+  f.call("selectInk(['ink']); removeStrokes = () => { lasso = null; }");
+  assert.equal(f.call('deleteInkSelection()'), 1, 'synchronous selection cleanup cannot interrupt a delete');
+}
