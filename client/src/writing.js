@@ -87,7 +87,21 @@ function render() {
   nextButton.disabled = !state.board;
 }
 
+function toggleFocus() {
+  if (!state.board || $(".workspace").inert) return;
+  const before = shellRect();
+  document.body.classList.toggle("writing-focus");
+  window.dispatchEvent(new Event("resize"));
+  const after = shellRect();
+  view.x += (after.width - before.width) / 2;
+  view.y += (after.height - before.height) / 2;
+  applyView();
+  render();
+  $("#canvasShell").focus({ preventScroll: true });
+}
+
 export function mountWriting() {
+  on("canvas:focus", toggleFocus);
   desk = el("nav", { class: "writing-desk", "aria-label": "Writing desk", hidden: true });
   $(".notes-surface").before(desk);
   guides = el("div", { class: "writing-guides", "aria-hidden": "true", hidden: true }, [baseline = el("i", { class: "writing-baseline" }), margin = el("i", { class: "writing-margin" })]);
@@ -109,7 +123,7 @@ export function mountWriting() {
   nextButton = button("↵ Next line", "Return to the left margin on the next line (Alt+Enter)", nextLine);
   fingerButton = button("Stylus only", "Toggle stylus-only writing: fingers pan instead of drawing", () => setInk({ fingerDraws: !inkSettings.fingerDraws }));
   snapButton = button("Shape hold", "Hold your pen still to straighten shapes", () => setInk({ snap: !inkSettings.snap }));
-  focusButton = button("Focus", "Toggle a focused writing canvas", () => { document.body.classList.toggle("writing-focus"); render(); window.dispatchEvent(new Event("resize")); });
+  focusButton = button("Focus", "Toggle a focused writing canvas", toggleFocus);
   const follow = el("input", { type: "checkbox", "aria-label": "Follow ink at the right edge" });
   follow.checked = prefs("writingFollow", false);
   follow.onchange = () => setPrefs("writingFollow", follow.checked);

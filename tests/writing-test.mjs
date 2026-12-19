@@ -20,7 +20,7 @@ const events = new Map(), nodes = [], settings = new Map(), classes = new Set();
 const node = (tag, attrs = {}, children = []) => {
   const n = { tag, dataset: {}, ...attrs, children, style: { setProperty(k, v) { this[k] = v; } },
     setAttribute(k, v) { this[k] = v; }, append(...items) { this.children.push(...items); },
-    replaceChildren(...items) { this.children = items; }, before() {}, addEventListener() {},
+    replaceChildren(...items) { this.children = items; }, before() {}, focus() {}, addEventListener() {},
   };
   nodes.push(n); return n;
 };
@@ -70,3 +70,10 @@ assert.equal(vm.runInContext("notesEnabled()", fileContext), true, "legacy noteb
 fileContext.state.board = { settings: {} };
 assert.equal(vm.runInContext("notesEnabled()", fileContext), false, "switching back restores the board");
 console.log("PASS: notebook layout follows the file, never a global preference");
+
+context.shellRect = () => classes.has("writing-focus") ? { width: 1200, height: 700 } : { width: 900, height: 640 };
+const beforeFocus = { ...camera };
+vm.runInContext("emit('canvas:focus')", context);
+assert.deepEqual(camera, { ...beforeFocus, x: beforeFocus.x + 150, y: beforeFocus.y + 30 });
+vm.runInContext("emit('canvas:focus')", context);
+assert.deepEqual(camera, beforeFocus, "the same world point stays centered across focus mode changes");

@@ -98,6 +98,7 @@
               <button id="notesToolsBtn" type="button" aria-label="Writing tools" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>Writing tools</button>
               <hr />
             </div>
+            <button type="button" data-command="canvas-focus">Focus mode <kbd>Shift F</kbd></button>
             <div class="menu-label">Background</div>
             <div class="menu-row" id="bgChoices"></div>
             <hr />
@@ -176,6 +177,7 @@
         <div class="ink-bar" id="inkBar" hidden aria-label="Ink options"></div>
 
         <div class="zoom-bar" role="group" aria-label="History and zoom">
+          <button id="exitFocus" type="button" aria-label="Exit focus mode" title="Exit focus mode (Shift+F)"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"/></svg></span></button>
           <button id="undoBtn" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg></span></button>
           <button id="redoBtn" type="button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0-6 6"/></svg></span></button>
           <i class="tool-sep"></i>

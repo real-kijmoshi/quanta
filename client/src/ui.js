@@ -616,6 +616,7 @@ function mountZoom() {
   $("#zoomOut").addEventListener("click", () => zoomBy(1 / 1.2));
   $("#zoomLabel").addEventListener("click", () => setZoom(1));
   $("#fitBtn").addEventListener("click", fitBoard);
+  $("#exitFocus").addEventListener("click", () => emit("canvas:focus"));
   $("#undoBtn").addEventListener("click", () => undo());
   $("#redoBtn").addEventListener("click", () => redo());
 }
@@ -988,6 +989,7 @@ const COMMANDS = [
   { id: "new-board", icon: "plus", title: "New file…", keys: "Ctrl ⇧ N", run: () => openNewFile() },
   { id: "add-portal", icon: "portal", title: "Add a portal to another board", keys: "O", run: () => createObjectAt("portal", viewCenter()) },
   { id: "add-window", icon: "window", title: "Add a window into another board", keys: "W", run: () => createObjectAt("window", viewCenter()) },
+  { id: "canvas-focus", icon: "fit", title: "Toggle focus mode", keys: "⇧ F", run: () => emit("canvas:focus") },
   { id: "customize-toolbar", icon: "sliders", title: "Customize toolbar", run: () => emit("settings:open", "canvas") },
   { id: "theme", icon: "theme", title: "Switch theme: Paper / Studio", run: () => setTheme(activeTheme() === "studio" ? "paper" : "studio") },
   { id: "settings", icon: "settings", title: "Settings", keys: "Ctrl ,", run: () => emit("settings:open") },
@@ -1207,6 +1209,7 @@ const SHORTCUTS = [
   ["Ctrl+D · Ctrl+C/X/V", "Duplicate · copy, cut, paste"],
   ["Delete", "Delete selection or lassoed ink"],
   ["Ctrl+Z / Ctrl+Shift+Z", "Undo / redo (only your own changes)"],
+  ["Shift+F", "Toggle focus mode"],
   ["Shift+2", "Zoom to selection"],
   ["Shift+1 / 1", "Fit board / zoom to 100%"],
   ["Ctrl+F", "Find on board or in notebook"],
@@ -1494,6 +1497,10 @@ function mountKeys() {
       return;
     }
     if (mod || event.altKey) return;
+    if (event.shiftKey && event.key.toLowerCase() === "f") {
+      if (!event.repeat && !document.body.classList.contains("presenting")) emit("canvas:focus");
+      return;
+    }
     if (event.shiftKey && event.key.toLowerCase() === "p") return startPresentation();
     if (event.shiftKey && event.key.toLowerCase() === "c") return togglePanel("commentsPanel");
     if (event.shiftKey && event.key.toLowerCase() === "a") return togglePanel("aiPanel");

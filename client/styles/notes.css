@@ -117,7 +117,9 @@
 .writing-follow { display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); }
 .writing-follow input { accent-color: var(--blue-dark); width: 16px; height: 16px; }
 .writing-focus .sidebar, .writing-focus .topbar, .writing-focus .notes-ribbon, .writing-focus .notes-rail, .writing-focus .help-hint { display: none !important; }
-.writing-focus .app { grid-template-columns: minmax(0, 1fr); }
+.zoom-bar #exitFocus { display: none; }
+.writing-focus .zoom-bar #exitFocus { display: inline-grid; color: var(--blue-dark); background: var(--blue-wash); }
+.writing-focus .app, .writing-focus .app.sidebar-hidden { grid-template-columns: minmax(0, 1fr); }
 .writing-focus .workspace { grid-column: 1; }
 @media (pointer: coarse) { .writing-desk button, .writing-desk select { min-height: 44px; } }
 @media (max-width: 760px) { .writing-desk { padding: 6px 8px; } .writing-label { display: none; } }
