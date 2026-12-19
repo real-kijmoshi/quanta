@@ -93,6 +93,8 @@ export function mountToolbar() {
     more.focus();
   });
   window.addEventListener("resize", closePopover);
+  window.addEventListener("resize", stackBars);
+  new MutationObserver(stackBars).observe(document.body, { attributes: true, attributeFilter: ["data-dock"] });
   // Side docks place the ink options next to the bar, whatever its width.
   const sized = new ResizeObserver(() => {
     document.body.style.setProperty("--dock-w", `${bar.offsetWidth}px`);
@@ -102,6 +104,8 @@ export function mountToolbar() {
   const shell = bar.closest(".canvas-shell");
   if (shell) {
     sized.observe(shell);
+    const zoom = shell.querySelector(".zoom-bar");
+    if (zoom) sized.observe(zoom);
     // Keep contextual tools inside the canvas without measuring on every pan.
     const actionSizes = new ResizeObserver(entries => {
       for (const { target } of entries) {
@@ -122,6 +126,9 @@ function stackBars() {
   const shell = bar.closest(".canvas-shell");
   if (!shell) return;
   const tools = bar.getBoundingClientRect();
+  const zoom = shell.querySelector(".zoom-bar");
+  if (tools.height) shell.style.setProperty("--dock-h", tools.height + "px");
+  if (zoom?.offsetHeight) shell.style.setProperty("--zoom-h", zoom.offsetHeight + "px");
   const edge = (selector, side) => shell.querySelector(selector)?.getBoundingClientRect()[side];
   const zoomLeft = edge(".zoom-bar", "left");
   const helpRight = edge(".help-hint", "right");

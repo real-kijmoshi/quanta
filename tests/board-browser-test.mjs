@@ -117,6 +117,30 @@ async function arrangeAndPaste(page) {
   assert(!await map.isVisible(), "a click jumps to the destination and closes the panel");
 }
 
+async function tabletDocks(page) {
+  await page.setViewportSize({ width: 820, height: 390 });
+  await page.evaluate(async () => (await import("/src/canvas.js")).setMode("pen"));
+  for (const dock of ["left", "right", "bottom", "top"]) {
+    const overlaps = await page.evaluate(async dock => {
+      document.body.dataset.dock = dock;
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const selectors = ["#toolbar", "#inkBar", ".zoom-bar"];
+      const boxes = selectors.map(selector => document.querySelector(selector).getBoundingClientRect());
+      const collisions = [];
+      for (const [i, a] of boxes.entries()) {
+        for (const [j, b] of boxes.entries()) {
+          if (j <= i) continue;
+          if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) {
+            collisions.push([selectors[i], selectors[j]]);
+          }
+        }
+      }
+      return collisions;
+    }, dock);
+    assert.deepEqual(overlaps, [], `touch controls should not overlap with the ${dock} dock`);
+  }
+}
+
 async function mobile(page) {
   await page.tap('[data-quick-add="pen"]');
   await page.tap(".ink-options");
@@ -148,7 +172,10 @@ try {
   browser = await resolved.chromium.launch({ executablePath: executablePath || undefined, headless: true });
   await desktop(await board(base, { width: 1440, height: 900 }));
   await arrangeAndPaste(await board(base, { width: 1280, height: 800 }));
-  await mobile(await board(base, { width: 390, height: 780 }, true));
+  const touch = await board(base, { width: 390, height: 780 }, true);
+  await mobile(touch);
+  await touch.keyboard.press("Escape");
+  await tabletDocks(touch);
   assert.deepEqual(errors, []);
   console.log("PASS desktop and touch board interactions in Chromium");
 } finally {

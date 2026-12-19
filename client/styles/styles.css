@@ -385,7 +385,7 @@ body.compact-tools .toolbar .tool { width: 40px; height: 40px; }
 .canvas-shell.bars-stacked .zoom-bar, .canvas-shell.bars-stacked .help-hint { bottom: calc(var(--dock-h) + 24px); }
 
 .ink-bar { bottom: calc(var(--dock-h) + 24px); left: 50%; transform: translateX(-50%); gap: var(--space-2); max-width: calc(100% - 32px); padding: var(--space-2) var(--space-3); overflow-x: auto; scrollbar-width: none; }
-.canvas-shell.bars-stacked .ink-bar { bottom: calc(var(--dock-h) + 76px); }
+.canvas-shell.bars-stacked .ink-bar { bottom: calc(var(--dock-h) + var(--zoom-h, 44px) + 32px); }
 .ink-bar::-webkit-scrollbar { display: none; }
 .ink-bar .tool-sep { height: 22px; margin: 0 2px; }
 .ink-colors { display: flex; align-items: center; gap: 7px; padding: 2px; }
@@ -605,11 +605,14 @@ body.presenting .app { grid-template-columns: minmax(0, 1fr); }
 /* ----------------------------------------------------------- toolbar docking */
 
 @media (min-width: 761px) {
+  body:is([data-dock="left"], [data-dock="right"]) .canvas-shell { --ink-width: 166px; }
+  body:is([data-dock="left"], [data-dock="right"]) .canvas-shell:has(.ink-bar:not([hidden])) { --ink-offset: calc(var(--ink-width) + 10px); }
+  body:is([data-dock="left"], [data-dock="right"]) .ink-bar > * { flex-shrink: 0; }
   body[data-dock="left"] .toolbar, body[data-dock="right"] .toolbar { top: 50%; bottom: auto; left: 14px; transform: translateY(-50%); flex-direction: column; max-width: none; max-height: calc(100% - 28px); }
   body[data-dock="right"] .toolbar { left: auto; right: 14px; }
-  body[data-dock="left"] .toolbar .tool, body[data-dock="right"] .toolbar .tool { height: 44px; }
+  body[data-dock="left"] .toolbar .tool, body[data-dock="right"] .toolbar .tool { height: 44px; flex-shrink: 0; }
   body[data-dock="left"] .toolbar .tool-sep, body[data-dock="right"] .toolbar .tool-sep { width: 26px; height: 1px; flex: 0 0 1px; margin: 4px 0; }
-  body[data-dock="left"] .ink-bar, body[data-dock="right"] .ink-bar { top: 50%; bottom: auto; left: calc(24px + var(--dock-w, 62px)); transform: translateY(-50%); flex-direction: column; align-items: stretch; width: 166px; max-width: none; max-height: calc(100% - 28px); overflow-x: hidden; overflow-y: auto; padding: var(--space-3); }
+  body[data-dock="left"] .ink-bar, body[data-dock="right"] .ink-bar { top: 50%; bottom: auto; left: calc(24px + var(--dock-w, 62px)); transform: translateY(-50%); flex-direction: column; align-items: stretch; width: var(--ink-width); max-width: none; max-height: calc(100% - 28px); overflow-x: hidden; overflow-y: auto; padding: var(--space-3); }
   body[data-dock="right"] .ink-bar { left: auto; right: calc(24px + var(--dock-w, 62px)); }
   body[data-dock="left"] .ink-bar .ink-colors, body[data-dock="right"] .ink-bar .ink-colors { flex-wrap: wrap; gap: 8px; }
   body[data-dock="left"] .ink-bar .tool-sep, body[data-dock="right"] .ink-bar .tool-sep { width: auto; height: 1px; flex: 0 0 1px; margin: 0; }
@@ -618,8 +621,8 @@ body.presenting .app { grid-template-columns: minmax(0, 1fr); }
   body[data-dock="left"] .ink-bar .ink-toggle, body[data-dock="right"] .ink-bar .ink-toggle { justify-content: space-between; flex-direction: row-reverse; }
   body[data-dock="left"] .ink-bar .ink-hint, body[data-dock="right"] .ink-bar .ink-hint { white-space: normal; line-height: 1.5; }
   body[data-dock="left"] .ink-bar .custom-color, body[data-dock="right"] .ink-bar .custom-color { align-self: flex-start; }
-  body[data-dock="left"] .help-hint { left: calc(24px + var(--dock-w, 62px)); }
-  body[data-dock="right"] .zoom-bar { right: calc(24px + var(--dock-w, 62px)); }
+  body[data-dock="left"] .help-hint { left: calc(24px + var(--dock-w, 62px) + var(--ink-offset, 0px)); }
+  body[data-dock="right"] .zoom-bar { right: calc(24px + var(--dock-w, 62px) + var(--ink-offset, 0px)); }
   body[data-dock="top"] .toolbar { top: 14px; bottom: auto; }
   body[data-dock="top"] .ink-bar { top: calc(var(--dock-h) + 24px); bottom: auto; }
 }
