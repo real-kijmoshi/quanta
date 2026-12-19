@@ -61,6 +61,7 @@ import {
   inkSettings,
   setInk,
 } from "./ink.js";
+import { openSavedViews, savedViews, visitView } from "./saved-views.js";
 import { findCards, indexCards } from "./card-search.js";
 import { activeTheme, displayInk, setTheme } from "./theme.js";
 import { clearSelection, createObjectAt, moveSelection, PAPERS, select, selectAll, selectionBounds, startEdit, stopEdit, updateSelectionUI } from "./objects.js";
@@ -1052,6 +1053,7 @@ const COMMANDS = [
   { id: "copy-link", icon: "link", title: "Copy link to this board", run: () => copyBoardLink(state.board.id) },
   { id: "pages", icon: "pages", title: "Show pages", keys: "⇧ G", run: () => openPanel("pagesPanel") },
   { id: "overview", icon: "list", title: "Board overview: find a card or frame", run: () => togglePanel("overviewPanel") },
+  { id: "saved-views", icon: "star", title: "Saved views · save or manage a view", run: () => openSavedViews(confirmSheet) },
   { id: "fit-selection", icon: "fit", title: "Zoom to selection", keys: "⇧ 2", run: fitSelection },
   { id: "fit", icon: "fit", title: "Fit board to screen", keys: "⇧ 1", run: fitBoard },
   { id: "present", icon: "play", title: "Start presentation", keys: "⇧ P", run: () => startPresentation() },
@@ -1209,9 +1211,12 @@ function mountPalette() {
       icon: ["image", "code", "comment", "portal"].includes(card.type) ? card.type : "cards",
       label: card.label, hint: card.type, run: () => jumpToCard(card.id),
     })) : [];
+    const boardId = state.board?.id;
+    const views = boardId ? savedViews(boardId).filter(v => has(v.name, words)).slice(0, words.length ? 6 : 3)
+      .map(v => ({ icon: "fit", label: v.name, hint: "saved view", run: () => visitView(boardId, v) })) : [];
     const sections = words.length
-      ? [["Actions", commands], ["Boards", boards], ["On this board", cards], ["Pages", frames], ["Tools", tools]]
-      : [["Recent boards", boards], ["Actions", commands]];
+      ? [["Actions", commands], ["Boards", boards], ["Saved views", views], ["On this board", cards], ["Pages", frames], ["Tools", tools]]
+      : [["Recent boards", boards], ["Saved views", views], ["Actions", commands]];
     items = [];
     const children = [];
     for (const [heading, group] of sections) {

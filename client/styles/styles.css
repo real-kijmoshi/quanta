@@ -657,3 +657,15 @@ body.presenting .app { grid-template-columns: minmax(0, 1fr); }
 }
 #overviewPanel:has(#overviewSearch:not(:placeholder-shown)) #overviewMap { display: none; }
 @media (max-height: 560px) { #overviewMap { display: none; } }
+
+.view-actions { display: flex; gap: var(--space-2); }
+.view-actions button { flex: 1; }
+.view-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
+.view-form .text-input { margin: 0; }
+.view-form .ghost-btn { grid-column: 1 / -1; }
+.saved-views .hint { margin: 10px 0; }
+.view-row { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line-soft); }
+.open-view { display: flex; align-items: center; gap: 10px; min-height: 48px; flex: 1; min-width: 0; padding: 6px; border-radius: var(--radius); }
+.open-view:hover { background: var(--hover); }
+.open-view span:not(.icon) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.open-view small { margin-left: auto; color: var(--muted); }

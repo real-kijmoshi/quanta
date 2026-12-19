@@ -21,7 +21,12 @@ export function mountWorkspace() {
   $("#emptyTemplates").onclick = () => runCommand("new-board");
   $("#teamBtn").onclick = () => togglePanel("teamPanel");
   $("#overviewBtn").onclick = () => togglePanel("overviewPanel");
-  $("#overviewFit").onclick = fitBoard;
+  $("#overviewFit").onclick = () => { togglePanel("overviewPanel"); fitBoard(); $("#canvasShell").focus(); };
+  $("#savedViewsBtn").onclick = () => {
+    togglePanel("overviewPanel");
+    $("#canvasShell").focus();
+    runCommand("saved-views");
+  };
   $("#teamInvite").onclick = () => runCommand("share");
   $("#overviewSearch").oninput = resetOverview;
   $("#overviewPanel").addEventListener("keydown", navigateOverview);

@@ -426,3 +426,23 @@ console.log('Dialog focus, theme default, sharing, labels, presence and missing-
   assert.equal(findCards(index, ['prędkość'])[0].id, 's');
   assert.equal(findCards(index, ['energy'], 1).length, 1);
 }
+
+{
+  const visits = [], data = new Map();
+  const state = { board: { id: 'one' } };
+  const app = { following: 'peer' };
+  const context = vm.createContext({
+    ...core, state, app, prefs: (key, fallback) => data.get(key) ?? fallback,
+    centerOn: (...args) => visits.push(args), $: () => document.body,
+  });
+  vm.runInContext(source('saved-views.js'), context);
+  const position = { id: 'view_1', name: 'Diagrams', x: -420, y: 805, zoom: 2 };
+  data.set('savedViews:one', [position, { ...position, zoom: 0 }, { ...position, y: Infinity }, null]);
+  assert.deepEqual(Array.from(context.savedViews('one')), [position]);
+  assert.equal(context.savedViews('two').length, 0);
+  context.visitView('two', position);
+  assert.equal(visits.length, 0, 'views cannot move a different board');
+  context.visitView('one', position);
+  assert.deepEqual(visits, [[-420, 805, 2]]);
+  assert.equal(app.following, null);
+}
