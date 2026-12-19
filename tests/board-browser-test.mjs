@@ -1,0 +1,138 @@
+// Optional real-browser checks. No external server or production workspace.
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromiumExecutable, freePort, resolvePlaywright, spawnServer, waitHealthy } from "./browser-helper.mjs";
+
+const resolved = resolvePlaywright();
+assert(resolved, "Install Playwright locally or use an existing npx cache to run browser checks");
+const executablePath = chromiumExecutable(resolved.chromium);
+const data = await mkdtemp(join(tmpdir(), "quanta-browser-"));
+const errors = [];
+let server, browser;
+
+async function board(base, viewport, touch = false) {
+  const response = await fetch(base + "/api/boards", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Browser test" }),
+  });
+  assert(response.ok);
+  const { id } = await response.json();
+  const page = await browser.newPage({ viewport, hasTouch: touch, isMobile: touch });
+  page.on("pageerror", error => errors.push(error.message));
+  page.setDefaultTimeout(10000);
+  await page.route(/^https?:\/\//, route =>
+    new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+  await page.addInitScript(() => localStorage.setItem("quanta:identity:named", "true"));
+  await page.goto(base + "/?board=" + encodeURIComponent(id));
+  await page.waitForFunction(async id => (await import("/src/doc.js")).state.board?.id === id, id);
+  await page.waitForSelector("#emptyBoard");
+  return page;
+}
+
+async function desktop(page) {
+  const count = () => page.evaluate(async () => (await import("/src/doc.js")).objectList().length);
+  await page.hover('[data-tool="pen"]');
+  assert.match(await page.innerText(".tool-hint"), /snap/);
+  await page.click('[data-tool="pen"]');
+  const slider = page.locator("#inkBar input[type=range]");
+  const box = await slider.boundingBox();
+  await page.mouse.move(box.x + 5, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 12 });
+  await page.mouse.up();
+  assert.equal(await slider.inputValue(), await slider.getAttribute("max"), "a slider drag survives live updates");
+  await page.click('[data-tool="note"]');
+  await page.mouse.click(700, 300, { button: "right" });
+  assert.equal(await count(), 0, "right-click never inserts a card");
+  await page.getByRole("menuitem", { name: "Sticky note" }).click();
+  await page.keyboard.type("Tidal forces");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
+  await page.fill("#paletteInput", "tidal");
+  await page.keyboard.press("Enter");
+  await page.click('#objectToolbar [data-act="delete"]');
+  assert.equal(await count(), 0);
+  await page.click(".toast-action");
+  assert.equal(await count(), 1);
+  await page.keyboard.press("Control+f");
+  await page.fill("#overviewSearch", "forces");
+  assert.equal(await page.innerText("#overviewList mark"), "forces");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.isVisible("#overviewPanel"), false);
+  await page.keyboard.press("Shift+f");
+  await page.waitForSelector("#exitFocus");
+  assert.equal(await page.isVisible(".topbar"), false);
+  await page.click("#exitFocus");
+  assert(await page.isVisible(".topbar"));
+}
+
+async function arrangeAndPaste(page) {
+  await page.evaluate(async () => {
+    const doc = await import("/src/doc.js");
+    const { select } = await import("/src/objects.js");
+    const { centerOn } = await import("/src/view.js");
+    doc.addObject({ id: "first", type: "note", x: 100, y: 200, w: 140, h: 120, text: "First" });
+    doc.addObject({ id: "second", type: "note", x: 400, y: 350, w: 140, h: 120, text: "Second" });
+    doc.addObject({ id: "line", type: "arrow", x: 240, y: 250, w: 160, h: 150, props: { from: "first", to: "second" } });
+    centerOn(350, 350, 1);
+    select(["first", "second", "line"]);
+  });
+  const position = () => page.evaluate(async () => (await import("/src/doc.js")).object("second").x);
+  await page.selectOption(".arrange-cards", "row");
+  assert.equal(await position(), 264);
+  await page.keyboard.press("Control+z");
+  assert.equal(await position(), 400);
+  const modifier = process.platform === "darwin" ? "Meta" : "Control";
+  await page.keyboard.press(modifier + "+c");
+  await page.keyboard.press(modifier + "+v");
+  await page.waitForFunction(async () => (await import("/src/doc.js")).objectList().length === 6);
+  assert(await page.evaluate(async () => {
+    const doc = await import("/src/doc.js");
+    const arrow = doc.objectList().find(o => o.type === "arrow" && o.id !== "line");
+    return arrow.props.from !== "first" && doc.object(arrow.props.from)?.text === "First"
+      && arrow.props.to !== "second" && doc.object(arrow.props.to)?.text === "Second";
+  }));
+  await page.keyboard.press("Control+z");
+  assert.equal(await page.evaluate(async () => (await import("/src/doc.js")).objectList().length), 3);
+}
+
+async function mobile(page) {
+  await page.tap('[data-quick-add="pen"]');
+  await page.tap(".ink-options");
+  await page.tap('[aria-label="Red ink"]');
+  assert.equal(await page.getAttribute('[aria-label="Red ink"]', "aria-pressed"), "true");
+  await page.tap(".ink-options");
+  const rect = await page.locator(".size-slider").boundingBox();
+  assert(rect.x >= 0 && rect.x + rect.width <= page.viewportSize().width);
+  await page.tap('[data-tool="select"]');
+  await page.tap('[data-quick-add="note"]');
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+f");
+  await page.tap("#savedViewsBtn");
+  await page.fill(".view-form input", "Chapter one");
+  await page.tap(".view-form button[type=submit]");
+  await page.waitForSelector(".open-view");
+  await page.reload();
+  await page.waitForSelector("#canvasShell");
+  await page.keyboard.press("Control+k");
+  await page.fill("#paletteInput", "chapter one");
+  assert.match(await page.innerText(".palette-item.active"), /Chapter one/);
+}
+
+try {
+  const port = await freePort();
+  const base = "http://127.0.0.1:" + port;
+  server = await spawnServer(port, data, { QUANTA_HOME: data });
+  assert(await waitHealthy(base), server.log());
+  browser = await resolved.chromium.launch({ executablePath: executablePath || undefined, headless: true });
+  await desktop(await board(base, { width: 1440, height: 900 }));
+  await arrangeAndPaste(await board(base, { width: 1280, height: 800 }));
+  await mobile(await board(base, { width: 390, height: 780 }, true));
+  assert.deepEqual(errors, []);
+  console.log("PASS desktop and touch board interactions in Chromium");
+} finally {
+  await browser?.close();
+  await server?.stop();
+  await rm(data, { force: true, recursive: true });
+}

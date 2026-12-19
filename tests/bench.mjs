@@ -1,19 +1,12 @@
 // Repeatable performance benchmark for Quanta.
 // Usage: npm run bench [-- --runs 3] [-- --json] [-- --no-browser]
 // Not part of `npm test`. Writes only under the OS temp directory.
-import { spawn } from "node:child_process";
-import { createServer } from "node:net";
-import { request as httpRequest } from "node:http";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
-import { existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
+import { join } from "node:path";
 import { openLive } from "./live-helper.mjs";
+import { freePort, httpRaw, spawnServer, waitHealthy, resolvePlaywright, chromiumExecutable } from "./browser-helper.mjs";
 
-const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const serverFile = join(root, "server", "index.mjs");
 const args = process.argv.slice(2);
 const argRuns = args.find((arg) => /^--runs=?\d+$/.test(arg));
 const runs = Math.max(1, Number(argRuns ? argRuns.replace(/\D/g, "") : process.env.BENCH_RUNS || 3));
@@ -33,78 +26,6 @@ const quantile = (values, q) => {
   return list[Math.min(list.length - 1, Math.max(0, Math.ceil(list.length * q) - 1))];
 };
 const round = (value, digits = 2) => (value == null ? null : Number(value.toFixed(digits)));
-
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address();
-      probe.close(() => resolve(port));
-    });
-  });
-}
-
-function httpRaw(url, { method = "GET", headers = {}, body } = {}, timeout = 15000) {
-  return new Promise((resolve, reject) => {
-    const req = httpRequest(url, { method, headers }, (res) => {
-      const chunks = [];
-      res.on("data", (chunk) => chunks.push(chunk));
-      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
-    });
-    req.on("error", reject);
-    req.setTimeout(timeout, () => req.destroy(new Error("Request timed out")));
-    if (body !== undefined) req.write(body);
-    req.end();
-  });
-}
-
-const serverEnv = (port, data, extra = {}) => ({
-  ...process.env,
-  PORT: String(port),
-  HOST: "127.0.0.1",
-  QUANTA_DATA: data,
-  QUANTA_AUTH: "0",
-  QUANTA_SKIP_UPDATE: "1",
-  ANTHROPIC_API_KEY: "",
-  ANTHROPIC_AUTH_TOKEN: "",
-  OPENAI_API_KEY: "",
-  OPENROUTER_API_KEY: "",
-  ...extra,
-});
-
-async function spawnServer(port, data, extraEnv = {}) {
-  const child = spawn(process.execPath, [serverFile], {
-    cwd: root,
-    env: serverEnv(port, data, extraEnv),
-    stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true,
-  });
-  let log = "";
-  child.stdout.setEncoding("utf8").on("data", (chunk) => { log += chunk; });
-  child.stderr.setEncoding("utf8").on("data", (chunk) => { log += chunk; });
-  const exited = new Promise((resolve) => child.once("close", (code, signal) => resolve({ code, signal })));
-  const stop = async () => {
-    if (child.exitCode !== null || child.signalCode !== null) { await exited; return; }
-    child.kill();
-    const killer = setTimeout(() => child.kill("SIGKILL"), 5000);
-    await exited;
-    clearTimeout(killer);
-  };
-  return { child, exited, stop, log: () => log };
-}
-
-async function waitHealthy(base, timeout = 30000) {
-  const deadline = Date.now() + timeout;
-  while (Date.now() < deadline) {
-    try {
-      const response = await httpRaw(`${base}/health`, {}, 500);
-      if (response.status === 200) return true;
-    } catch { /* still starting */ }
-    await sleep(20);
-  }
-  return false;
-}
 
 async function measureColdStart() {
   const samples = [];
@@ -225,58 +146,6 @@ async function crawlPageAssets(base) {
 }
 
 // ------------------------------------------------------------------- browser
-
-function resolvePlaywright() {
-  const candidates = [];
-  for (const name of ["playwright", "playwright-core"]) {
-    const local = join(root, "node_modules", name, "package.json");
-    if (existsSync(local)) candidates.push(join(root, "node_modules", name));
-  }
-  const localAppData = process.env.LOCALAPPDATA || join(process.env.USERPROFILE || "", "AppData", "Local");
-  const npxRoots = [join(localAppData, "npm-cache", "_npx"), join(process.env.HOME || process.env.USERPROFILE || "", ".npm", "_npx")];
-  for (const npxRoot of npxRoots) {
-    if (!existsSync(npxRoot)) continue;
-    let entries = [];
-    try { entries = readdirSync(npxRoot); } catch { continue; }
-    for (const entry of entries) {
-      for (const name of ["playwright", "playwright-core"]) {
-        const dir = join(npxRoot, entry, "node_modules", name);
-        if (existsSync(join(dir, "package.json"))) candidates.push(dir);
-      }
-    }
-  }
-  for (const dir of candidates) {
-    try {
-      const require = createRequire(join(dir, "package.json"));
-      const mod = require(dir);
-      if (mod?.chromium) return { chromium: mod.chromium, path: dir };
-    } catch { /* try next */ }
-  }
-  return null;
-}
-
-function chromiumExecutable(chromium) {
-  try {
-    const bundled = chromium.executablePath();
-    if (bundled && existsSync(bundled)) return bundled;
-  } catch { /* fall back to system Chrome */ }
-  const paths = process.platform === "win32"
-    ? [
-        join(process.env.PROGRAMFILES ?? "C:\\Program Files", "Google", "Chrome", "Application", "chrome.exe"),
-        join(process.env["PROGRAMFILES(X86)"] ?? "C:\\Program Files (x86)", "Google", "Chrome", "Application", "chrome.exe"),
-        join(process.env.LOCALAPPDATA ?? "", "Google", "Chrome", "Application", "chrome.exe"),
-        join(process.env["PROGRAMFILES(X86)"] ?? "C:\\Program Files (x86)", "Microsoft", "Edge", "Application", "msedge.exe"),
-        join(process.env.PROGRAMFILES ?? "C:\\Program Files", "Microsoft", "Edge", "Application", "msedge.exe"),
-      ]
-    : process.platform === "darwin"
-      ? [
-          "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-          "/Applications/Chromium.app/Contents/MacOS/Chromium",
-          "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-        ]
-      : ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge"];
-  return paths.find((candidate) => candidate && existsSync(candidate)) ?? null;
-}
 
 async function seedBenchmarkBoard(browser, base, boardId) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -470,8 +339,19 @@ const iterationMedian = (iterations, key) => median(iterations.map((item) => ite
 
 async function measureWsEditLatency(base, boardId) {
   const snapshot = await fetch(`${base}/api/boards/${boardId}`).then((r) => r.json());
-  const baseObject = snapshot.objects.bench_o_0;
-  if (!baseObject) throw new Error("Benchmark object missing");
+  // Browserless runs have no seeded cards. Insert the fixture before timing
+  // edits so the first sample also measures a change to an existing object.
+  const baseObject = snapshot.objects.bench_o_0 ?? {
+    id: "bench_o_0", type: "note", x: 40, y: 40, w: 240, h: 160, text: "Benchmark", updatedAt: Date.now(),
+  };
+  if (!snapshot.objects.bench_o_0) {
+    const response = await fetch(`${base}/api/boards/${encodeURIComponent(boardId)}/ops`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ clientId: "bench-setup", ops: { objects: { bench_o_0: baseObject } } }),
+    });
+    if (!response.ok) throw new Error(`Benchmark setup failed: ${response.status}`);
+    await response.json();
+  }
   const samples = [];
   let stamp = Date.now() + 60_000;
   for (let run = 0; run < runs; run += 1) {

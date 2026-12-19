@@ -12,6 +12,12 @@ npm test                  # syntax, rendering, storage, collaboration, hosted, A
 - Keep changes focused and add or extend a script in `tests/*-test.mjs` for behavior you change.
 - `quanta` (see `bin/quanta.mjs`) is a thin wrapper around `server/index.mjs` and the scripts; run `node bin/quanta.mjs --help`.
 
+## Browser checks
+
+Run `npm run test:browser` with Playwright and Chromium available. The runner looks for Playwright in the project or npm’s npx cache and uses a bundled or system browser. It opens a temporary loopback server and a separate data directory. No running Quanta instance is required. The checks cover mouse and touch layouts, drawing controls, search, saved views, linked cards and undo.
+
+Run `npm run bench -- --runs=3` for browser and server timings. Use `--no-browser` for server measurements alone. Neither command runs as part of `npm test`.
+
 ## Repository layout
 
 | Path | Purpose |

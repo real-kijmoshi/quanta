@@ -28,6 +28,7 @@
     "start": "node server/index.mjs",
     "check": "node scripts/check.mjs",
     "bench": "node tests/bench.mjs",
+    "test:browser": "node tests/board-browser-test.mjs",
     "test:performance": "node tests/performance-test.mjs",
     "test:selection": "node tests/selection-test.mjs",
     "test:site": "node tests/site-ink-test.mjs",
