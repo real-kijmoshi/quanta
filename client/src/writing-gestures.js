@@ -1,4 +1,4 @@
-import { $, el, prefs, setPrefs, toast } from "./core.js";
+import { $, el, on, prefs, setPrefs, toast } from "./core.js";
 import { redo, undo } from "./doc.js";
 import { inkSettings } from "./ink.js";
 
@@ -41,10 +41,16 @@ export function writingGestureSetting() {
 
 export function mountWritingGestures() {
   const shell = $("#canvasShell");
-  const tracker = touchTapTracker((action) => {
+  let pending;
+  const perform = action => {
     if (!prefs("writingGestures", true) || inkSettings.fingerDraws) return;
     // Let the canvas finish releasing its pointer gesture before undoing it.
-    setTimeout(() => { if ((action === "undo" ? undo : redo)()) toast(action === "undo" ? "Undone" : "Redone"); }, 0);
+    pending = setTimeout(() => { if ((action === "undo" ? undo : redo)()) toast(action === "undo" ? "Undone" : "Redone"); }, 0);
+  };
+  let tracker = touchTapTracker(perform);
+  on("board:opened", () => {
+    clearTimeout(pending);
+    tracker = touchTapTracker(perform);
   });
   for (const [name, phase] of [["pointerdown", "down"], ["pointermove", "move"], ["pointerup", "up"], ["pointercancel", "cancel"]]) shell.addEventListener(name, (event) => {
     if (phase === "down" && event.target.closest("button, input, textarea, select, .obj.editing, .toolbar, .obj-toolbar, .zoom-bar, .ink-bar, .tools-more")) return;

@@ -64,7 +64,16 @@ export function mountCanvas() {
   marquee = $("#marquee");
   guideX = $("#guideX");
   guideY = $("#guideY");
-  on("board:opened", () => showGuides());
+  on("board:opened", () => {
+    // Drop queued input without flushing it into the new document.
+    if (moveFrame) cancelAnimationFrame(moveFrame);
+    moveFrame = 0;
+    pendingMove = drag = pinch = null;
+    touches.clear();
+    marquee.hidden = true;
+    shell.classList.remove("panning");
+    showGuides();
+  });
   // Older open pages may still contain the retired DOM cursor after a reload.
   $("#drawCursor")?.remove();
 

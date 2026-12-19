@@ -103,9 +103,12 @@ export function mountInk() {
     } else if (lasso && ids?.some((id) => lasso.objectIds.includes(id))) refreshLassoBounds();
   });
   on("board:opened", () => {
+    clearTimeout(holdTimer);
+    active = activeBounds = null;
     clearInkSelection();
     peerInk.clear();
     scheduleRedraw();
+    scheduleLive();
   });
   on("theme", () => {
     for (const swatch of lassoBar.querySelectorAll("[data-color]")) swatch.style.setProperty("--ink", displayInk(swatch.dataset.color));

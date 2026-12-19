@@ -117,6 +117,22 @@ async function arrangeAndPaste(page) {
   assert(!await map.isVisible(), "a click jumps to the destination and closes the panel");
 }
 
+async function switchDuringStroke(page) {
+  await page.click('[data-tool="pen"]');
+  const box = await page.locator("#canvasShell").boundingBox();
+  await page.mouse.move(box.x + 120, box.y + 120);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 190, box.y + 150);
+  await page.evaluate(async () => {
+    const doc = await import("/src/doc.js");
+    const next = await doc.createBoard("Another board");
+    await (await import("/src/sidebar.js")).switchBoard(next.id);
+  });
+  await page.mouse.up();
+  assert.equal(await page.evaluate(async () => (await import("/src/doc.js")).strokeList().length), 0,
+    "a stroke started on another board cannot land on the newly opened one");
+}
+
 async function tabletDocks(page) {
   await page.setViewportSize({ width: 820, height: 390 });
   await page.evaluate(async () => (await import("/src/canvas.js")).setMode("pen"));
@@ -170,7 +186,9 @@ try {
   server = await spawnServer(port, data, { QUANTA_HOME: data });
   assert(await waitHealthy(base), server.log());
   browser = await resolved.chromium.launch({ executablePath: executablePath || undefined, headless: true });
-  await desktop(await board(base, { width: 1440, height: 900 }));
+  const mouse = await board(base, { width: 1440, height: 900 });
+  await desktop(mouse);
+  await switchDuringStroke(mouse);
   await arrangeAndPaste(await board(base, { width: 1280, height: 800 }));
   const touch = await board(base, { width: 390, height: 780 }, true);
   await mobile(touch);
