@@ -1,7 +1,7 @@
 // The overview paints content only while open. Panning moves a separate outline.
-import { $, on } from "./core.js";
+import { $, app, emit, on } from "./core.js";
 import { objectList, strokeList } from "./doc.js";
-import { centerOn, contentBounds, fitBoard, viewportWorldRect } from "./view.js";
+import { centerOn, contentBounds, fitBoard, viewportWorldRect, zoomBy } from "./view.js";
 
 export function mapProjection(bounds, width, height) {
   const scale = Math.min((width - 20) / Math.max(1, bounds.r - bounds.x),
@@ -21,7 +21,7 @@ export function mountOverviewMap(close) {
   const map = $("#overviewMap");
   const canvas = map.querySelector("canvas");
   const outline = map.querySelector("span");
-  let projection;
+  let projection, drag;
 
   function updateOutline() {
     if (panel.hidden || map.hidden || !projection) return;
@@ -34,7 +34,7 @@ export function mountOverviewMap(close) {
   }
 
   function paint() {
-    if (panel.hidden) return;
+    if (panel.hidden || drag) return;
     const objects = objectList(), strokes = strokeList();
     const bounds = contentBounds(objects, strokes);
     map.hidden = !bounds;
@@ -48,11 +48,24 @@ export function mountOverviewMap(close) {
     ctx.scale(ratio, ratio);
     const colors = getComputedStyle(map);
     ctx.strokeStyle = colors.getPropertyValue("--muted");
-    ctx.fillStyle = colors.getPropertyValue("--blue");
+    const fill = colors.getPropertyValue("--line-strong");
+    const palette = new Map(["yellow", "pink", "green", "purple", "blue"].map(name =>
+      [name, colors.getPropertyValue("--note-" + name)]));
     for (const obj of objects) {
       const rect = [p.x(obj.x), p.y(obj.y), Math.max(2, obj.w * p.scale), Math.max(2, obj.h * p.scale)];
-      if (obj.type === "frame") ctx.strokeRect(...rect);
-      else if (obj.type !== "arrow") ctx.fillRect(...rect);
+      if (obj.type === "arrow") {
+        const [x, y, w, h] = rect;
+        ctx.beginPath();
+        ctx.moveTo(x + (obj.props?.flip?.x ? w : 0), y + (obj.props?.flip?.y ? h : 0));
+        ctx.lineTo(x + (obj.props?.flip?.x ? 0 : w), y + (obj.props?.flip?.y ? 0 : h));
+        ctx.stroke();
+        continue;
+      }
+      if (obj.type !== "frame") {
+        ctx.fillStyle = palette.get(obj.props?.color) || fill;
+        ctx.fillRect(...rect);
+      }
+      if (obj.type === "frame" || (rect[2] > 6 && rect[3] > 6)) ctx.strokeRect(...rect);
     }
     ctx.strokeStyle = colors.getPropertyValue("--ink");
     ctx.lineCap = "round";
@@ -72,13 +85,62 @@ export function mountOverviewMap(close) {
     updateOutline();
   }
 
-  map.onclick = event => {
-    if (!projection) return;
+  function takeControl() {
+    if (!app.following) return;
+    app.following = null;
+    emit("follow", null);
+  }
+
+  function moveTo(event) {
     const rect = canvas.getBoundingClientRect();
-    if (event.detail === 0) fitBoard();
-    else centerOn(...projection.world(event.clientX - rect.left, event.clientY - rect.top));
+    const x = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
+    const y = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
+    takeControl();
+    centerOn(...projection.world(x, y));
+  }
+
+  map.onpointerdown = event => {
+    if (!projection || event.button !== 0 || drag) return;
+    map.setPointerCapture(event.pointerId);
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+  };
+  map.onpointermove = event => {
+    if (drag?.id !== event.pointerId) return;
+    if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) return;
+    drag.moved = true;
+    moveTo(event);
+  };
+  map.onpointerup = event => {
+    if (drag?.id !== event.pointerId) return;
+    const moved = drag.moved;
+    drag = null;
+    moveTo(event);
+    if (moved) paint();
+    else {
+      close();
+      $("#canvasShell").focus({ preventScroll: true });
+    }
+  };
+  map.onlostpointercapture = event => {
+    if (drag?.id === event.pointerId) { drag = null; paint(); }
+  };
+  map.onclick = event => {
+    if (event.detail !== 0) return;
+    takeControl();
+    fitBoard();
     close();
     $("#canvasShell").focus({ preventScroll: true });
+  };
+  map.onkeydown = event => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    if (!step && !["+", "=", "-"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    takeControl();
+    if (!step) return zoomBy(event.key === "-" ? 1 / 1.2 : 1.2);
+    const { x, y, r, b } = viewportWorldRect();
+    centerOn((x + r) / 2 + step[0] * (r - x) / 4, (y + b) / 2 + step[1] * (b - y) / 4);
   };
   new ResizeObserver(paint).observe(map);
   on("view", updateOutline);

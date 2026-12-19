@@ -95,6 +95,26 @@ async function arrangeAndPaste(page) {
   }));
   await page.keyboard.press("Control+z");
   assert.equal(await page.evaluate(async () => (await import("/src/doc.js")).objectList().length), 3);
+  await page.keyboard.press("Control+f");
+  const map = page.locator("#overviewMap");
+  await map.waitFor();
+  await map.evaluate(node => Promise.all(node.parentElement.getAnimations().map(a => a.finished)));
+  const box = await map.boundingBox();
+  await page.mouse.move(box.x + 30, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 30, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  assert(await map.isVisible(), "drag leaves the map available for further navigation");
+  const centerX = () => page.evaluate(async () => {
+    const rect = (await import("/src/view.js")).viewportWorldRect();
+    return (rect.x + rect.r) / 2;
+  });
+  const afterDrag = await centerX();
+  assert(afterDrag > 350);
+  await map.press("ArrowLeft");
+  assert(await centerX() < afterDrag);
+  await map.click();
+  assert(!await map.isVisible(), "a click jumps to the destination and closes the panel");
 }
 
 async function mobile(page) {

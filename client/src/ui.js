@@ -1529,6 +1529,7 @@ function mountKeys() {
         state.board && !isNotebook(state.board) && (!typing || event.target.id === "overviewSearch")) {
       event.preventDefault();
       openPanel("overviewPanel");
+      $("#overviewSearch").focus();
       $("#overviewSearch").select();
       return;
     }

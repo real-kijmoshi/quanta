@@ -114,7 +114,7 @@ Run `quanta --help` for everything else. See [local release and recovery](docs/L
 ### Moving around a board
 
 - **Find a card.** Press `Ctrl+F` outside a text editor. Search the board by card type, text, extracted PDF content, recognised handwriting or recording transcript. Press Enter to open the first result or use the arrow keys to choose one. In a notebook, `Ctrl+F` searches pages.
-- **Find a drawing.** Open **Board overview** from the board menu. Clear the search field to see the map, then click or tap the part you want to centre. The outline shows the current viewport.
+- **Find a drawing.** Open **Board overview** from the board menu. Clear the search field to see the map, then click or tap the part you want to centre. Drag across the map to pan without closing it. With the map focused, use the arrows to pan, `+` and `-` to zoom, or Enter to fit the board. The outline shows the current viewport.
 - **Save your place.** In **Board overview → Saved views**, name a position and zoom level. Type its name in `Ctrl+K` to return. Saved views belong to this board in this browser. They aren’t shared with collaborators or included in JSON exports.
 - **Make room.** Press `Shift+F` to hide the header and sidebar while keeping your tools. Use the exit button next to Undo or press `Shift+F` again.
 

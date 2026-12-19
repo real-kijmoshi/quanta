@@ -83,7 +83,12 @@ export function mountWorkspace() {
   on("follow", renderTeam);
   on("panel:open", (id) => {
     if (id === "teamPanel") renderTeam();
-    if (id === "overviewPanel") { paintOverviewMap(); renderOverview(); $("#overviewSearch").focus(); }
+    if (id === "overviewPanel") {
+      paintOverviewMap();
+      renderOverview();
+      // Leave space for the map when a touch user opens the sheet.
+      if (!matchMedia("(pointer: coarse)").matches) $("#overviewSearch").focus();
+    }
   });
   for (const [buttonId, panelId] of [["boardLinksBtn", "linksPanel"], ["teamBtn", "teamPanel"], ["overviewBtn", "overviewPanel"], ["commentsBtn", "commentsPanel"], ["pagesBtn", "pagesPanel"], ["aiBtn", "aiPanel"]]) {
     const panel = $(`#${panelId}`);
