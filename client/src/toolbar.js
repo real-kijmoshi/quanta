@@ -20,7 +20,8 @@ const idOf = (button) => (button.id === "stickyToolBtn" ? "lock" : button.datase
 export function toolInfo(id) {
   const button = buttons.get(id);
   if (!button) return null;
-  return { id, label: button.querySelector("span")?.textContent ?? id, key: button.title.match(/\(([^)]+)\)/)?.[1] ?? "", svg: button.querySelector("svg")?.outerHTML ?? "", title: button.title };
+  const title = button.getAttribute("aria-label") || button.title;
+  return { id, label: button.querySelector("span")?.textContent ?? id, key: title.match(/\(([^)]+)\)/)?.[1] ?? "", svg: button.querySelector("svg")?.outerHTML ?? "", title };
 }
 
 export function toolbarLayout() {
@@ -59,6 +60,31 @@ export function mountToolbar() {
     else buttons.get(item.dataset.more)?.click();
   });
   bar.after(popover);
+  mountToolHints();
+  for (const container of [bar, popover]) {
+    container.addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      // Let the focused button activate without editing a selected card or panning.
+      if (event.key === "Enter" || event.key === " ") {
+        event.stopPropagation();
+        return;
+      }
+      if (container === bar && app.selection?.size && event.key.startsWith("Arrow")) return;
+      const items = [...container.querySelectorAll("button:not([hidden]):not(:disabled)")];
+      const index = items.indexOf(event.target);
+      if (index < 0) return;
+      const last = items.length - 1;
+      const next = new Map([
+        ["Home", 0], ["End", last], ["ArrowLeft", index ? index - 1 : last],
+        ["ArrowUp", index ? index - 1 : last], ["ArrowRight", index === last ? 0 : index + 1],
+        ["ArrowDown", index === last ? 0 : index + 1],
+      ]).get(event.key);
+      if (next === undefined) return;
+      event.preventDefault();
+      event.stopPropagation();
+      items[next].focus();
+    });
+  }
   bar.addEventListener("contextmenu", (event) => { event.preventDefault(); emit("settings:open", "canvas"); });
   document.addEventListener("pointerdown", (event) => { if (!popover.hidden && !event.target.closest("#toolsMore, #moreToolsBtn")) closePopover(); });
   document.addEventListener("keydown", (event) => {
@@ -118,6 +144,7 @@ function markMore() {
   const active = hidden.has(app.mode) ? toolInfo(app.mode) : null;
   more.classList.toggle("active", Boolean(active));
   // Show the active hidden tool in place of the dots, so it is clear what is on.
+  more.setAttribute("aria-label", active ? `More tools · ${active.label}` : "More tools");
   more.innerHTML = active ? `${active.svg}<span>${active.label}</span>` : '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg><span>More</span>';
   if (!popover.hidden) renderPopover();
 }
@@ -162,4 +189,41 @@ function closePopover() {
   if (!popover || popover.hidden) return;
   popover.hidden = true;
   more.setAttribute("aria-expanded", "false");
+}
+
+function mountToolHints() {
+  const hint = el("div", { class: "tool-hint", hidden: true, "aria-hidden": "true" });
+  bar.after(hint);
+  const hide = () => { hint.hidden = true; };
+  for (const button of [...buttons.values(), more]) {
+    button.setAttribute("aria-label", button.title);
+    button.removeAttribute("title");
+    const show = () => {
+      if (!popover.hidden || phone?.matches) return;
+      const [name, detail] = button.getAttribute("aria-label").split(" — ");
+      const key = name.match(/\(([^)]+)\)$/)?.[1];
+      hint.replaceChildren(el("strong", { text: name.split(" (")[0] }));
+      if (key) hint.append(el("kbd", { text: key }));
+      if (detail) hint.append(el("small", { text: detail }));
+      hint.hidden = false;
+      const rect = button.getBoundingClientRect();
+      const dock = document.body.dataset.dock;
+      const { offsetWidth: w, offsetHeight: h } = hint;
+      let x = rect.left + (rect.width - w) / 2;
+      let y = dock === "top" ? rect.bottom + 14 : rect.top - h - 14;
+      if (dock === "left" || dock === "right") {
+        x = dock === "left" ? rect.right + 14 : rect.left - w - 14;
+        y = rect.top + (rect.height - h) / 2;
+      }
+      hint.style.left = Math.max(6, Math.min(x, innerWidth - w - 6)) + "px";
+      hint.style.top = Math.max(6, Math.min(y, innerHeight - h - 6)) + "px";
+    };
+    button.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") show(); });
+    button.addEventListener("focus", () => { if (button.matches(":focus-visible")) show(); });
+    for (const event of ["pointerleave", "pointerdown", "blur", "click"]) button.addEventListener(event, hide);
+  }
+  bar.addEventListener("scroll", hide);
+  window.addEventListener("resize", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  on("toolbar:layout", hide);
 }

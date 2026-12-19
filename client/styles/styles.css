@@ -358,7 +358,7 @@ body.booting #app { visibility: hidden; }
   box-shadow: var(--shadow-md);
   padding: 6px;
 }
-.toolbar { bottom: var(--space-4); left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); overflow: hidden; }
+.toolbar { bottom: var(--space-4); left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; }
 .tool { display: grid; place-items: center; align-content: center; gap: 4px; flex: 0 0 auto; width: 46px; height: 48px; border-radius: var(--radius); color: var(--muted); }
 .tool svg { width: 19px; height: 19px; }
 .tool span { font-size: var(--text-xs); font-weight: 600; line-height: 1; }
@@ -607,3 +607,19 @@ body.presenting .app { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media print { #linksPanel, #teamPanel, #overviewPanel, .empty-board, .sidebar-backdrop, .tools-more { display: none !important; } }
+
+.tool-hint {
+  position: fixed; z-index: 45; pointer-events: none;
+  display: grid; grid-template-columns: auto auto; align-items: center; gap: 4px 10px;
+  padding: 9px 12px; border-radius: var(--radius); box-shadow: var(--shadow-md);
+  background: var(--ink); color: var(--surface); font-size: 13px;
+}
+.tool-hint[hidden] { display: none; }
+.tool-hint small { grid-column: 1 / -1; font-size: 12px; }
+.tool-hint kbd { color: inherit; background: transparent; border: 1px solid currentColor; padding: 1px 5px; border-radius: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .tool { transition: background-color .14s, color .14s; }
+  .tool svg { transition: transform .14s; }
+  .tool:hover svg { transform: translateY(-2px); }
+  .tool:active svg { transform: scale(.9); }
+}

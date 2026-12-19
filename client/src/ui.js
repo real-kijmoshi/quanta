@@ -480,7 +480,6 @@ function renderToolState() {
   $$("#toolbar .tool:not(.more-tool)").forEach((button) => {
     const active = button.dataset.tool === app.mode;
     button.classList.toggle("active", active);
-    button.setAttribute("aria-label", button.title);
     button.setAttribute("aria-pressed", String(button.id === "stickyToolBtn" ? Boolean(app.stickyTool) : active));
   });
   $("#stickyToolBtn").classList.toggle("on", Boolean(app.stickyTool));
