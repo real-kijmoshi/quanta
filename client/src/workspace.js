@@ -19,7 +19,8 @@ export function mountWorkspace() {
   $("#overviewBtn").onclick = () => togglePanel("overviewPanel");
   $("#overviewFit").onclick = fitBoard;
   $("#teamInvite").onclick = () => runCommand("share");
-  $("#overviewSearch").oninput = renderOverview;
+  $("#overviewSearch").oninput = resetOverview;
+  $("#overviewPanel").addEventListener("keydown", navigateOverview);
   $("#favoriteBoardBtn").onclick = () => {
     if (state.board) toggleStar(state.board.id);
   };
@@ -61,6 +62,8 @@ export function mountWorkspace() {
   });
   on("board:opened", () => {
     $("#overviewSearch").value = "";
+    overviewLimit = OVERVIEW_BATCH;
+    $("#overviewList").scrollTop = 0;
     renderStar();
     renderSummary();
   });
@@ -124,16 +127,75 @@ function renderTeam() {
   if (!peers.length) $("#teamList").append(el("p", { class: "panel-empty", text: paused ? "Reconnecting. Who else is here is unknown right now." : "No one else is on this board." }));
 }
 
-function renderOverview() {
-  const query = $("#overviewSearch").value.trim().toLowerCase();
-  const all = objectList().filter((obj) => obj.type !== "arrow");
-  const matches = all.filter((obj) => `${obj.type} ${searchableObjectText(obj)}`.toLowerCase().includes(query));
-  const rows = matches.slice(0, 150).map((obj) => el("button", { class: "overview-item", onclick: () => {
+const OVERVIEW_BATCH = 150;
+let overviewLimit = OVERVIEW_BATCH;
+
+function resetOverview() {
+  overviewLimit = OVERVIEW_BATCH;
+  $("#overviewList").scrollTop = 0;
+  renderOverview();
+}
+
+function navigateOverview(event) {
+  if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  const search = $("#overviewSearch");
+  const row = event.target.closest("#overviewList button");
+  if (event.target !== search && !row) return;
+  const first = $("#overviewList button");
+  if (event.key === "Enter" && !row) {
+    event.preventDefault();
+    first?.click();
+    return;
+  }
+  if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.key === "ArrowDown") (row ? row.nextElementSibling : first)?.focus();
+  else (row?.previousElementSibling ?? search).focus();
+}
+
+function overviewRow(obj, query) {
+  const title = obj.text?.replace(/[#*$`]/g, "").split("\n").find(line => line.trim())?.slice(0, 90);
+  const label = el("span", {}, [el("strong", { text: title || `Untitled ${obj.type}` })]);
+  if (query) {
+    const text = searchableObjectText(obj).replace(/\s+/g, " ");
+    const start = text.toLowerCase().indexOf(query);
+    if (start >= 0) {
+      const end = start + query.length;
+      const snippet = el("span", { class: "overview-snippet" });
+      snippet.append(start > 24 ? "…" : "", text.slice(Math.max(0, start - 24), start),
+        el("mark", { text: text.slice(start, end) }), text.slice(end, end + 48), end + 48 < text.length ? "…" : "");
+      label.append(snippet);
+    }
+  }
+  label.append(el("small", { text: obj.type }));
+  const symbol = obj.type === "frame" ? "▧" : obj.type === "code" ? "</>" : "▤";
+  return el("button", { class: "overview-item", type: "button", dataset: { card: obj.id }, onclick: () => {
+    togglePanel("overviewPanel");
     setMode("select");
     centerOn(obj.x + obj.w / 2, obj.y + obj.h / 2, Math.min(1.2, Math.max(view.zoom, 0.7)));
     select([obj.id]);
-  } }, [el("span", { class: `overview-kind kind-${obj.type}`, text: obj.type === "frame" ? "▧" : obj.type === "code" ? "</>" : "▤" }), el("span", {}, [el("strong", { text: obj.text?.replace(/[#*$`]/g, "").split("\n").find((line) => line.trim())?.slice(0, 90) || `Untitled ${obj.type}` }), el("small", { text: obj.type })])]));
-  $("#overviewList").replaceChildren(...rows);
-  if (!rows.length) $("#overviewList").append(el("p", { class: "panel-empty", text: query ? "No matching cards. Try a different search." : "Your cards and frames will appear here. Add something to your canvas to get started." }));
-  if (matches.length > rows.length) $("#overviewList").append(el("p", { class: "hint", text: `Showing ${rows.length} of ${matches.length} cards. Search to narrow the list.` }));
+    $("#canvasShell").focus({ preventScroll: true });
+  } }, [el("span", { class: `overview-kind kind-${obj.type}`, text: symbol, "aria-hidden": "true" }), label]);
+}
+
+function renderOverview() {
+  const list = $("#overviewList");
+  const focused = list.contains(document.activeElement) ? document.activeElement : null;
+  const query = $("#overviewSearch").value.trim().toLowerCase().replace(/\s+/g, " ");
+  const matches = objectList().filter(obj => obj.type !== "arrow" &&
+    (!query || `${obj.type} ${searchableObjectText(obj)}`.toLowerCase().replace(/\s+/g, " ").includes(query)));
+  const rows = matches.slice(0, overviewLimit).map(obj => overviewRow(obj, query));
+  $("#overviewCount").textContent = `${matches.length} ${matches.length === 1 ? "result" : "results"}`;
+  list.replaceChildren(...rows);
+  if (!rows.length) list.append(el("p", { class: "panel-empty", text: query ? "No matching cards. Try a different search." : "Your cards and frames will appear here. Add something to your canvas to get started." }));
+  if (matches.length > rows.length) list.append(el("button", {
+    type: "button", class: "ghost-btn", text: `Show more (${matches.length - rows.length} left)`,
+    onclick: () => {
+      overviewLimit += OVERVIEW_BATCH;
+      renderOverview();
+      list.children[rows.length]?.focus();
+    },
+  }));
+  if (focused) (rows.find(row => row.dataset.card === focused.dataset.card) ?? $("#overviewSearch")).focus({ preventScroll: true });
 }

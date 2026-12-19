@@ -93,7 +93,7 @@
             </div>
             <hr class="menu-quick-rule" />
             <div class="menu-tools">
-              <button id="overviewBtn" type="button" title="Find content on this board" aria-label="Board overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg>Board overview</button>
+              <button id="overviewBtn" type="button" title="Find content on this board (Ctrl+F)" aria-label="Board overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg>Board overview</button>
               <button id="boardLinksBtn" type="button" aria-label="Related boards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Related boards<b id="boardLinksCount"></b></button>
               <button id="notesToolsBtn" type="button" aria-label="Writing tools" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>Writing tools</button>
               <hr />
@@ -209,7 +209,9 @@
   </aside>
   <aside class="panel" id="overviewPanel" hidden aria-label="Board overview">
     <header><h2>Board overview</h2><button class="panel-close" data-close="overviewPanel" aria-label="Close">×</button></header>
-    <div class="overview-search"><input class="text-input" id="overviewSearch" placeholder="Find a card or frame…" aria-label="Find board content" type="search"></div>
+    <div class="overview-search"><input class="text-input" id="overviewSearch" placeholder="Find a card or frame…" aria-label="Find board content" aria-controls="overviewList" type="search">
+      <small id="overviewCount" role="status"></small>
+    </div>
     <div class="panel-body" id="overviewList"></div>
     <footer class="panel-foot"><p class="hint" id="boardStats"></p><button class="ghost-btn full-width" id="overviewFit">Fit board <kbd>Shift 1</kbd></button></footer>
   </aside>

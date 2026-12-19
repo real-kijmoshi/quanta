@@ -387,3 +387,27 @@ const inviteSectionOf = (box) => box.querySelector('.invite-form').parentElement
 }
 
 console.log('Dialog focus, theme default, sharing, labels, presence and missing-board checks passed');
+
+// Board overview can reach cards beyond the first batch and find text outside titles.
+{
+  const { searchableObjectText } = await import('../shared/content-search.js');
+  const cards = Array.from({ length: 151 }, (_, i) => ({ id: 'n' + i, type: 'note', text: 'Note ' + i }));
+  cards[150].props = { audioClips: [{ transcript: 'A <MAGIC> word' }] };
+  const nodes = { '#overviewSearch': new Node('input'), '#overviewList': new Node('div'), '#overviewCount': new Node('small') };
+  const overview = vm.createContext({ document, $: key => nodes[key], el: core.el, objectList: () => cards, searchableObjectText });
+  vm.runInContext(source('workspace.js'), overview);
+  overview.resetOverview();
+  const list = nodes['#overviewList'];
+  assert.equal(list.querySelectorAll('.overview-item').length, 150);
+  list.children.at(-1).dispatch('click');
+  assert.equal(document.activeElement.dataset.card, 'n150');
+  nodes['#overviewSearch'].value = '<magic>';
+  overview.resetOverview();
+  assert.equal(nodes['#overviewCount'].textContent, '1 result');
+  assert.equal(list.querySelector('mark').textContent, '<MAGIC>');
+  assert.equal(list.children[0].dataset.card, 'n150');
+  nodes['#overviewSearch'].value = '';
+  overview.resetOverview();
+  assert.equal(list.querySelectorAll('.overview-item').length, 150);
+  console.log('Board overview pagination and transcript search passed');
+}

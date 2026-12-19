@@ -1204,6 +1204,7 @@ const SHORTCUTS = [
   ["Ctrl+Z / Ctrl+Shift+Z", "Undo / redo (only your own changes)"],
   ["Shift+2", "Zoom to selected cards"],
   ["Shift+1 / 1", "Fit board / zoom to 100%"],
+  ["Ctrl+F", "Find on board or in notebook"],
   ["Ctrl+K", "Command palette"],
   ["Ctrl+B", "Switch board · tap B again to cycle, release Ctrl to open"],
   ["Ctrl+,", "Settings"],
@@ -1325,6 +1326,13 @@ function mountKeys() {
       event.preventDefault();
     }
 
+    if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f" &&
+        state.board && !isNotebook(state.board) && (!typing || event.target.id === "overviewSearch")) {
+      event.preventDefault();
+      openPanel("overviewPanel");
+      $("#overviewSearch").select();
+      return;
+    }
     if (mod && event.key.toLowerCase() === "k") {
       event.preventDefault();
       emit("palette:open");

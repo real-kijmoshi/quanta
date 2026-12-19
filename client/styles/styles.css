@@ -635,3 +635,7 @@ body.presenting .app { grid-template-columns: minmax(0, 1fr); }
   .tool:hover svg { transform: translateY(-2px); }
   .tool:active svg { transform: scale(.9); }
 }
+#overviewCount { display: block; color: var(--muted); margin-top: 6px; font-size: var(--text-xs); }
+#overviewList > button { flex-shrink: 0; }
+.overview-snippet { font-size: var(--text-sm); overflow-wrap: anywhere; line-height: 1.4; }
+.overview-snippet mark { background: var(--blue-wash); color: var(--blue-dark); font-weight: 700; }
