@@ -9,9 +9,13 @@ import { setMode } from "./canvas.js";
 import { centerOn, fitBoard, screenToWorld, shellRect, view } from "./view.js";
 import { runCommand, toggleFollow, togglePanel } from "./ui.js";
 import { toggleStar } from "./sidebar.js";
+import { mountOverviewMap } from "./overview-map.js";
 import { searchableObjectText } from "../../shared/content-search.js";
 
+let paintOverviewMap;
+
 export function mountWorkspace() {
+  paintOverviewMap = mountOverviewMap(() => togglePanel("overviewPanel"));
   $("#commandBtn").onclick = () => emit("palette:open");
   $("#mobileSidebarClose").onclick = $("#sidebarBackdrop").onclick = () => $("#sidebarToggle").click();
   $("#emptyTemplates").onclick = () => runCommand("new-board");
@@ -74,7 +78,7 @@ export function mountWorkspace() {
   on("follow", renderTeam);
   on("panel:open", (id) => {
     if (id === "teamPanel") renderTeam();
-    if (id === "overviewPanel") { renderOverview(); $("#overviewSearch").focus(); }
+    if (id === "overviewPanel") { paintOverviewMap(); renderOverview(); $("#overviewSearch").focus(); }
   });
   for (const [buttonId, panelId] of [["boardLinksBtn", "linksPanel"], ["teamBtn", "teamPanel"], ["overviewBtn", "overviewPanel"], ["commentsBtn", "commentsPanel"], ["pagesBtn", "pagesPanel"], ["aiBtn", "aiPanel"]]) {
     const panel = $(`#${panelId}`);
@@ -107,7 +111,7 @@ function renderSummary() {
     : `${cards.toLocaleString()} ${cards === 1 ? "card" : "cards"} · ${strokes.toLocaleString()} ${strokes === 1 ? "stroke" : "strokes"} · Infinite canvas`;
   emptyCanvas = Boolean(state.board) && !isNotebook(state.board) && !cards && !strokes;
   $("#emptyBoard").hidden = !emptyCanvas || app.mode !== "select";
-  if (!$("#overviewPanel").hidden) renderOverview();
+  if (!$("#overviewPanel").hidden) { paintOverviewMap(); renderOverview(); }
 }
 
 function renderTeam() {

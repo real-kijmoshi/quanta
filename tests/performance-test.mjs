@@ -385,3 +385,22 @@ for (const zoom of [.05, .06, .13, .5, 1, 2, 8]) {
   assert.equal((svg.match(/<circle /g) ?? []).length, 4, 'grid tile has four non-overlapping dots');
   assert.equal((svg.match(/r="1.25"/g) ?? []).length, 4, 'dots never grow at high or low zoom');
 }
+
+{
+  const strokes = Array(160000).fill({ points: [[-400, 50], [10, 800]] });
+  const objects = [{ x: 17, y: -300, w: 200, h: 100 }];
+  const context = vm.createContext({ objectList: () => objects, strokeList: () => strokes });
+  vm.runInContext(viewSource.slice(viewSource.indexOf('function contentBounds('), viewSource.indexOf('export function fitRect(')), context);
+  const bounds = context.contentBounds();
+  assert.deepEqual({ ...bounds }, { x: -400, y: -300, r: 217, b: 800 });
+  const mapSource = readFileSync(new URL('../client/src/overview-map.js', import.meta.url), 'utf8');
+  vm.runInContext(mapSource.slice(mapSource.indexOf('function mapProjection('), mapSource.indexOf('export function mountOverviewMap(')), context);
+  for (const box of [bounds, { x: 12, y: -23, r: 12, b: -23 }]) {
+    const p = context.mapProjection(box, 300, 120);
+    const [x, y] = p.world(p.x(box.x), p.y(box.b));
+    assert(Math.abs(x - box.x) < 1e-8 && Math.abs(y - box.b) < 1e-8);
+  }
+  strokes.length = objects.length = 0;
+  assert.equal(context.contentBounds(), null);
+  console.log('Board bounds and map navigation passed with 160,000 strokes, a point and empty content.');
+}

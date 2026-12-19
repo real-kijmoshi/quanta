@@ -194,29 +194,23 @@ export function setZoom(level) {
   zoomAt(level, rect.left + rect.width / 2, rect.top + rect.height / 2);
 }
 
-export function contentBounds() {
-  const boxes = objectList().map((o) => ({ x: o.x, y: o.y, r: o.x + o.w, b: o.y + o.h }));
-  for (const stroke of strokeList()) {
-    if (!stroke.points?.length) continue;
-    let x = Infinity;
-    let y = Infinity;
-    let r = -Infinity;
-    let b = -Infinity;
-    for (const p of stroke.points) {
-      x = Math.min(x, p[0]);
-      y = Math.min(y, p[1]);
-      r = Math.max(r, p[0]);
-      b = Math.max(b, p[1]);
-    }
-    boxes.push({ x, y, r, b });
+export function contentBounds(objects = objectList(), strokes = strokeList()) {
+  let x = Infinity, y = Infinity, r = -Infinity, b = -Infinity;
+  for (const obj of objects) {
+    x = Math.min(x, obj.x);
+    y = Math.min(y, obj.y);
+    r = Math.max(r, obj.x + obj.w);
+    b = Math.max(b, obj.y + obj.h);
   }
-  if (!boxes.length) return null;
-  return {
-    x: Math.min(...boxes.map((b) => b.x)),
-    y: Math.min(...boxes.map((b) => b.y)),
-    r: Math.max(...boxes.map((b) => b.r)),
-    b: Math.max(...boxes.map((b) => b.b)),
-  };
+  for (const stroke of strokes) {
+    for (const point of stroke.points ?? []) {
+      x = Math.min(x, point[0]);
+      y = Math.min(y, point[1]);
+      r = Math.max(r, point[0]);
+      b = Math.max(b, point[1]);
+    }
+  }
+  return x === Infinity ? null : { x, y, r, b };
 }
 
 export function fitRect(rect, padding = 80, maxZoom = 1.4) {

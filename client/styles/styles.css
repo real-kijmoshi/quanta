@@ -639,3 +639,15 @@ body.presenting .app { grid-template-columns: minmax(0, 1fr); }
 #overviewList > button { flex-shrink: 0; }
 .overview-snippet { font-size: var(--text-sm); overflow-wrap: anywhere; line-height: 1.4; }
 .overview-snippet mark { background: var(--blue-wash); color: var(--blue-dark); font-weight: 700; }
+#overviewMap {
+  position: relative; flex: none; height: clamp(100px, 18vh, 180px);
+  margin: 12px var(--space-4) 0; border-radius: var(--radius); overflow: hidden;
+  background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); cursor: crosshair;
+}
+#overviewMap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#overviewMap span {
+  position: absolute; min-width: 4px; min-height: 4px; border: 2px solid var(--blue-dark);
+  background: color-mix(in srgb, var(--blue) 12%, transparent); pointer-events: none;
+}
+#overviewPanel:has(#overviewSearch:not(:placeholder-shown)) #overviewMap { display: none; }
+@media (max-height: 560px) { #overviewMap { display: none; } }

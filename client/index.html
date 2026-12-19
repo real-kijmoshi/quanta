@@ -212,6 +212,9 @@
     <div class="overview-search"><input class="text-input" id="overviewSearch" placeholder="Find a card or frame…" aria-label="Find board content" aria-controls="overviewList" type="search">
       <small id="overviewCount" role="status"></small>
     </div>
+    <button id="overviewMap" type="button" hidden title="Click to move here · Enter to fit the board" aria-label="Board map. Press Enter to fit the board.">
+      <canvas aria-hidden="true"></canvas><span aria-hidden="true"></span>
+    </button>
     <div class="panel-body" id="overviewList"></div>
     <footer class="panel-foot"><p class="hint" id="boardStats"></p><button class="ghost-btn full-width" id="overviewFit">Fit board <kbd>Shift 1</kbd></button></footer>
   </aside>
