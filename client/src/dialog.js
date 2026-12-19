@@ -154,8 +154,8 @@ export function closeMenu({ refocus = true } = {}) {
 }
 
 /** Items are { label, run, icon?, danger? } or "-" for a rule. */
-export function openMenu(anchor, items, { label } = {}) {
-  if (openedMenu?.anchor === anchor) return closeMenu();
+export function openMenu(anchor, items, { label, point } = {}) {
+  if (!point && openedMenu?.anchor === anchor) return closeMenu();
   closeMenu({ refocus: false });
   const menu = el("div", { class: "menu floating", role: "menu", "aria-label": label });
   for (const item of items) {
@@ -192,13 +192,13 @@ export function openMenu(anchor, items, { label } = {}) {
     }
   });
   (anchor.closest("dialog") ?? document.body).append(menu);
-  const box = anchor.getBoundingClientRect();
+  const box = point ? { top: point.y, bottom: point.y } : anchor.getBoundingClientRect();
   const width = menu.offsetWidth;
   const height = menu.offsetHeight;
-  menu.style.left = `${Math.max(8, Math.min(box.right - width, innerWidth - width - 8))}px`;
+  menu.style.left = `${Math.max(8, Math.min(point ? point.x : box.right - width, innerWidth - width - 8))}px`;
   menu.style.top = `${box.bottom + height + 8 > innerHeight ? Math.max(8, box.top - height - 4) : box.bottom + 4}px`;
   const away = (event) => {
-    if (event.type === "resize" || (!menu.contains(event.target) && !anchor.contains(event.target))) closeMenu({ refocus: false });
+    if (event.type === "resize" || (!menu.contains(event.target) && (point || !anchor.contains(event.target)))) closeMenu({ refocus: false });
   };
   document.addEventListener("pointerdown", away, true);
   globalThis.addEventListener?.("resize", away);

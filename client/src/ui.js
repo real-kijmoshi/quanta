@@ -71,7 +71,7 @@ import { setMode, toggleStickyTool } from "./canvas.js";
 import { addPage, goToPage, importPdf, insertImage, pages, printPages, TEMPLATES, templateDoc } from "./notebook.js";
 import { runCodeObject } from "./run.js";
 import { startPresentation } from "./present.js";
-import { closeMenu, closeModal, createDialog, openModal, trapTab } from "./dialog.js";
+import { closeMenu, openMenu, closeModal, createDialog, openModal, trapTab } from "./dialog.js";
 import { account } from "./account.js";
 import { icon } from "./icons.js";
 import { isNotebook } from "../../shared/document-kind.js";
@@ -128,6 +128,7 @@ export function mountUi() {
   mountDrop();
 
   on("board:opened", () => {
+    closeMenus();
     renderTopbar();
     renderComments();
     renderPages();
@@ -150,6 +151,7 @@ export function mountUi() {
     renderHistoryButtons();
   });
   on("selection:delete", deleteSelection);
+  on("canvas:menu", canvasMenu);
   let pagesTimer = null;
   on("doc:changed", () => {
     renderHistoryButtons();
@@ -689,6 +691,39 @@ function offerUndo(message) {
   dismissUndo = toast(message, "", { label: "Undo", run: () => {
     if (revert()) $("#canvasShell").focus({ preventScroll: true });
   } });
+}
+
+function duplicateSelection() {
+  if (inkSelection()) return duplicateInkSelection();
+  if (!app.selection.size) return;
+  const copies = duplicateObjects([...app.selection]);
+  select(copies.map(c => c.id));
+}
+
+function canvasMenu({ x, y, point }) {
+  if (!state.board || document.body.classList.contains("presenting")) return;
+  closeMenus();
+  const selection = inkSelection() || app.selection.size;
+  const single = !inkSelection() && app.selection.size === 1 ? object([...app.selection][0]) : null;
+  const add = (type, label, icon) => ({ label, icon, run: () => {
+    setMode("select");
+    createObjectAt(type, point);
+  } });
+  const items = selection ? [
+    single && ["note", "text", "math", "plot", "code", "shape"].includes(single.type) &&
+      { label: "Edit", icon: "edit", run: () => startEdit(single.id) },
+    { label: "Zoom to selection", icon: "fit", run: fitSelection },
+    { label: "Duplicate", icon: "duplicate", run: duplicateSelection },
+    "-",
+    { label: "Delete", icon: "trash", danger: true, run: deleteSelection },
+  ] : [
+    add("note", "Sticky note", "cards"), add("text", "Text", "edit"),
+    add("math", "Math card", "page"), add("code", "Code card", "code"),
+    add("frame", "Frame", "pages"), "-",
+    { label: "Find on board", icon: "list", run: () => openPanel("overviewPanel") },
+    { label: "Fit board", icon: "fit", run: fitBoard },
+  ];
+  openMenu($("#canvasShell"), items, { label: selection ? "Selection actions" : "Canvas actions", point: { x, y } });
 }
 
 function deleteSelection() {
@@ -1568,13 +1603,7 @@ function mountKeys() {
     }
     if (mod && event.key.toLowerCase() === "d") {
       event.preventDefault();
-      if (inkSelection()) {
-        duplicateInkSelection();
-        return;
-      }
-      if (!app.selection.size) return;
-      const copies = duplicateObjects([...app.selection]);
-      select(copies.map((c) => c.id));
+      duplicateSelection();
       return;
     }
     if (mod && event.key === "Enter") {

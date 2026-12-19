@@ -217,3 +217,11 @@ for (const zoom of [.5, 1, 2]) {
   f.call("selectInk(['ink']); removeStrokes = () => { lasso = null; }");
   assert.equal(f.call('deleteInkSelection()'), 1, 'synchronous selection cleanup cannot interrupt a delete');
 }
+
+{
+  const f = fixture('mouse');
+  f.call("setMode('note')");
+  f.pointer('Down', 40, 100, { button: 2, buttons: 2 });
+  f.pointer('Up', 40, 100, { button: 2, buttons: 0 });
+  assert.equal(f.call('drag'), null);
+}

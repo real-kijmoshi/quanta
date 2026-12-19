@@ -74,15 +74,24 @@ export function mountCanvas() {
   shell.addEventListener("pointerup", onPointerUp);
   shell.addEventListener("pointercancel", onPointerCancel);
   shell.addEventListener("dblclick", onDoubleClick);
-  shell.addEventListener("contextmenu", (event) => {
-    if (isInkTool(app.mode)) {
-      event.preventDefault();
-      return;
-    }
-    const node = event.target.closest(".obj");
-    if (!node) return;
+  shell.addEventListener("contextmenu", event => {
+    if (event.defaultPrevented || event.shiftKey || event.target.closest("button, a, input, textarea, select, .obj.editing, .toolbar, .obj-toolbar, .ink-bar, .zoom-bar, .tools-more")) return;
+    if (event.pointerType === "touch") return;
     event.preventDefault();
-    if (!app.selection.has(node.dataset.id)) select([node.dataset.id]);
+    if (event.pointerType === "pen" || drag) return;
+    const rect = shellRect();
+    const keyboard = !event.clientX && !event.clientY;
+    const x = keyboard ? rect.left + rect.width / 2 : event.clientX;
+    const y = keyboard ? rect.top + rect.height / 2 : event.clientY;
+    const point = screenToWorld(x, y);
+    const id = keyboard ? app.selection.values().next().value : event.target.closest(".obj")?.dataset.id;
+    const mixed = inkSelection() && (keyboard || lassoHitTest(point));
+    if (!mixed) {
+      clearInkSelection();
+      if (id && !app.selection.has(id)) select([id]);
+      if (!id) clearSelection();
+    }
+    emit("canvas:menu", { x, y, point });
   });
   // Safari pinch on trackpads.
   shell.addEventListener("gesturestart", (event) => event.preventDefault());
@@ -202,6 +211,7 @@ function interruptDrag() {
 function onPointerDown(event) {
   flushPointerMove();
   if (event.target.closest("button, select, input, a, .obj.editing, .obj-toolbar, .lasso-bar, .plot-sliders, .toolbar, .tools-more, .ink-bar, .zoom-bar")) return;
+  if (event.pointerType === "mouse" && event.button > 1) return;
   // Direct manipulation owns the camera; remote follow updates must not move
   // the board out from under an in-progress stroke or edit.
   stopFollowing();
@@ -253,7 +263,7 @@ function onPointerDown(event) {
     return;
   }
 
-  // A pen's barrel button (or right-click while inking) erases.
+  // A stylus barrel button or eraser tip temporarily erases.
   const erasing = isInkTool(app.mode) && (event.button === 5 || event.buttons === 32 || (event.button === 2 && event.pointerType === "pen"));
   if (isInkTool(app.mode) && (event.button === 0 || erasing)) {
     clearSelection();
