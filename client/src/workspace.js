@@ -4,10 +4,10 @@ import { isNotebook } from "../../shared/document-kind.js";
 import { $, $$, app, el, emit, identity, initials, on, peerStyle, prefs } from "./core.js";
 import { account } from "./account.js";
 import { objectList, state } from "./doc.js";
-import { createObjectAt, select } from "./objects.js";
+import { createObjectAt } from "./objects.js";
 import { setMode } from "./canvas.js";
-import { centerOn, fitBoard, screenToWorld, shellRect, view } from "./view.js";
-import { runCommand, toggleFollow, togglePanel } from "./ui.js";
+import { fitBoard, screenToWorld, shellRect } from "./view.js";
+import { jumpToCard, runCommand, toggleFollow, togglePanel } from "./ui.js";
 import { toggleStar } from "./sidebar.js";
 import { mountOverviewMap } from "./overview-map.js";
 import { searchableObjectText } from "../../shared/content-search.js";
@@ -176,10 +176,7 @@ function overviewRow(obj, query) {
   const symbol = obj.type === "frame" ? "▧" : obj.type === "code" ? "</>" : "▤";
   return el("button", { class: "overview-item", type: "button", dataset: { card: obj.id }, onclick: () => {
     togglePanel("overviewPanel");
-    setMode("select");
-    centerOn(obj.x + obj.w / 2, obj.y + obj.h / 2, Math.min(1.2, Math.max(view.zoom, 0.7)));
-    select([obj.id]);
-    $("#canvasShell").focus({ preventScroll: true });
+    jumpToCard(obj.id);
   } }, [el("span", { class: `overview-kind kind-${obj.type}`, text: symbol, "aria-hidden": "true" }), label]);
 }
 

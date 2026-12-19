@@ -61,6 +61,7 @@ import {
   inkSettings,
   setInk,
 } from "./ink.js";
+import { findCards, indexCards } from "./card-search.js";
 import { activeTheme, displayInk, setTheme } from "./theme.js";
 import { clearSelection, createObjectAt, moveSelection, PAPERS, select, selectAll, selectionBounds, startEdit, stopEdit, updateSelectionUI } from "./objects.js";
 import { setMode, toggleStickyTool } from "./canvas.js";
@@ -1142,7 +1143,20 @@ export function runCommand(id) {
   if (command) command.run();
 }
 
+export function jumpToCard(id) {
+  const card = object(id);
+  if (!card) return toast("This card is no longer on the board");
+  clearInkSelection();
+  setMode("select");
+  centerOn(card.x + card.w / 2, card.y + card.h / 2, Math.min(1.2, Math.max(view.zoom, 0.7)));
+  select([id]);
+  $("#canvasShell").focus({ preventScroll: true });
+}
+
 function mountPalette() {
+  let index;
+  on("doc:changed", () => { index = null; });
+  on("board:opened", () => { index = null; });
   const overlay = $("#palette");
   const input = $("#paletteInput");
   const list = $("#paletteList");
@@ -1191,8 +1205,12 @@ function mountPalette() {
     const tools = words.length
       ? Object.entries(TOOL_KEYS).filter(([, tool]) => has(`${tool} tool`, words)).map(([key, tool]) => ({ icon: "edit", label: `${tool[0].toUpperCase()}${tool.slice(1)} tool`, keys: key.toUpperCase(), run: () => setMode(tool) }))
       : [];
+    const cards = words.length ? findCards(index ??= indexCards(objectList()), words).map(card => ({
+      icon: ["image", "code", "comment", "portal"].includes(card.type) ? card.type : "cards",
+      label: card.label, hint: card.type, run: () => jumpToCard(card.id),
+    })) : [];
     const sections = words.length
-      ? [["Actions", commands], ["Boards", boards], ["Pages", frames], ["Tools", tools]]
+      ? [["Actions", commands], ["Boards", boards], ["On this board", cards], ["Pages", frames], ["Tools", tools]]
       : [["Recent boards", boards], ["Actions", commands]];
     items = [];
     const children = [];
@@ -1216,6 +1234,7 @@ function mountPalette() {
 
   input.addEventListener("input", render);
   input.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
     if (event.key === "Enter") {
       event.preventDefault();
       event.stopPropagation();
@@ -1236,7 +1255,7 @@ function mountPalette() {
   on("palette:open", () => {
     closeMenus();
     input.value = "";
-    openModal(overlay, { focus: input });
+    openModal(overlay, { focus: input, onClose: () => { index = null; } });
     render();
   });
 }

@@ -411,3 +411,18 @@ console.log('Dialog focus, theme default, sharing, labels, presence and missing-
   assert.equal(list.querySelectorAll('.overview-item').length, 150);
   console.log('Board overview pagination and transcript search passed');
 }
+
+{
+  const { indexCards, findCards } = await import('../client/src/card-search.js');
+  const index = indexCards([
+    { id: 'm', type: 'math', text: 'Energy and its kinetic component' },
+    { id: 'a', type: 'note', text: 'x'.repeat(250) + ' kinetic energy' },
+    { id: 'b', type: 'code', text: 'Kinetic\nenergy = 0.5 * m * v²' },
+    { id: 'f', type: 'frame', text: 'Kinetic energy' },
+    { id: 's', type: 'note', props: { recognizedText: 'Prędkość' } },
+  ]);
+  assert.deepEqual(findCards(index, ['kinetic', 'energy']).map(c => c.id), ['b', 'a', 'm']);
+  assert.match(findCards(index, ['kinetic', 'energy'])[1].label, /^….*kinetic energy/);
+  assert.equal(findCards(index, ['prędkość'])[0].id, 's');
+  assert.equal(findCards(index, ['energy'], 1).length, 1);
+}
