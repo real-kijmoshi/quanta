@@ -116,6 +116,7 @@ function canvasSection() {
   return [
     el("p", { class: "settings-group", text: "Layout" }),
     el("p", { class: "hint", text: "Create a Notebook from + New for pages and paper. Writing tools work in both notebooks and boards." }),
+    row("Align cards", "Snap to visible edges and centres as you drag. Hold Alt to move freely.", switchControl(prefs("cardAlignment", true), on => setPrefs("cardAlignment", on), "Align cards")),
     el("p", { class: "settings-group", text: "Toolbar" }),
     row("Position", "Dock the tools along the top or bottom, or down one side. Pen options follow them.", el("div", { class: "dock-choice" }, [
       choice(DOCKS, prefs("toolbarDock", "bottom"), (dock) => { setPrefs("toolbarDock", dock); preview.dataset.dock = dock; applyToolbarLayout(); }, "Toolbar position"),

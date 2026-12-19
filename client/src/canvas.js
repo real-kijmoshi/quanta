@@ -2,7 +2,8 @@
 // draw, erase, lasso, arrows. Stylus, mouse, and touch each get sensible
 // defaults: fingers pan while drawing (unless finger drawing is on), selection
 // tools work with any pointer, and two fingers always pinch-zoom.
-import { $, app, emit, on, toast } from "./core.js";
+import { alignmentTargets, snapAxis } from "./alignment.js";
+import { $, app, emit, on, prefs, toast } from "./core.js";
 import { beginGesture, endGesture, object, objectList, sendPresence, strokeList, updateObject, updateObjects } from "./doc.js";
 import { fromEndpoints, endpoints } from "./arrows.js";
 import { strokeHits, strokeInPolygon } from "./stroke.js";
@@ -35,7 +36,7 @@ import {
   toggleSelect,
   updateSelectionUI,
 } from "./objects.js";
-import { applyView, screenToWorld, shellRect, view, zoomAt, panBy } from "./view.js";
+import { applyView, screenToWorld, shellRect, view, viewportWorldRect, zoomAt, panBy } from "./view.js";
 import { inkCursor } from "./native-cursor.js";
 
 const CREATE_MODES = new Set(["note", "text", "code", "math", "plot", "shape", "frame", "comment", "arrow", "portal", "window"]);
@@ -48,10 +49,22 @@ let drag = null;
 const touches = new Map(); // pointerId -> {x, y}
 let pinch = null;
 let penSeen = false;
+let guideX, guideY;
+
+function showGuides(x, y) {
+  if (!guideX) return;
+  guideX.hidden = !x;
+  guideY.hidden = !y;
+  if (x) guideX.style.left = Math.round(x.line * view.zoom + view.x) + "px";
+  if (y) guideY.style.top = Math.round(y.line * view.zoom + view.y) + "px";
+}
 
 export function mountCanvas() {
   shell = $("#canvasShell");
   marquee = $("#marquee");
+  guideX = $("#guideX");
+  guideY = $("#guideY");
+  on("board:opened", () => showGuides());
   // Older open pages may still contain the retired DOM cursor after a reload.
   $("#drawCursor")?.remove();
 
@@ -174,6 +187,7 @@ function updatePinch() {
 
 /** Close any history group without treating an interrupted tap as a click. */
 function interruptDrag() {
+  showGuides();
   if (!drag) return;
   if (drag.kind === "ink") cancelStroke();
   if (["ink", "erase", "move", "resize", "arrow-end"].includes(drag.kind) || drag.created) endGesture();
@@ -328,7 +342,7 @@ function onPointerDown(event) {
         moved: false,
         originals: [...ids].map((objectId) => ({ ...object(objectId) })).filter((o) => o.id),
         pointerId: event.pointerId,
-        alt: event.altKey,
+        align: prefs("cardAlignment", true),
       };
       return;
     }
@@ -502,7 +516,15 @@ function onPointerMove(event) {
       if (Math.abs(dx) > Math.abs(dy)) dy = 0;
       else dx = 0;
     }
-    if (Math.abs(dx) + Math.abs(dy) > 1) drag.moved = true;
+    if (Math.hypot(dx, dy) * view.zoom > 3) drag.moved = true;
+    if (drag.align && drag.moved && !event.altKey) {
+      if (drag.guides === undefined) drag.guides = alignmentTargets(drag.originals, objectList(), viewportWorldRect());
+      const x = drag.guides && (!event.shiftKey || dx !== 0) && snapAxis(drag.guides.x, dx, view.zoom);
+      const y = drag.guides && (!event.shiftKey || dy !== 0) && snapAxis(drag.guides.y, dy, view.zoom);
+      if (x) dx = x.delta;
+      if (y) dy = y.delta;
+      showGuides(x, y);
+    } else showGuides();
     updateObjects(
       drag.originals.map((o) => o.id),
       (current) => {
@@ -590,6 +612,7 @@ function onPointerUp(event) {
   if (!drag || (drag.pointerId != null && drag.pointerId !== event.pointerId)) return;
   shell.classList.remove("panning");
   const current = drag;
+  showGuides();
   drag = null;
 
   if (current.kind === "ink") {

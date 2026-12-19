@@ -1255,6 +1255,7 @@ const SHORTCUTS = [
   ["Double-click", "Edit a card"],
   ["Enter / Esc", "Edit the selected card / stop editing"],
   ["Ctrl+Enter", "Run the selected code card"],
+  ["Drag a card", "Shift locks an axis · Alt bypasses alignment"],
   ["Drag empty space", "Marquee select · Shift adds"],
   ["Arrows", "Nudge selection · Shift for 10×"],
   ["Ctrl+D · Ctrl+C/X/V", "Duplicate · copy, cut, paste"],

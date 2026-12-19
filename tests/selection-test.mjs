@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { alignmentTargets, snapAxis } from '../client/src/alignment.js';
 import { pointInPolygon, strokeBounds, strokeHits, strokeInPolygon } from '../client/src/stroke.js';
 
 const canvas = readFileSync(new URL('../client/src/canvas.js', import.meta.url), 'utf8');
@@ -18,7 +19,8 @@ function fixture(pointerType, zoom = 1) {
   const patch = (records, ids, update) => ids.forEach(id => { records[id] = { ...records[id], ...update(records[id]) }; });
   const shell = { classList: { add() {}, remove() {}, toggle() {} }, dataset: {}, style: { setProperty() {} }, setPointerCapture() {}, focus() {} };
   const context = vm.createContext({
-    app, view, state: { board }, lasso: null, hidden: new Set(),
+    app, view, alignmentTargets, snapAxis, prefs: (_, fallback) => fallback,
+    viewportWorldRect: () => ({ x: 0, y: 0, r: 1000, b: 800 }), state: { board }, lasso: null, hidden: new Set(),
     object, objectList: () => Object.values(board.objects), strokeList: () => Object.values(board.strokes),
     objectAt: point => Object.values(board.objects).find(o => point.x >= o.x && point.x <= o.x + o.w && point.y >= o.y && point.y <= o.y + o.h),
     strokeBounds, strokeHits, strokeInPolygon, pointInPolygon,
@@ -176,4 +178,17 @@ console.log('Selection regressions passed: mouse, pen, and touch at three zoom l
   f.call('inkSettings.fingerDrawsChosen = true');
   f.pointer('Down', 30, 30);
   assert.equal(f.call('drag.kind'), 'ink', 'an explicit finger drawing preference is honored');
+}
+
+for (const zoom of [.5, 1, 2]) {
+  const f = fixture('mouse', zoom);
+  f.board.objects.target = { id: 'target', type: 'note', x: 300, y: 250, w: 40, h: 50 };
+  f.pointer('Down', 120, 35);
+  f.pointer('Move', 310 - 4 / zoom, 130);
+  assert.equal(f.board.objects.card.x, 300, 'snap within four screen pixels');
+  f.pointer('Move', 310 - 4 / zoom, 130, { altKey: true });
+  assert.equal(f.board.objects.card.x, 300 - 4 / zoom, 'Alt bypasses alignment');
+  f.pointer('Move', 310 - 4 / zoom, 130, { shiftKey: true });
+  assert.equal(f.board.objects.card.y, 20, 'Shift keeps the original axis');
+  f.pointer('Up', 310, 130);
 }

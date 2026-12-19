@@ -703,3 +703,7 @@ body.presenting .canvas-grid { opacity: .4; }
 [data-theme="studio"] .notes-mode .canvas-shell { background: var(--canvas-paper); }
 [data-theme="studio"] .writing-guides { background-image: linear-gradient(#b0bd7a22 1px, transparent 1px); }
 [data-theme="studio"] .writing-guides[data-guide="grid"] { background-image: linear-gradient(#b0bd7a22 1px, transparent 1px), linear-gradient(90deg, #b0bd7a22 1px, transparent 1px); }
+
+.alignment-guide { position: absolute; z-index: 6; pointer-events: none; background: var(--blue); }
+#guideX { top: 0; bottom: 0; width: 1px; }
+#guideY { left: 0; right: 0; height: 1px; }
