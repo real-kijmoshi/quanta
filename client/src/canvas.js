@@ -153,11 +153,11 @@ function updatePinch() {
   applyView();
 }
 
-/** Abandon whatever a first finger started when a second finger lands. */
-function abortDragForPinch() {
+/** Close any history group without treating an interrupted tap as a click. */
+function interruptDrag() {
   if (!drag) return;
   if (drag.kind === "ink") cancelStroke();
-  else if (drag.kind === "erase" || drag.kind === "move" || drag.kind === "resize" || drag.kind === "arrow-end") endGesture();
+  if (["ink", "erase", "move", "resize", "arrow-end"].includes(drag.kind) || drag.created) endGesture();
   else if (drag.kind === "lasso") endLasso();
   else if (drag.kind === "marquee") marquee.hidden = true;
   drag = null;
@@ -172,12 +172,22 @@ function onPointerDown(event) {
   // Direct manipulation owns the camera; remote follow updates must not move
   // the board out from under an in-progress stroke or edit.
   stopFollowing();
-  if (event.pointerType === "pen") penSeen = true;
+  // A palm cannot take ownership of an active stylus stroke. A pen landing
+  // during a touch gesture takes over without leaving a stale pinch behind.
+  if (drag && !touches.has(drag.pointerId)) return;
+  if (event.pointerType === "pen") {
+    penSeen = true;
+    if (touches.size) {
+      interruptDrag();
+      touches.clear();
+      pinch = null;
+    }
+  } else if (event.pointerType !== "touch" && touches.size) return;
 
   if (event.pointerType === "touch") {
     touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (touches.size === 2) {
-      abortDragForPinch();
+      interruptDrag();
       startPinch();
       return;
     }
@@ -542,30 +552,24 @@ function onPointerMove(event) {
 
 // ----------------------------------------------------------------- pointerup
 
+function releaseTouch(event) {
+  if (event.pointerType !== "touch" || !touches.delete(event.pointerId) || !pinch) return false;
+  if (touches.size < 2) pinch = null;
+  else startPinch();
+  return true;
+}
+
 function onPointerCancel(event) {
   flushPointerMove();
-  touches.delete(event.pointerId);
-  if (touches.size < 2) pinch = null;
-  if (drag?.kind === "ink" && drag.pointerId === event.pointerId) {
-    cancelStroke();
-    endGesture();
-    drag = null;
-    return;
-  }
-  onPointerUp(event);
+  if (releaseTouch(event)) return;
+  if (drag?.pointerId === event.pointerId) interruptDrag();
 }
 
 function onPointerUp(event) {
   flushPointerMove();
-  if (event.pointerType === "touch") {
-    touches.delete(event.pointerId);
-    if (pinch) {
-      if (touches.size < 2) pinch = null;
-      return;
-    }
-  }
-  shell.classList.remove("panning");
+  if (releaseTouch(event)) return;
   if (!drag || (drag.pointerId != null && drag.pointerId !== event.pointerId)) return;
+  shell.classList.remove("panning");
   const current = drag;
   drag = null;
 

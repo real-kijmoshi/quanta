@@ -113,3 +113,36 @@ console.log('Selection regressions passed: mouse, pen, and touch at three zoom l
   f.call("selectInk(Array(160000).fill('ink')); fitSelection()");
   assert.equal(f.call('fitted.r'), strokeBounds(f.board.strokes.ink).r);
 }
+
+{
+  const f = fixture('touch');
+  f.call(`
+    let depth = 0, cancelled = 0, finished = 0;
+    beginGesture = () => depth++;
+    endGesture = () => depth--;
+    function beginStroke() {}
+    function cancelStroke() { cancelled++; }
+    function extendStroke() {}
+    function endStroke() { finished++; }
+    inkSettings.fingerDraws = true;
+    setMode('pen');
+  `);
+  f.pointer('Down', 10, 10);
+  f.pointer('Down', 20, 20, { pointerId: 2 });
+  assert.equal(f.call('cancelled'), 1);
+  assert.equal(f.call('depth'), 0, 'pinching ends the interrupted drawing gesture');
+  f.pointer('Up', 20, 20, { pointerId: 2 });
+  f.pointer('Up', 10, 10);
+  f.pointer('Down', 30, 30, { pointerType: 'pen', pointerId: 3 });
+  f.pointer('Down', 10, 10);
+  f.pointer('Down', 20, 20, { pointerId: 2 });
+  f.pointer('Up', 30, 30, { pointerType: 'pen', pointerId: 3 });
+  assert.equal(f.call('finished'), 1, 'palm touches leave the active stylus stroke alone');
+  assert.equal(f.call('depth'), 0);
+  f.pointer('Up', 10, 10);
+  f.pointer('Up', 20, 20, { pointerId: 2 });
+  f.call("setMode('note')");
+  f.pointer('Down', 20, 20);
+  f.pointer('Cancel', 20, 20);
+  assert.equal(f.call('drag'), null, 'cancelling a tap creates no card');
+}
