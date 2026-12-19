@@ -26,6 +26,9 @@ import {
 } from "./core.js";
 import {
   addObject,
+  addStrokes,
+  insertCopies,
+  transact,
   boardSettings,
   canRedo,
   canUndo,
@@ -54,6 +57,7 @@ import {
   HIGHLIGHT_COLORS,
   INK_COLORS,
   inkSelection,
+  selectInk,
   inkSettings,
   setInk,
 } from "./ink.js";
@@ -73,7 +77,7 @@ import { openDefaultBoard } from "./screens.js";
 import { folderPicker } from "./folders.js";
 
 export { switchBoard };
-import { centerOn, fitBoard, fitRect, screenToWorld, setZoom, shellRect, view, zoomBy } from "./view.js";
+import { centerOn, contentBounds, viewportWorldRect, fitBoard, fitRect, screenToWorld, setZoom, shellRect, view, zoomBy } from "./view.js";
 
 const TOOL_KEYS = {
   v: "select",
@@ -95,7 +99,7 @@ const TOOL_KEYS = {
   w: "window",
 };
 
-let clipboard = [];
+let clipboard = null;
 
 export function mountUi() {
   let cacheWarningShown = false;
@@ -1237,12 +1241,36 @@ function pastePoint() {
 }
 
 function mountClipboard() {
+  for (const action of ["copy", "cut"]) document.addEventListener(action, event => {
+    if (!state.board || !event.clipboardData || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+    if (event.target.closest("input, textarea, select, [contenteditable=true]") || window.getSelection()?.toString()) return;
+    const mixed = inkSelection();
+    const objects = [...(mixed?.objectIds ?? app.selection)].map(object).filter(Boolean);
+    const strokes = (mixed?.strokeIds ?? []).map(id => state.board.strokes[id]).filter(Boolean);
+    if (!objects.length && !strokes.length) return;
+    const text = objects.map(o => o.text).filter(Boolean).join("\n\n") || (strokes.length ? "(quanta ink)" : "(quanta cards)");
+    const token = uid("clip");
+    clipboard = structuredClone({ objects, strokes, text, token });
+    event.clipboardData.setData("text/plain", text);
+    // Only the local tab retains the structured data. Other apps get plain text.
+    event.clipboardData.setData("application/x-quanta-selection", token);
+    event.preventDefault();
+    if (action === "cut") {
+      if (mixed) deleteInkSelection();
+      else {
+        removeObjects([...app.selection]);
+        clearSelection();
+      }
+    }
+    const count = objects.length + strokes.length;
+    toast(`${count} item${count === 1 ? "" : "s"} ${action === "cut" ? "cut" : "copied"}`);
+  });
   document.addEventListener("pointermove", (event) => {
     app.pointer = { x: event.clientX, y: event.clientY };
   });
   document.addEventListener("paste", async (event) => {
     if (document.querySelector("dialog[open]")) return;
-    if (event.target.matches("input, textarea")) return;
+    if (!state.board || event.defaultPrevented || event.target.closest("input, textarea, select, [contenteditable=true]")) return;
     const items = [...(event.clipboardData?.items ?? [])];
     const files = items.filter((item) => item.kind === "file").map((item) => item.getAsFile()).filter(Boolean);
     const at = pastePoint();
@@ -1252,26 +1280,50 @@ function mountClipboard() {
       return;
     }
     const text = event.clipboardData?.getData("text/plain");
-    if (text && clipboard.length && text === clipboard.text) return pasteObjects();
+    const token = event.clipboardData?.getData("application/x-quanta-selection");
+    if (clipboard && (token ? token === clipboard.token : text === clipboard.text)) {
+      event.preventDefault();
+      return pasteObjects();
+    }
     if (text) {
       const looksLikeCode = /[;{}]\s*$|^\s*(def |import |from |const |let |function |class )/m.test(text) && text.includes("\n");
       const obj = looksLikeCode
         ? createObjectAt("code", at, { text, lang: /^\s*(def |import |from |print\()/m.test(text) ? "python" : "javascript", edit: false })
         : addObject({ type: text.length > 160 ? "text" : "note", x: at.x - 110, y: at.y - 85, text, props: text.length > 160 ? {} : { color: "yellow" } });
       select([obj.id]);
-    } else if (clipboard.length) pasteObjects();
+    }
   });
 }
 
 function pasteObjects() {
-  const copies = clipboard.map((source) => addObject({ ...structuredClone(source), id: uid(source.type.slice(0, 2)), x: source.x + 36, y: source.y + 36 }));
-  clipboard = copies.map((c) => structuredClone(c));
-  clipboard.text = copiedText(clipboard);
-  select(copies.map((c) => c.id));
-  toast(`Pasted ${copies.length} card${copies.length === 1 ? "" : "s"}`);
+  const bounds = contentBounds(clipboard.objects, clipboard.strokes);
+  const viewport = viewportWorldRect();
+  const x = (bounds.x + bounds.r) / 2, y = (bounds.y + bounds.b) / 2;
+  let dx = 36, dy = 36;
+  if (x + dx < viewport.x || x + dx > viewport.r || y + dy < viewport.y || y + dy > viewport.b) {
+    const at = pastePoint();
+    dx = Math.round(at.x - x);
+    dy = Math.round(at.y - y);
+  }
+  const strokes = clipboard.strokes.map(source => ({
+    ...structuredClone(source), id: uid("ink"), createdAt: Date.now(),
+    points: source.points.map(([x, y, ...rest]) => [x + dx, y + dy, ...rest]),
+  }));
+  let objects = [];
+  transact(() => {
+    if (clipboard.objects.length) objects = insertCopies(clipboard.objects, dx, dy);
+    if (strokes.length) addStrokes(strokes);
+  });
+  clipboard = { ...clipboard, ...structuredClone({ objects, strokes }) };
+  setMode("select");
+  clearInkSelection();
+  clearSelection();
+  const ids = objects.map(o => o.id);
+  if (strokes.length) selectInk(strokes.map(s => s.id), ids);
+  else select(ids);
+  const count = objects.length + strokes.length;
+  toast(`Pasted ${count} item${count === 1 ? "" : "s"}`);
 }
-
-const copiedText = (objects) => objects.map((o) => o.text).filter(Boolean).join("\n\n") || "(quanta cards)";
 
 async function addFiles(files, at) {
   let offset = 0;
@@ -1407,18 +1459,6 @@ function mountKeys() {
       if (!app.selection.size) return;
       const copies = duplicateObjects([...app.selection]);
       select(copies.map((c) => c.id));
-      return;
-    }
-    if (mod && ["c", "x"].includes(event.key.toLowerCase())) {
-      if (!app.selection.size) return;
-      clipboard = [...app.selection].map((id) => structuredClone(object(id))).filter(Boolean);
-      clipboard.text = copiedText(clipboard);
-      copyText(clipboard.text);
-      if (event.key.toLowerCase() === "x") {
-        removeObjects([...app.selection]);
-        clearSelection();
-      }
-      toast(`${clipboard.length} card${clipboard.length === 1 ? "" : "s"} ${event.key.toLowerCase() === "x" ? "cut" : "copied"}`);
       return;
     }
     if (mod && event.key === "Enter") {

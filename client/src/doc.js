@@ -229,17 +229,19 @@ export function removeObjects(ids) {
 }
 
 export function duplicateObjects(ids, offset = 32) {
+  return insertCopies([...ids].map(object).filter(Boolean), offset, offset);
+}
+
+export function insertCopies(sources, dx, dy) {
   const copies = [];
   const idMap = new Map();
   transact(() => {
-    for (const id of ids) {
-      const source = object(id);
-      if (!source) continue;
+    for (const source of sources) {
       const copy = structuredClone(source);
       copy.id = uid(copy.type.slice(0, 2));
-      idMap.set(id, copy.id);
-      copy.x += offset;
-      copy.y += offset;
+      idMap.set(source.id, copy.id);
+      copy.x += dx;
+      copy.y += dy;
       copy.createdAt = copy.updatedAt = Date.now();
       copies.push(copy);
     }

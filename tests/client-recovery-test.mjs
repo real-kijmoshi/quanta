@@ -136,6 +136,27 @@ expectHistory('redo', true, false, 'third');
 historyEvents.length = 0;
 assert.equal(vm.runInContext('redo()', context), false);
 assert.deepEqual(historyEvents, [], 'an empty redo stack must not emit changes');
+// A mixed paste reconnects copied endpoints, detaches missing ones and undoes as one gesture.
+vm.runInContext(`
+  const originals = [
+    { id: 'a', type: 'note', x: 10, y: 30, props: {} },
+    { id: 'b', type: 'text', x: 80, y: 40, props: {} },
+    { id: 'c', type: 'arrow', x: 20, y: 40, props: { from: 'a', to: 'b' } },
+  ];
+  transact(() => {
+    insertCopies(originals, 24, 50);
+    addStrokes([{ id: 'ink_copy', points: [[34, 80, 0.6]] }]);
+  });
+`, context);
+assert.equal(vm.runInContext('object("ar_new").props.from', context), 'no_new');
+assert.equal(vm.runInContext('object("ar_new").props.to', context), 'te_new');
+assert.equal(vm.runInContext('object("no_new").y', context), 80);
+assert.equal(vm.runInContext('originals[2].props.from', context), 'a');
+assert.equal(vm.runInContext('undo(); objectList().length', context), 1);
+assert.equal(vm.runInContext('strokeList().length', context), 0);
+assert.equal(vm.runInContext('insertCopies(originals.slice(1), 0, 0)[1].props.from', context), null);
+vm.runInContext('undo()', context);
+
 // A rename made while the server is down is queued, not dropped: it survives a
 // reconnect, is persisted, and the client never says "Saved" while it is pending.
 const run = code => vm.runInContext(code, context);
