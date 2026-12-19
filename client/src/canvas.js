@@ -96,6 +96,25 @@ export function applyCursor() {
 
 function onWheel(event) {
   if (event.target.closest(".obj.editing textarea, .plot-sliders")) return;
+  const controls = event.target.closest(".toolbar, .obj-toolbar, .ink-bar, .tools-more, .zoom-bar");
+  if (controls) {
+    // A conventional wheel can also reach the end of a horizontal tool strip.
+    if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.deltaX &&
+        controls.scrollWidth > controls.clientWidth && controls.scrollHeight <= controls.clientHeight) {
+      event.preventDefault();
+      controls.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+    }
+    return;
+  }
+  if (!event.ctrlKey && !event.metaKey) {
+    const card = event.target.closest(".math-view, .math-results, .obj-output, .rich");
+    if (card) {
+      const horizontal = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      const inner = event.target.closest(".mexpr, .tex-block, pre");
+      if (horizontal && inner && inner.scrollWidth > inner.clientWidth) return;
+      if (horizontal ? card.scrollWidth > card.clientWidth : card.scrollHeight > card.clientHeight) return;
+    }
+  }
   event.preventDefault();
   const factor = Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0025));
   zoomAt(view.zoom * factor, event.clientX, event.clientY);

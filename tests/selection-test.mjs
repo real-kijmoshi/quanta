@@ -146,3 +146,21 @@ console.log('Selection regressions passed: mouse, pen, and touch at three zoom l
   f.pointer('Cancel', 20, 20);
   assert.equal(f.call('drag'), null, 'cancelling a tap creates no card');
 }
+
+{
+  const f = fixture('mouse');
+  f.call(`
+    let zooms = 0;
+    function zoomAt() { zooms++; }
+    const strip = { scrollWidth: 700, clientWidth: 320, scrollHeight: 50, clientHeight: 50, scrollLeft: 0 };
+    const math = { scrollHeight: 900, clientHeight: 200 };
+    function wheel(region, ctrlKey = false) {
+      onWheel({ target: { closest: selectors => selectors.includes(region) ? (region === ".toolbar" ? strip : math) : null },
+        deltaX: 0, deltaY: 100, deltaMode: 0, ctrlKey, preventDefault() {} });
+    }
+  `);
+  assert.equal(f.call("wheel('.toolbar'); strip.scrollLeft"), 100);
+  assert.equal(f.call("wheel('.math-view'); zooms"), 0, 'scrolling long content does not zoom');
+  assert.equal(f.call("wheel('.math-view', true); zooms"), 1, 'pinch zoom stays available over long content');
+  assert.equal(f.call("wheel('.canvas-shell'); zooms"), 2);
+}
