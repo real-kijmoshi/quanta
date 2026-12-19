@@ -497,7 +497,7 @@ export async function deleteFolder(id) {
 
 export async function searchBoards(query, limit = 40, allowedIds = null) {
   const q = String(query || "").toLowerCase().trim();
-  if (!q) return [];
+  if (!q || limit <= 0) return [];
   const index = await listWorkspace();
   const hits = [];
   for (const row of index.boards) {
@@ -506,11 +506,12 @@ export async function searchBoards(query, limit = 40, allowedIds = null) {
     if (!doc) continue;
     if (doc.name.toLowerCase().includes(q)) {
       hits.push({ boardId: doc.id, boardName: doc.name, kind: "board", text: doc.name });
+      if (hits.length >= limit) return hits;
     }
     for (const obj of Object.values(doc.objects)) {
       const text = searchableObjectText(obj);
-      if (text.toLowerCase().includes(q)) {
-        const match = text.toLowerCase().indexOf(q);
+      const match = text.toLowerCase().indexOf(q);
+      if (match >= 0) {
         hits.push({ boardId: doc.id, boardName: doc.name, kind: obj.type, objectId: obj.id, text: text.slice(Math.max(0, match - 40), Math.max(0, match - 40) + 160) });
       }
       if (hits.length >= limit) return hits;

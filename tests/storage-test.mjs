@@ -23,6 +23,10 @@ try {
   assert.equal(await readFile(broken, 'utf8'), '{bad');
 
   await store.init();
+  await store.createBoard({ name: "Search fixture A" });
+  await store.createBoard({ name: "Search fixture B" });
+  assert.equal((await store.searchBoards("Search fixture", 1)).length, 1, "empty boards count toward the search limit");
+  assert.deepEqual(await store.searchBoards("Search fixture", 0), []);
   await assert.rejects(lockWorkspace(join(work, 'data')), /already open/, 'a second process cannot open the same workspace');
   const board = await store.createBoard({ name: 'Durability and recovery' });
   const entity = i => ({ id: `n_${i}`, type: 'note', x: i, y: 0, w: 100, h: 80, text: String(i), updatedAt: Date.now() + i });

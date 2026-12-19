@@ -16,6 +16,8 @@ const ink = { id: "ink", size: 2, points: [[40, 40, .2], [60, 60, .8]] };
 assert.deepEqual(notebookPages([p2, card, p1]).map((p) => p.id), ["p1", "p2"]);
 assert.equal(pageMatches(p1, [card], "NEWTON"), true);
 assert.equal(pageMatches({ ...p1, props: { ...p1.props, pdfText: "angular momentum" } }, [], "momentum"), true);
+assert.equal(pageMatches(p1, [{ ...card, props: { audioClips: {} } }], "Newton"), true);
+assert.equal(pageMatches({ ...p1, props: { ...p1.props, audioClips: [null, { transcript: "Gravity" }] } }, [], "gravity"), true);
 assert.equal(pageMatches(p2, [card], "Newton"), false);
 assert.deepEqual(translatePoints(ink.points, 100, 20), [[140, 60, .2], [160, 80, .8]]);
 assert.deepEqual(ink.points, [[40, 40, .2], [60, 60, .8]], "translations preserve source points");
