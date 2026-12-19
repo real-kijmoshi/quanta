@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { alignmentTargets, snapAxis } from '../client/src/alignment.js';
+import { alignmentTargets, arrangeCards, snapAxis } from '../client/src/alignment.js';
 import { pointInPolygon, strokeBounds, strokeHits, strokeInPolygon } from '../client/src/stroke.js';
 
 const canvas = readFileSync(new URL('../client/src/canvas.js', import.meta.url), 'utf8');
@@ -191,4 +191,23 @@ for (const zoom of [.5, 1, 2]) {
   f.pointer('Move', 310 - 4 / zoom, 130, { shiftKey: true });
   assert.equal(f.board.objects.card.y, 20, 'Shift keeps the original axis');
   f.pointer('Up', 310, 130);
+}
+
+{
+  const cards = [
+    { id: 'a', x: 90, y: 1, w: 40, h: 60 },
+    { id: 'b', x: 1, y: 2, w: 180, h: 40 },
+    { id: 'c', x: 3, y: 3, w: 50, h: 50 },
+    { id: 'd', x: 50, y: 4, w: 50, h: 40 },
+    { id: 'locked', x: -40, y: 12, w: 80, h: 80, props: { locked: true } },
+    { id: 'page', type: 'frame', x: -100, y: -100, w: 700, h: 900 },
+  ];
+  const grid = arrangeCards(cards, 'grid');
+  assert.equal(grid.size, 4);
+  assert.deepEqual(grid.get('a'), { x: 205, y: 1 });
+  assert.deepEqual(grid.get('d'), { x: 205, y: 85 });
+  assert.deepEqual(arrangeCards(cards, 'right').get('a'), { x: 141 });
+  assert.deepEqual(arrangeCards(cards, 'row').get('c'), { x: 205, y: 1 });
+  assert.deepEqual(arrangeCards(cards, 'column').get('b'), { x: 1, y: 85 });
+  assert.equal(cards[0].x, 90);
 }

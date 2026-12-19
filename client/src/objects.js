@@ -1,6 +1,7 @@
 // Board objects: DOM rendering, text editing, selection, and the selection
 // toolbar. Geometry lives in the document; this module only reflects it.
 import { $, app, el, emit, on, peerStyle, relativeTime, toast } from "./core.js";
+import { arrangeCards, movableCards } from "./alignment.js";
 import { icon } from "./icons.js";
 import {
   addObject,
@@ -768,6 +769,22 @@ function toolbarContent(items) {
   const only = (type) => types.size === 1 && types.has(type);
   const group = (children) => el("div", { class: "tb-group" }, children);
 
+  if (movableCards(items).length > 1) {
+    const arrange = el("select", { class: "tb-btn arrange-cards", "aria-label": "Arrange unlocked cards" }, [
+      el("option", { value: "", disabled: true, selected: true, text: "Arrange…" }),
+      el("optgroup", { label: "Layout" }, [["grid", "Grid"], ["row", "Row"], ["column", "Column"]]
+        .map(([value, text]) => el("option", { value, text }))),
+      el("optgroup", { label: "Align" }, [["left", "Left"], ["center", "Centre"], ["right", "Right"],
+        ["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]].map(([value, text]) => el("option", { value, text }))),
+    ]);
+    arrange.addEventListener("change", () => {
+      const patches = arrangeCards([...app.selection].map(object).filter(Boolean), arrange.value);
+      arrange.value = "";
+      updateObjects([...patches.keys()], o => patches.get(o.id));
+      $("#canvasShell").focus({ preventScroll: true });
+    });
+    parts.push(group([arrange]));
+  }
   if (types.has("note") || types.has("shape")) {
     parts.push(group(NOTE_COLORS.map((color) => el("button", { class: "swatch", dataset: { act: "color", value: color, color }, title: color, "aria-label": `${color} colour`, type: "button" }))));
   }

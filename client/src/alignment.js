@@ -45,3 +45,54 @@ export function snapAxis({ anchors, targets }, delta, zoom) {
   }
   return nearest;
 }
+
+export function movableCards(items) {
+  return items.filter(o => !o.props?.locked && o.type !== "frame" && o.type !== "arrow");
+}
+
+// Preserve dimensions and reading order. Pack rows and columns with a visible
+// gutter even when the cards started out on top of one another.
+export function arrangeCards(items, action) {
+  const cards = movableCards(items);
+  const patches = new Map();
+  if (cards.length < 2) return patches;
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const o of cards) {
+    left = Math.min(left, o.x);
+    top = Math.min(top, o.y);
+    right = Math.max(right, o.x + o.w);
+    bottom = Math.max(bottom, o.y + o.h);
+  }
+  if (["row", "column", "grid"].includes(action)) {
+    const columns = action === "row" ? cards.length : action === "column" ? 1 : Math.ceil(Math.sqrt(cards.length));
+    const ordered = cards.sort(action === "row" ? (a, b) => a.x - b.x : (a, b) => a.y - b.y || a.x - b.x);
+    const rows = [];
+    const widths = Array(columns).fill(0);
+    for (let i = 0; i < ordered.length; i += columns) {
+      const row = ordered.slice(i, i + columns);
+      if (action === "grid") row.sort((a, b) => a.x - b.x);
+      for (const [j, card] of row.entries()) widths[j] = Math.max(widths[j], card.w);
+      rows.push(row);
+    }
+    let y = top;
+    for (const row of rows) {
+      let x = left, height = 0;
+      for (const [j, o] of row.entries()) {
+        patches.set(o.id, { x, y });
+        x += widths[j] + 24;
+        height = Math.max(height, o.h);
+      }
+      y += height + 24;
+    }
+  } else {
+    for (const o of cards) {
+      if (action === "left") patches.set(o.id, { x: left });
+      if (action === "center") patches.set(o.id, { x: (left + right - o.w) / 2 });
+      if (action === "right") patches.set(o.id, { x: right - o.w });
+      if (action === "top") patches.set(o.id, { y: top });
+      if (action === "middle") patches.set(o.id, { y: (top + bottom - o.h) / 2 });
+      if (action === "bottom") patches.set(o.id, { y: bottom - o.h });
+    }
+  }
+  return patches;
+}

@@ -423,6 +423,7 @@ body.compact-tools .toolbar .tool { width: 40px; height: 40px; }
 .tb-group { display: flex; gap: 3px; align-items: center; }
 .tb-group + .tb-group { border-left: 1px solid var(--line-soft); padding-left: 5px; margin-left: 2px; }
 .tb-btn { min-width: 28px; height: 28px; padding: 0 7px; border-radius: var(--radius-sm); font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
+.tb-btn.arrange-cards { cursor: pointer; background: var(--sunken); color: var(--ink); }
 .tb-btn:hover { background: var(--hover); color: var(--ink); }
 .tb-btn.tb-icon { display: inline-grid; place-items: center; width: 30px; padding: 0; }
 .tb-btn.tb-icon .icon { width: 16px; height: 16px; }
