@@ -100,7 +100,18 @@ export function mountToolbar() {
   });
   sized.observe(bar);
   const shell = bar.closest(".canvas-shell");
-  if (shell) sized.observe(shell);
+  if (shell) {
+    sized.observe(shell);
+    // Keep contextual tools inside the canvas without measuring on every pan.
+    const actionSizes = new ResizeObserver(entries => {
+      for (const { target } of entries) {
+        if (target.hidden) continue;
+        target.style.setProperty("--half-width", target.offsetWidth / 2 + "px");
+        target.style.setProperty("--bar-height", target.offsetHeight + "px");
+      }
+    });
+    for (const actions of shell.querySelectorAll(".obj-toolbar")) actionSizes.observe(actions);
+  }
   on("mode", markMore);
   phone?.addEventListener("change", applyLayout);
   applyLayout();

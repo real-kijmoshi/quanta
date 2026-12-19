@@ -5,6 +5,7 @@
 // Three canvases: highlighter ink (multiply-blended so text shows through, like
 // a real marker), pen ink, and a live layer painted on input for the stroke
 // being drawn, the lasso, and other people's in-progress strokes.
+import { icon } from "./icons.js";
 import { stabilizePoint } from "./writing-model.js";
 import { $, app, el, emit, on, prefs, setPrefs, uid } from "./core.js";
 import { displayInk, drawnTheme } from "./theme.js";
@@ -478,22 +479,22 @@ export function clearInkSelection() {
 }
 
 function selectionBox() {
-  const boxes = [];
+  let x = Infinity, y = Infinity, r = -Infinity, b = -Infinity;
+  function include(box) {
+    x = Math.min(x, box.x);
+    y = Math.min(y, box.y);
+    r = Math.max(r, box.r);
+    b = Math.max(b, box.b);
+  }
   for (const id of lasso.strokeIds) {
     const stroke = state.board.strokes[id];
-    if (stroke) boxes.push(strokeBounds(stroke));
+    if (stroke) include(strokeBounds(stroke));
   }
   for (const id of lasso.objectIds) {
     const o = object(id);
-    if (o) boxes.push({ x: o.x, y: o.y, r: o.x + o.w, b: o.y + o.h });
+    if (o) include({ x: o.x, y: o.y, r: o.x + o.w, b: o.y + o.h });
   }
-  if (!boxes.length) return null;
-  return {
-    x: Math.min(...boxes.map((b) => b.x)),
-    y: Math.min(...boxes.map((b) => b.y)),
-    r: Math.max(...boxes.map((b) => b.r)),
-    b: Math.max(...boxes.map((b) => b.b)),
-  };
+  return x === Infinity ? null : { x, y, r, b };
 }
 
 function refreshLassoBounds() {
@@ -689,6 +690,7 @@ function mountLassoBar() {
       el("button", { class: "ink-color small", style: `--ink:${displayInk(color)}`, title: "Recolour ink", dataset: { act: "color", color }, type: "button" }),
     )),
     el("div", { class: "tb-group" }, [
+      el("button", { class: "tb-btn tb-icon", dataset: { act: "fit" }, type: "button", title: "Zoom to selection (Shift+2)", "aria-label": "Zoom to selection" }, [icon("fit")]),
       el("button", { class: "tb-btn", dataset: { act: "recognize" }, type: "button", title: "Convert selected handwriting to text", text: "To text" }),
       el("button", { class: "tb-btn", dataset: { act: "duplicate" }, type: "button", title: "Duplicate (Ctrl+D)", text: "Duplicate" }),
       el("button", { class: "tb-btn danger", dataset: { act: "delete" }, type: "button", title: "Delete (Del)", text: "Delete" }),
@@ -701,6 +703,7 @@ function mountLassoBar() {
     if (button.dataset.act === "color") {
       updateStrokes(lasso.strokeIds, (s) => (s.tool === "highlighter" ? {} : { color: button.dataset.color }));
     } else if (button.dataset.act === "recognize") emit("notes:recognize");
+    else if (button.dataset.act === "fit") emit("selection:fit");
     else if (button.dataset.act === "duplicate") duplicateInkSelection();
     else if (button.dataset.act === "delete") deleteInkSelection();
   });
@@ -713,8 +716,8 @@ function positionLassoBar() {
   lassoBar.hidden = !show;
   if (!show) return;
   const b = lasso.bounds;
-  lassoBar.style.left = `${((b.x + b.r) / 2) * view.zoom + view.x}px`;
-  lassoBar.style.top = `${Math.max(56, b.y * view.zoom + view.y - 18)}px`;
+  lassoBar.style.setProperty("--anchor-left", `${((b.x + b.r) / 2) * view.zoom + view.x}px`);
+  lassoBar.style.setProperty("--anchor-top", `${Math.max(56, b.y * view.zoom + view.y - 18)}px`);
 }
 
 export function deleteInkSelection() {

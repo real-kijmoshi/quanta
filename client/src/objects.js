@@ -177,6 +177,7 @@ export function mountObjects() {
     else if (act === "head") setProp("head", value);
     else if (act === "dash") updateObjects(ids, (o) => ({ props: { ...o.props, dash: !o.props?.dash } }));
     else if (act === "arrow-color") setProp("color", value);
+    else if (act === "fit") emit("selection:fit");
     else if (act === "lock") {
       const lock = !ids.every((id) => object(id)?.props?.locked);
       setProp("locked", lock);
@@ -812,6 +813,7 @@ function toolbarContent(items) {
   const locked = items.every((o) => o.props?.locked);
   parts.push(
     group([
+      iconBtn("fit", "fit", "Zoom to selection (Shift+2)"),
       iconBtn("lock", locked ? "lock" : "unlock", locked ? "Unlock" : "Lock in place", locked ? "on" : ""),
       iconBtn("front", "front", "Bring to front"),
       iconBtn("back", "back", "Send to back"),
@@ -858,8 +860,8 @@ export function updateSelectionUI() {
     toolbarKey = key;
   }
   toolbar.hidden = false;
-  toolbar.style.left = `${left + width / 2}px`;
-  toolbar.style.top = `${Math.max(64, top - 14)}px`;
+  toolbar.style.setProperty("--anchor-left", `${left + width / 2}px`);
+  toolbar.style.setProperty("--anchor-top", `${Math.max(64, top - 14)}px`);
 }
 
 /** Outline cards that collaborators have selected, in their colour. */

@@ -101,3 +101,15 @@ for (const pointerType of ['mouse', 'pen', 'touch']) {
   }
 }
 console.log('Selection regressions passed: mouse, pen, and touch at three zoom levels select, move, resize, and delete ink and cards; empty double clicks create nothing.');
+
+{
+  const f = fixture('pen');
+  const ui = readFileSync(new URL('../client/src/ui.js', import.meta.url), 'utf8');
+  const fit = ui.slice(ui.indexOf('function fitSelection()')).split('\n}')[0] + '\n}';
+  f.call(fit + '\nfunction fitRect(box) { return globalThis.fitted = box; }');
+  f.call("selectInk(['ink'], ['card']); fitSelection()");
+  assert.equal(f.call('fitted.r'), 150);
+  assert(f.call('fitted.x') <= 30, 'zoom includes the ink as well as the card');
+  f.call("selectInk(Array(160000).fill('ink')); fitSelection()");
+  assert.equal(f.call('fitted.r'), strokeBounds(f.board.strokes.ink).r);
+}
