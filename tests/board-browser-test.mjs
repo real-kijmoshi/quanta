@@ -100,6 +100,15 @@ async function desktop(page) {
   });
   assert(bounds.x < 100 && bounds.y < 200 && bounds.r > 3500 && bounds.b > 2400,
     "large frames fit entirely in the viewport");
+  await page.click("#pagesBtn");
+  await page.fill("#frameFilter", "closing");
+  assert.equal(await page.locator("#pageList .page-row").count(), 1);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#pageList [aria-current]").getAttribute("data-frame"), "final");
+  await page.fill("#frameFilter", "1");
+  assert.equal(await page.locator("#pageList .page-row").getAttribute("data-frame"), "poster");
+  await page.click("#pagesBtn");
   await page.evaluate(async () => (await import("/src/view.js")).centerOn(-2300, 900, 1.5));
   const writingPosition = await camera();
   await page.click("#presentBtn");
@@ -241,6 +250,19 @@ try {
   const mouse = await board(base, { width: 1440, height: 900 });
   await mouse.click("#emptyTemplates");
   await mouse.waitForSelector("#templateOverlay[open]");
+  await mouse.click('#templateFilters [data-filter="writing"]');
+  assert.equal(await mouse.locator("#templateGrid button:visible").count(), 2);
+  await mouse.keyboard.press("Escape");
+  await mouse.click("#helpBtn");
+  await mouse.fill("#shortcutSearch", "zoom");
+  assert(await mouse.locator("#shortcutGrid .shortcut-entry").count() > 0);
+  await mouse.fill("#shortcutSearch", "zzzznosuchkey");
+  assert.equal(await mouse.locator("#shortcutGrid .shortcut-entry").count(), 0);
+  await mouse.keyboard.press("Escape");
+  await mouse.keyboard.press("Control+b");
+  await mouse.fill(".switcher input", "zzzznosuchboard");
+  await mouse.keyboard.press("Enter");
+  assert(await mouse.isVisible(".switcher"));
   await mouse.keyboard.press("Escape");
   await mouse.click("#boardFind");
   assert(await mouse.locator("#paletteInput").evaluate(el => el === document.activeElement));

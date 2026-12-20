@@ -131,7 +131,7 @@ export function mountUi() {
     closeMenus();
     renderTopbar();
     renderComments();
-    renderPages();
+    if (!$("#pagesPanel").hidden) renderPages();
   });
   on("board:renamed", renderTopbar);
   on("status", renderStatus);
@@ -794,7 +794,26 @@ function renderHistoryButtons() {
 let pagePaper = prefs("pagePaper", "ruled");
 
 function mountPages() {
+  const filter = $("#frameFilter");
+  const list = $("#pageList");
+  filter.oninput = () => { list.scrollTop = 0; renderPages(); };
+  on("board:opened", () => { filter.value = ""; });
+  $("#pagesPanel").addEventListener("keydown", event => {
+    if (event.isComposing || (event.target !== filter && !list.contains(event.target))) return;
+    const row = event.target.closest("[data-frame]");
+    const first = list.querySelector("[data-frame]");
+    if (event.key === "Enter" && !row) {
+      event.preventDefault();
+      first?.click();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "ArrowDown") (row ? row.nextElementSibling : first)?.focus();
+      else (row?.previousElementSibling ?? filter).focus();
+    }
+  });
   $("#addPageBtn").addEventListener("click", () => {
+    filter.value = "";
     const page = addPage(pagePaper);
     renderPages();
     select([page.id]);
@@ -804,10 +823,22 @@ function mountPages() {
     const row = event.target.closest("[data-frame]");
     if (!row) return;
     const frame = object(row.dataset.frame);
-    if (frame) goToPage(frame);
+    if (!frame) return;
+    if (app.following) toggleFollow(app.following);
+    goToPage(frame);
+    list.querySelector("[aria-current]")?.removeAttribute("aria-current");
+    row.setAttribute("aria-current", "page");
+    if (matchMedia("(max-width: 760px)").matches) {
+      togglePanel("pagesPanel");
+      $("#canvasShell").focus({ preventScroll: true });
+    }
   });
   on("panel:open", (id) => {
-    if (id === "pagesPanel") renderPages();
+    if (id === "pagesPanel") {
+      filter.value = "";
+      renderPages();
+      if (matchMedia("(pointer: fine)").matches) filter.focus();
+    }
   });
   renderPaperPicker();
 }
@@ -822,11 +853,13 @@ function renderPaperPicker() {
         el("button", {
           class: `paper-swatch${value === pagePaper ? " on" : ""}`,
           dataset: { paper: value },
+          "aria-pressed": String(value === pagePaper),
           title: label,
           onclick: () => {
             pagePaper = value;
             setPrefs("pagePaper", value);
             renderPaperPicker();
+            $("#paperPicker [aria-pressed=true]")?.focus({ preventScroll: true });
           },
         }, [el("i"), el("span", { text: label })]),
       ),
@@ -838,23 +871,47 @@ function renderPages() {
   const list = $("#pageList");
   if (!list || !state.board) return;
   const frames = pages();
-  if (!frames.length) {
-    list.replaceChildren(el("p", { class: "side-empty", text: "No pages yet. Add a page for handwriting, or import a PDF to annotate it." }));
+  const query = $("#frameFilter").value.trim().toLowerCase();
+  const current = list.querySelector("[aria-current]")?.dataset.frame;
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.frame : null;
+  const matches = frames.map((frame, i) => ({ frame, number: i + 1, title: frame.text || `Frame ${i + 1}` }))
+    .filter(({ title, number }) => !query || title.toLowerCase().includes(query) || String(number) === query);
+  $("#frameTotal").textContent = query ? `${matches.length} / ${frames.length}` : String(frames.length);
+  if (!matches.length) {
+    list.replaceChildren(el("p", { class: "side-empty", text: frames.length
+      ? "No matching pages or frames. Try another title or page number."
+      : "No pages yet. Add a page for handwriting, or import a PDF to annotate it." }));
     return;
   }
-  list.replaceChildren(
-    ...frames.map((frame, index) => {
-      const inside = objectList().filter((o) => o.id !== frame.id && o.type !== "frame" && o.x >= frame.x && o.y >= frame.y && o.x <= frame.x + frame.w && o.y <= frame.y + frame.h);
-      const pdf = inside.find((o) => o.type === "image" && o.props?.pdfPage);
-      return el("button", { class: "page-row", dataset: { frame: frame.id } }, [
-        el("span", { class: "page-thumb", dataset: { paper: frame.props?.paper ?? "none", kind: frame.props?.page ? "page" : "frame" } }, pdf ? [el("img", { src: pdf.props.src, alt: "", loading: "lazy" })] : []),
-        el("span", { class: "row-main" }, [
-          el("strong", { text: frame.text || `Frame ${index + 1}` }),
-          el("small", { text: `${frame.props?.page ? "Page" : "Frame"} · ${inside.length} card${inside.length === 1 ? "" : "s"}` }),
-        ]),
-      ]);
-    }),
-  );
+  // Imported PDFs can have hundreds of pages. Only scan cards in each vertical band.
+  const cards = objectList().filter(o => o.type !== "frame").sort((a, b) => a.y - b.y);
+  const rows = matches.map(({ frame, title, number }) => {
+    let lo = 0, hi = cards.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (cards[mid].y < frame.y) lo = mid + 1;
+      else hi = mid;
+    }
+    let count = 0, pdf;
+    for (let i = lo; i < cards.length && cards[i].y <= frame.y + frame.h; i++) {
+      const card = cards[i];
+      if (card.x < frame.x || card.x > frame.x + frame.w) continue;
+      if (!pdf && card.type === "image" && card.props?.pdfPage) pdf = card;
+      count++;
+    }
+    const row = el("button", { class: "page-row", type: "button", dataset: { frame: frame.id } }, [
+      el("span", { class: "page-number", text: String(number) }),
+      el("span", { class: "page-thumb", dataset: { paper: frame.props?.paper ?? "none", kind: frame.props?.page ? "page" : "frame" } }, pdf ? [el("img", { src: pdf.props.src, alt: "", loading: "lazy" })] : []),
+      el("span", { class: "row-main" }, [
+        el("strong", { text: title, title }),
+        el("small", { text: `${frame.props?.page ? "Page" : "Frame"} · ${count} card${count === 1 ? "" : "s"}` }),
+      ]),
+    ]);
+    if (current === frame.id) row.setAttribute("aria-current", "page");
+    return row;
+  });
+  list.replaceChildren(...rows);
+  if (focused) (rows.find(row => row.dataset.frame === focused) ?? $("#frameFilter")).focus({ preventScroll: true });
 }
 
 // ----------------------------------------------------------------- templates
@@ -869,10 +926,23 @@ function mountTemplates() {
   let previousFocus = null;
   let openedBoard = false;
   const where = { select: $("#templateFolder"), input: $("#templateFolderName") };
-  const folder = folderPicker({ field: $("#templateFolderField"), ...where, onEnter: () => $("#templateGrid button").focus() });
+  const filters = $("#templateFilters");
+  const groups = { canvas: ["blank", "code"], writing: ["notebook", "cornell"], grid: ["math", "physics", "dots"] };
+  const filterTemplates = (key) => {
+    for (const button of $$("#templateFilters button")) button.setAttribute("aria-pressed", String(button.dataset.filter === key));
+    for (const card of $$("#templateGrid button")) card.hidden = key !== "all" && !groups[key].includes(card.dataset.template);
+  };
+  filters?.addEventListener("click", event => {
+    const key = event.target.closest("button")?.dataset.filter;
+    if (key && !pending) filterTemplates(key);
+  });
+  const folder = folderPicker({ field: $("#templateFolderField"), ...where, onEnter: () => {
+    const first = $$("#templateGrid button").find(card => !card.hidden);
+    first?.focus();
+  } });
   const busy = (on) => {
     close.disabled = where.select.disabled = where.input.disabled = on;
-    for (const button of $$("#templateGrid button")) button.disabled = on;
+    for (const button of $$("#templateGrid button, #templateFilters button")) button.disabled = on;
   };
   const dismiss = () => { if (!pending) dialog.close(); };
   close.addEventListener("click", dismiss);
@@ -892,6 +962,7 @@ function mountTemplates() {
     previousFocus = document.activeElement;
     openedBoard = false;
     folder.reset();
+    if (filters) filterTemplates("all");
     error.hidden = true;
     dialog.showModal();
     $("#templateGrid button").focus();
@@ -1090,6 +1161,7 @@ export function togglePanel(id) {
 function toggleOverlay(id) {
   const node = $(`#${id}`);
   if (node.open) closeModal(node);
+  else if (id === "helpOverlay" && !matchMedia("(pointer: coarse)").matches) openModal(node, { focus: $("#shortcutSearch") });
   else openModal(node);
 }
 
@@ -1392,38 +1464,70 @@ function mountPalette() {
 
 // ------------------------------------------------------------------- overlays
 
-const SHORTCUTS = [
-  ["V / H / Space", "Select · pan · pan while held"],
-  ["Scroll · pinch", "Zoom"],
-  ["P  M  E  L", "Pen, marker, eraser, lasso"],
-  ["Draw, then hold", "Snap to a line, circle, rectangle, triangle, or arrow"],
-  ["Pen barrel button", "Erase while held"],
-  ["N  T  R  A  G", "Note, text, shape, arrow, frame"],
-  ["O  W", "Portal or window into another board · double-click to go"],
-  ["F  Y  C  K", "Math, plot, code, comment"],
-  ["Double-click", "Edit a card"],
-  ["Enter / Esc", "Edit the selected card / stop editing"],
-  ["Ctrl+Enter", "Run the selected code card"],
-  ["Drag a card", "Shift locks an axis · Alt bypasses alignment"],
-  ["Drag empty space", "Marquee select · Shift adds"],
-  ["Arrows", "Nudge selection · Shift for 10×"],
-  ["Ctrl+D · Ctrl+C/X/V", "Duplicate · copy, cut, paste"],
-  ["Delete", "Delete selection or lassoed ink"],
-  ["Ctrl+Z / Ctrl+Shift+Z", "Undo / redo (only your own changes)"],
-  ["Shift+F", "Toggle focus mode"],
-  ["Shift+2", "Zoom to selection"],
-  ["Shift+1 / 1", "Fit board / zoom to 100%"],
-  ["Ctrl+F", "Find on board or in notebook"],
-  ["Ctrl+K", "Command palette"],
-  ["Ctrl+B", "Switch board · tap B again to cycle, release Ctrl to open"],
-  ["Ctrl+,", "Settings"],
-  ["Shift+G / P / C / A", "Pages, present, comments, assistant"],
-  ["Ctrl+Shift+N", "New board"],
-  ["?", "This list"],
-];
+const SHORTCUTS = {
+  "Move around": [
+    ["V", "Select"], ["H", "Pan"], ["Space", "Pan while held"], ["Scroll / pinch", "Zoom"],
+    ["Shift+1 / 0", "Fit board"], ["Shift+2", "Zoom to selection"], ["1", "Reset zoom to 100%"],
+    ["Shift+F", "Toggle focus mode"], ["Ctrl+F", "Find on board or in notebook"],
+  ],
+  "Draw and write": [
+    ["P", "Pen"], ["M", "Marker / highlighter"], ["E", "Eraser"], ["L", "Lasso"],
+    ["[ / ]", "Decrease / increase pen, marker or eraser size"],
+    ["Draw, then hold", "Snap to a line, circle, rectangle, triangle or arrow"],
+    ["Pen barrel button", "Erase while held"],
+  ],
+  "Create": [
+    ["N", "Sticky note"], ["T", "Text"], ["R", "Shape"], ["A", "Arrow / connector"], ["G", "Frame"],
+    ["O", "Portal to another board"], ["W", "Window into another board"],
+    ["F", "Math"], ["Y", "Plot"], ["C", "Code"], ["K", "Comment"],
+  ],
+  "Edit and select": [
+    ["Double-click", "Edit a card or open a portal"], ["Enter", "Edit the selected card"], ["Esc", "Stop editing"],
+    ["Ctrl+Enter", "Run the selected code card"], ["Drag a card", "Shift locks an axis · Alt bypasses alignment"],
+    ["Drag empty space", "Marquee select · Shift adds"], ["Arrows", "Nudge selection · Shift for 10×"],
+    ["Ctrl+A", "Select all cards"], ["Ctrl+D", "Duplicate selection"], ["Ctrl+C", "Copy"],
+    ["Ctrl+X", "Cut"], ["Ctrl+V", "Paste"], ["Delete / Backspace", "Delete selection or lassoed ink"],
+    ["Ctrl+Z", "Undo your last change"], ["Ctrl+Shift+Z / Ctrl+Y", "Redo your last change"],
+  ],
+  "Workspace": [
+    ["Ctrl+K", "Command palette"], ["Ctrl+B", "Switch board · tap B again to cycle, release Ctrl to open"],
+    ["Ctrl+,", "Settings"], ["Shift+G", "Pages"], ["Shift+P", "Present"], ["Shift+C", "Comments"],
+    ["Shift+A", "Assistant"], ["Ctrl+Shift+N", "New board"], ["Ctrl+S", "Save now"],
+    ["Ctrl+P", "Print or save as PDF"], ["?", "Show shortcuts"],
+  ],
+};
 
 function mountOverlays() {
-  $("#shortcutGrid").replaceChildren(...SHORTCUTS.flatMap(([keys, what]) => [el("kbd", { text: keys }), el("span", { text: what })]));
+  const search = $("#shortcutSearch");
+  const normalize = text => text.toLowerCase().replace(/⌘\s*\+?\s*/g, "ctrl+").replace(/\b(cmd|control)\b|command(?=\s*\+)/g, "ctrl").replace(/\s*\+\s*/g, "+");
+  function filterShortcuts() {
+    const query = normalize(search.value.trim());
+    const words = query.split(/\s+/);
+    const groups = [];
+    let count = 0;
+    for (const [name, rows] of Object.entries(SHORTCUTS)) {
+      const matches = rows.filter(([key, action]) => {
+        if (/^[a-z0-9?]$/.test(query)) return key.toLowerCase().split(" / ").includes(query);
+        const text = normalize(key + " " + action + " " + name);
+        return words.every(word => text.includes(word));
+      });
+      if (!matches.length) continue;
+      count += matches.length;
+      groups.push(el("section", {}, [
+        el("h3", { text: name }),
+        ...matches.map(([key, action]) => el("div", { class: "shortcut-entry" }, [
+          el("span", { text: action }), el("kbd", { text: key }),
+        ])),
+      ]));
+    }
+    $("#shortcutCount").textContent = count + (count === 1 ? " match" : " matches");
+    $("#shortcutGrid").replaceChildren(...(count ? groups : [el("p", { text: "No shortcuts found. Try a key or action like zoom." })]));
+    $("#helpNote").hidden = Boolean(query);
+    $(".shortcut-results").scrollTop = 0;
+  }
+  search.addEventListener("input", filterShortcuts);
+  $("#helpOverlay").addEventListener("close", () => { search.value = ""; filterShortcuts(); });
+  filterShortcuts();
   const notes = "Notes and text understand Markdown and LaTeX (<code>$x^2$</code>, <code>$$\\int f$$</code>). Math cards evaluate and typeset each line.";
   const where = () => (demo || state.serverless
     ? "Boards are saved in this browser."
@@ -1689,6 +1793,7 @@ function mountKeys() {
       return;
     }
     if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
+      event.preventDefault();
       toggleOverlay("helpOverlay");
       return;
     }

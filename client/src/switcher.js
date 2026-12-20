@@ -2,8 +2,11 @@
 // preview, so old notes are one keypress away. Holding Ctrl and tapping B
 // cycles like Alt+Tab; releasing Ctrl opens the highlighted board. The same
 // overlay picks a destination for portals.
-import { $, el, emit, on, prefs, relativeTime, setPrefs, toast } from "./core.js";
 import { trapTab } from "./dialog.js";
+import { $, el, emit, on, prefs, relativeTime, setPrefs, toast } from "./core.js";
+import { isNotebook } from "../../shared/document-kind.js";
+import { folderPath } from "./folders.js";
+import { icon } from "./icons.js";
 import { createBoard, object, objectList, state, updateObject } from "./doc.js";
 import { paintStroke, strokeBounds } from "./stroke.js";
 import { displayInk, drawnTheme } from "./theme.js";
@@ -19,6 +22,7 @@ const docs = new Map(); // board id -> { doc, updatedAt }
 
 let overlay, input, list, canvas, meta, title;
 let rows = [];
+let catalog = [];
 let active = 0;
 let holdOpen = false; // B tapped again while Ctrl is held: releasing Ctrl commits
 let picking = null; // portal id while choosing a destination
@@ -26,15 +30,15 @@ let opener = null; // focus returns here when the switcher closes
 let previewTimer = null;
 
 export function mountSwitcher() {
-  title = el("span", { class: "switcher-title" });
-  input = el("input", { type: "search", placeholder: "Jump to a board…", autocomplete: "off", spellcheck: "false", "aria-label": "Search boards" });
-  list = el("div", { class: "switcher-list", role: "listbox", "aria-label": "Boards" });
+  title = el("span", { class: "switcher-title", id: "switcherTitle" });
+  input = el("input", { type: "search", role: "combobox", "aria-expanded": "true", "aria-controls": "switcherList", "aria-autocomplete": "list", placeholder: "Search by name or folder…", autocomplete: "off", spellcheck: "false", "aria-label": "Search boards" });
+  list = el("div", { class: "switcher-list", id: "switcherList", role: "listbox", "aria-label": "Boards" });
   canvas = el("canvas", { class: "switcher-canvas", "aria-hidden": "true" });
   meta = el("div", { class: "switcher-meta" });
   overlay = el("div", { class: "switcher", hidden: true }, [
-    el("section", { class: "switcher-box", role: "dialog", "aria-modal": "true", "aria-label": "Switch board" }, [
+    el("section", { class: "switcher-box", role: "dialog", "aria-modal": "true", "aria-labelledby": "switcherTitle" }, [
       el("div", { class: "switcher-side" }, [
-        el("header", { class: "switcher-head" }, [title, el("kbd", { text: "Ctrl B" })]),
+        el("header", { class: "switcher-head" }, [title, el("kbd", { text: /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ B" : "Ctrl B" })]),
         el("div", { class: "switcher-search" }, [input]),
         list,
         el("footer", { class: "switcher-foot" }, [el("span", { html: "<kbd>↑</kbd><kbd>↓</kbd> move" }), el("span", { html: "<kbd>Enter</kbd> open" }), el("span", { html: "<kbd>Esc</kbd> close" })]),
@@ -45,9 +49,16 @@ export function mountSwitcher() {
   document.body.append(overlay);
 
   input.addEventListener("input", () => { holdOpen = false; active = 0; render(); });
-  input.addEventListener("keydown", (event) => {
+  overlay.addEventListener("keydown", (event) => {
     event.stopPropagation();
-    if (event.key === "Escape") close();
+    if (event.isComposing) return;
+    if (event.key === "Tab") { event.preventDefault(); input.focus(); }
+    else if (event.key === "Escape") { event.preventDefault(); close(); }
+    else if (event.key === "PageDown" || event.key === "PageUp") {
+      event.preventDefault();
+      const page = Math.max(1, Math.floor(list.clientHeight / (list.firstElementChild?.offsetHeight || 56)));
+      if (rows.length) setActive(Math.min(rows.length - 1, Math.max(0, active + (event.key === "PageDown" ? page : -page))));
+    }
     else if (event.key === "Enter") { event.preventDefault(); commit(); }
     else if (event.key.toLowerCase() === "b" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
@@ -59,10 +70,11 @@ export function mountSwitcher() {
     }
   });
   // Releasing Ctrl after Ctrl+B (without typing) opens the highlighted board.
-  input.addEventListener("keyup", (event) => {
+  overlay.addEventListener("keyup", (event) => {
     if (holdOpen && (event.key === "Control" || event.key === "Meta")) commit();
   });
   list.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "touch") return;
     const row = event.target.closest("[data-index]");
     if (row && Number(row.dataset.index) !== active) setActive(Number(row.dataset.index));
   });
@@ -73,12 +85,8 @@ export function mountSwitcher() {
     commit();
   });
   overlay.addEventListener("pointerdown", (event) => { if (event.target === overlay) close(); });
-  // The input handles its own keys; this covers focus on the rows.
-  overlay.addEventListener("keydown", (event) => {
-    event.stopPropagation();
-    if (event.key === "Escape") close();
-    else trapTab(event, overlay);
-  });
+  // Keep the search field as the sole tab stop while browsing with a mouse.
+  list.addEventListener("mousedown", event => event.preventDefault());
 
   on("board:opened", (doc) => {
     const recent = [doc.id, ...prefs("recentBoards", []).filter((id) => id !== doc.id)].slice(0, 50);
@@ -107,9 +115,15 @@ function open({ hold = false, pick = null } = {}) {
   title.textContent = picking ? "Portal destination" : "Switch board";
   opener = document.activeElement;
   overlay.hidden = false;
+  const starred = new Set(prefs("starredBoards", []));
+  const folders = new Map();
+  catalog = ordered().map(board => {
+    if (!folders.has(board.folderId)) folders.set(board.folderId, folderPath(board.folderId));
+    const path = folders.get(board.folderId);
+    return { ...board, starred: starred.has(board.id), path, search: normalize(board.name + " " + path) };
+  });
   render();
-  // Start on the previous board so Ctrl+B, release flips between the last two;
-  // never on "New board" (a portal can lead elsewhere on this board instead).
+  // Prefer the previous board over the current board or the create action.
   active = Math.max(0, rows.findIndex((row) => !row.create && row.id !== state.board?.id));
   setActive(active);
   input.focus();
@@ -130,21 +144,30 @@ function ordered() {
     (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
 }
 
+const normalize = text => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("ł", "l");
+
 function render() {
-  const query = input.value.trim().toLowerCase();
+  const query = normalize(input.value.trim());
   const words = query.split(/\s+/).filter(Boolean);
-  const starred = new Set(prefs("starredBoards", []));
-  rows = ordered()
-    .filter((b) => words.every((word) => b.name.toLowerCase().includes(word)))
-    .map((b) => ({ ...b, starred: starred.has(b.id) }));
+  rows = catalog.filter(board => words.every(word => board.search.includes(word)));
   if (picking) rows.push({ id: "__new", name: query ? `New board “${input.value.trim()}”` : "New board", create: true });
-  list.replaceChildren(...rows.map((row, index) =>
-    el("button", { class: `switcher-row${row.create ? " create" : ""}`, type: "button", role: "option", dataset: { index: String(index) } }, [
-      el("span", { class: "switcher-icon", text: row.create ? "+" : row.starred ? "★" : (row.name.trim()[0] ?? "?").toUpperCase() }),
-      el("span", { class: "switcher-name", text: row.name }),
-      el("small", { text: row.create ? "" : row.id === state.board?.id ? (picking ? "This board" : "Current") : relativeTime(row.updatedAt) }),
-    ])));
-  if (!rows.length) list.append(el("p", { class: "switcher-empty", text: `No board matches “${input.value.trim()}”.` }));
+  list.replaceChildren(...rows.map((row, index) => {
+    const current = row.id === state.board?.id;
+    const notebook = isNotebook(row);
+    const kind = notebook ? "Notebook" : "Board";
+    return el("button", { class: `switcher-row${row.create ? " create" : ""}`, type: "button", role: "option",
+      id: `switcherOption${index}`, tabindex: "-1", "aria-selected": "false", "aria-current": current ? "page" : null,
+      dataset: { index: String(index) } }, [
+      el("span", { class: "switcher-icon" }, [icon(row.create ? "plus" : notebook ? "notebook" : "board")]),
+      el("span", { class: "switcher-info" }, [
+        el("span", { class: "switcher-name", text: row.name }),
+        !row.create ? el("small", { text: row.path ? `${kind} · ${row.path}` : kind }) : null,
+      ]),
+      row.starred ? el("span", { class: "switcher-star", "aria-label": "Starred", role: "img", text: "★" }) : null,
+      !row.create ? el("small", { class: "switcher-time", text: current ? (picking ? "This board" : "Current") : relativeTime(row.updatedAt) }) : null,
+    ]);
+  }));
+  if (!rows.length) list.append(el("p", { class: "switcher-empty", role: "status", text: `No board matches “${input.value.trim()}”.` }));
   active = Math.min(active, Math.max(0, rows.length - 1));
   setActive(active);
 }
@@ -155,22 +178,28 @@ function move(delta) {
 }
 
 function setActive(index) {
-  active = index;
-  for (const node of list.children) {
-    const on = node.dataset?.index === String(index);
-    node.classList.toggle("active", on);
-    node.setAttribute?.("aria-selected", String(on));
-    if (on) node.scrollIntoView({ block: "nearest" });
+  const previous = list.children[active];
+  if (previous?.classList.contains("active")) {
+    previous.classList.remove("active");
+    previous.setAttribute("aria-selected", "false");
   }
+  active = index;
+  const next = rows.length && list.children[index];
+  if (next) {
+    next.classList.add("active");
+    next.setAttribute("aria-selected", "true");
+    input.setAttribute("aria-activedescendant", next.id);
+    next.scrollIntoView({ block: "nearest" });
+  } else input.removeAttribute("aria-activedescendant");
   clearTimeout(previewTimer);
   previewTimer = setTimeout(() => preview(rows[active]), 60);
 }
 
 async function commit() {
   const row = rows[active];
+  if (!row) return;
   const portalId = picking;
   close();
-  if (!row) return;
   let target = row;
   if (row.create) {
     try {

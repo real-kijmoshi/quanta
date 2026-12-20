@@ -245,6 +245,10 @@
       <h2>Pages &amp; frames</h2>
       <button class="panel-close" data-close="pagesPanel" aria-label="Close">×</button>
     </header>
+    <div class="page-filter">
+      <input id="frameFilter" type="search" class="text-input" placeholder="Find a page or frame" aria-label="Find a page or frame" aria-controls="pageList" autocomplete="off">
+      <span id="frameTotal" role="status"></span>
+    </div>
     <div class="panel-body" id="pageList"></div>
     <footer class="panel-foot">
       <div class="paper-picker" id="paperPicker"></div>
@@ -312,8 +316,14 @@
 
   <dialog class="sheet" id="helpOverlay" aria-labelledby="helpTitle">
     <header><h2 id="helpTitle">Shortcuts</h2><button class="panel-close" type="button" data-close="helpOverlay" aria-label="Close">×</button></header>
-    <div class="shortcut-grid" id="shortcutGrid"></div>
-    <p class="sheet-note" id="helpNote"></p>
+    <div class="shortcut-filter">
+      <input class="text-input" id="shortcutSearch" type="search" aria-label="Search shortcuts" aria-controls="shortcutGrid" autocomplete="off" placeholder="Search actions or keys…" />
+      <span id="shortcutCount" role="status"></span>
+    </div>
+    <div class="shortcut-results" tabindex="0" role="region" aria-label="Shortcut reference">
+      <div class="shortcut-grid" id="shortcutGrid"></div>
+      <p class="sheet-note" id="helpNote"></p>
+    </div>
   </dialog>
 
   <dialog class="template-dialog" id="templateOverlay" aria-labelledby="templateTitle" aria-describedby="templateStatus" tabindex="-1">
@@ -323,6 +333,12 @@
         <label class="field-label" for="templateFolder">Folder</label>
         <select class="folder-input" id="templateFolder"></select>
         <input class="folder-input" id="templateFolderName" maxlength="80" placeholder="New folder name, e.g. Physics" aria-label="New folder name" autocomplete="off" hidden />
+      </div>
+      <div class="template-filters" id="templateFilters" role="group" aria-label="Filter templates">
+        <button type="button" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" data-filter="canvas" aria-pressed="false">Canvas</button>
+        <button type="button" data-filter="writing" aria-pressed="false">Writing</button>
+        <button type="button" data-filter="grid" aria-pressed="false">Grids</button>
       </div>
       <div class="template-grid" id="templateGrid"></div>
       <p id="templateStatus" role="status" aria-live="polite"></p>
