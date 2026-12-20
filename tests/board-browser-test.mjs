@@ -55,16 +55,35 @@ async function desktop(page) {
   assert.equal(await count(), 0);
   await page.click(".toast-action");
   assert.equal(await count(), 1);
+  const camera = () => page.evaluate(async () => {
+    const { view } = await import("/src/view.js");
+    return [view.x, view.y, view.zoom];
+  });
+  await page.evaluate(async () => (await import("/src/view.js")).centerOn(-4200, 6200, 0.5));
+  const before = await camera();
   await page.keyboard.press("Control+f");
   await page.fill("#overviewSearch", "forces");
   assert.equal(await page.innerText("#overviewList mark"), "forces");
   await page.keyboard.press("Enter");
   assert.equal(await page.isVisible("#overviewPanel"), false);
+  assert.notDeepEqual(await camera(), before);
+  await page.getByRole("button", { name: "Go back", exact: true }).click();
+  assert.deepEqual(await camera(), before, "return to the original location and zoom");
   await page.keyboard.press("Shift+f");
   await page.waitForSelector("#exitFocus");
   assert.equal(await page.isVisible(".topbar"), false);
   await page.click("#exitFocus");
   assert(await page.isVisible(".topbar"));
+  const bounds = await page.evaluate(async () => {
+    const { addObject } = await import("/src/doc.js");
+    const { jumpToCard } = await import("/src/ui.js");
+    const { viewportWorldRect } = await import("/src/view.js");
+    addObject({ id: "poster", type: "frame", x: 100, y: 200, w: 3400, h: 2200, text: "Poster" });
+    jumpToCard("poster");
+    return viewportWorldRect();
+  });
+  assert(bounds.x < 100 && bounds.y < 200 && bounds.r > 3500 && bounds.b > 2400,
+    "large frames fit entirely in the viewport");
 }
 
 async function arrangeAndPaste(page) {

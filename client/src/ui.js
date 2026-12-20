@@ -1212,12 +1212,24 @@ export function runCommand(id) {
   if (command) command.run();
 }
 
+let dismissJump;
+on("board:opened", () => dismissJump?.());
+
 export function jumpToCard(id) {
   const card = object(id);
   if (!card) return toast("This card is no longer on the board");
   clearInkSelection();
   setMode("select");
-  centerOn(card.x + card.w / 2, card.y + card.h / 2, Math.min(1.2, Math.max(view.zoom, 0.7)));
+  if (app.following) toggleFollow(app.following);
+  const previous = viewportWorldRect();
+  const zoom = view.zoom;
+  const boardId = state.board?.id;
+  fitRect({ x: card.x, y: card.y, r: card.x + card.w, b: card.y + card.h }, 80, Math.min(1.2, Math.max(zoom, 0.7)));
+  dismissJump = toast("Showing search result", "", { label: "Go back", run: () => {
+    if (state.board?.id !== boardId) return;
+    if (app.selection.size === 1 && app.selection.has(id)) select([]);
+    visitView(boardId, { x: (previous.x + previous.r) / 2, y: (previous.y + previous.b) / 2, zoom });
+  } });
   select([id]);
   $("#canvasShell").focus({ preventScroll: true });
 }
