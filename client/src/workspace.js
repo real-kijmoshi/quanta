@@ -7,7 +7,7 @@ import { objectList, state } from "./doc.js";
 import { createObjectAt } from "./objects.js";
 import { setMode } from "./canvas.js";
 import { fitBoard, screenToWorld, shellRect } from "./view.js";
-import { jumpToCard, runCommand, toggleFollow, togglePanel } from "./ui.js";
+import { jumpToCard, openTemplates, runCommand, toggleFollow, togglePanel } from "./ui.js";
 import { toggleStar } from "./sidebar.js";
 import { mountOverviewMap } from "./overview-map.js";
 import { searchableObjectText } from "../../shared/content-search.js";
@@ -16,9 +16,14 @@ let paintOverviewMap;
 
 export function mountWorkspace() {
   paintOverviewMap = mountOverviewMap(() => togglePanel("overviewPanel"));
+  const shortcuts = el("div", { class: "palette-shortcuts" });
+  for (const [key, action] of [["↑ ↓", "Navigate"], ["Enter", "Open"], ["Esc", "Close"]]) {
+    shortcuts.append(el("span", {}, [el("kbd", { text: key }), el("span", { text: action })]));
+  }
+  $("#paletteList").after(shortcuts);
   $("#commandBtn").onclick = () => emit("palette:open");
   $("#mobileSidebarClose").onclick = $("#sidebarBackdrop").onclick = () => $("#sidebarToggle").click();
-  $("#emptyTemplates").onclick = () => runCommand("new-board");
+  $("#emptyTemplates").onclick = openTemplates;
   $("#teamBtn").onclick = () => togglePanel("teamPanel");
   $("#overviewBtn").onclick = () => togglePanel("overviewPanel");
   $("#overviewFit").onclick = () => { togglePanel("overviewPanel"); fitBoard(); $("#canvasShell").focus(); };
@@ -183,7 +188,7 @@ function overviewRow(obj, query) {
     }
   }
   label.append(el("small", { text: obj.type }));
-  const symbol = obj.type === "frame" ? "▧" : obj.type === "code" ? "</>" : "▤";
+  const symbol = { frame: "▧", code: "</>", math: "Σ", note: "◩", plot: "∿", text: "T", shape: "◇", portal: "◎" }[obj.type] ?? "▤";
   return el("button", { class: "overview-item", type: "button", dataset: { card: obj.id }, onclick: () => {
     togglePanel("overviewPanel");
     jumpToCard(obj.id);

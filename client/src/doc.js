@@ -857,7 +857,7 @@ export async function deleteFolder(id) {
 
 export async function searchWorkspace(query) {
   if (state.serverless) return [];
-  const result = await api(`/api/search?q=${encodeURIComponent(query)}`).catch(() => ({ hits: [] }));
+  const result = await api(`/api/search?q=${encodeURIComponent(query)}`);
   return result.hits ?? [];
 }
 

@@ -1,17 +1,16 @@
 // The sidebar: finding, opening, renaming, organising and deleting boards.
 
+import { searchableObjectText } from "../../shared/content-search.js";
 import { isNotebook } from "../../shared/document-kind.js";
 import { $, download, el, emit, on, prefs, relativeTime, setPrefs, slug, toast } from "./core.js";
-import { deleteBoard, flushSave, importBoard, loadWorkspace, moveBoard, object, objectList, openBoard, readBoard, renameBoard, searchWorkspace, state } from "./doc.js";
+import { deleteBoard, flushSave, importBoard, loadWorkspace, moveBoard, objectList, openBoard, readBoard, renameBoard, searchWorkspace, state } from "./doc.js";
 import { closeModal, createDialog, openMenu, openModal } from "./dialog.js";
 import { icon } from "./icons.js";
 import { editFolder, folderPath, folderTree } from "./folders.js";
 import { openDefaultBoard } from "./screens.js";
 import { copyBoardLink, openShare } from "./share.js";
-import { select } from "./objects.js";
-import { setMode } from "./canvas.js";
-import { centerOn, restoreView, view } from "./view.js";
-import { confirmSheet, openNewFile, openPanel } from "./ui.js";
+import { restoreView } from "./view.js";
+import { confirmSheet, jumpToCard, openNewFile, openPanel } from "./ui.js";
 
 // The same width at which styles/mobile.css turns the sidebar into a drawer.
 const drawer = globalThis.matchMedia?.("(max-width: 1100px)");
@@ -91,19 +90,37 @@ export function mountSidebar() {
 
   const search = $("#searchInput");
   let timer = null;
+  const list = $("#boardList");
+  const refresh = () => {
+    clearTimeout(timer);
+    timer = null;
+    renderSearch(search.value.trim()).catch(report);
+  };
+  list.addEventListener("keydown", (event) => {
+    if (!event.target.matches(".board-row, .search-hit") || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const rows = [...list.querySelectorAll(".board-row, .search-hit")].filter(row => row.getClientRects().length);
+    const index = rows.indexOf(event.target);
+    if (event.key === "ArrowUp") (rows[index - 1] ?? search).focus();
+    else rows[index + 1]?.focus();
+  });
   search.addEventListener("input", () => {
     clearTimeout(timer);
-    timer = setTimeout(() => renderSearch(search.value.trim()).catch(report), 180);
+    if (!search.value.trim()) refresh();
+    else timer = setTimeout(refresh, 180);
   });
   search.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && search.value) {
       event.preventDefault();
       event.stopPropagation();
       search.value = "";
-      renderSidebar();
+      refresh();
       return;
     }
     if (event.key === "ArrowDown" || event.key === "Enter") {
+      if (event.isComposing) return;
+      if (timer !== null) refresh();
       const first = $("#boardList button");
       if (first) {
         event.preventDefault();
@@ -335,34 +352,50 @@ async function renderSearch(query) {
     .filter((row) => row.name.toLowerCase().includes(needle))
     .toSorted((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
     .slice(0, 20);
-  const local = objectList()
-    .filter((o) => o.text?.toLowerCase().includes(needle))
-    .slice(0, 12);
-  const hit = (kind, text, run) => el("button", { type: "button", class: "search-hit", onclick: run }, [el("span", { class: "hit-kind", text: kind }), el("span", { text })]);
+  const local = [];
+  for (const card of objectList()) {
+    const text = searchableObjectText(card);
+    if (text.toLowerCase().includes(needle)) local.push({ card, text });
+    if (local.length === 12) break;
+  }
+  const hit = (kind, text, run) => {
+    const line = el("span", { class: "hit-text" });
+    const index = text.toLowerCase().indexOf(needle);
+    if (index < 0) line.textContent = text.slice(0, 100);
+    else {
+      const end = index + needle.length;
+      line.append(index > 18 ? "…" : "", text.slice(Math.max(0, index - 18), index),
+        el("mark", { text: text.slice(index, end) }), text.slice(end, end + 64));
+    }
+    return el("button", { type: "button", class: "search-hit", onclick: run }, [el("span", { class: "hit-kind", text: kind }), line]);
+  };
   const found = [];
   if (named.length) found.push(label("Boards"), ...named.map((row) => boardItem(row, "found-")));
-  if (local.length) found.push(label("On this board"), ...local.map((o) => hit(o.type, (o.text || "(empty)").slice(0, 70), () => focusObject(o.id))));
-  list.replaceChildren(...found, el("p", { class: "side-empty", text: "Searching…" }));
+  if (local.length) found.push(label("On this board"), ...local.map(({ card, text }) => hit(card.type, text, () => focusObject(card.id))));
+  const pending = el("p", { class: "side-empty", role: "status", text: "Searching…" });
+  list.replaceChildren(...found, pending);
 
-  const hits = await searchWorkspace(query);
+  let hits;
+  try {
+    hits = await searchWorkspace(query);
+  } catch {
+    if (pending.isConnected) pending.replaceWith(emptyState("Workspace search unavailable.", "Retry", () => renderSearch(query).catch(report)));
+    return;
+  }
   // An earlier, slower request must never overwrite a more recent query.
-  if ($("#searchInput").value.trim() !== query) return;
+  if (!pending.isConnected || $("#searchInput").value.trim() !== query) return;
   const remote = hits
     .filter((h) => h.boardId !== state.board?.id && h.kind !== "board")
     .slice(0, 20)
-    .map((h) => hit(h.kind, `${h.boardName}: ${h.text.slice(0, 60)}`, () => switchBoard(h.boardId)
+    .map((h) => hit(`${h.boardName} · ${h.kind}`, h.text, () => switchBoard(h.boardId)
       .then((ok) => { if (ok && h.objectId) focusObject(h.objectId); })
       .catch(report)));
-  if (remote.length) found.push(label("On other boards"), ...remote);
-  if (!found.length) found.push(emptyState(`Nothing matches “${query}”.`));
-  list.replaceChildren(...found);
+  if (remote.length) pending.replaceWith(label("On other boards"), ...remote);
+  else if (!found.length) pending.replaceWith(emptyState(`Nothing matches “${query}”.`));
+  else pending.remove();
 }
 
 function focusObject(id) {
-  const target = object(id);
-  if (!target) return;
   closeDrawer();
-  centerOn(target.x + target.w / 2, target.y + target.h / 2, Math.max(view.zoom, 0.8));
-  setMode("select");
-  select([id]);
+  jumpToCard(id);
 }

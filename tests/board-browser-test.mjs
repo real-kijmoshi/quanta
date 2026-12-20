@@ -206,10 +206,27 @@ try {
   assert(await waitHealthy(base), server.log());
   browser = await resolved.chromium.launch({ executablePath: executablePath || undefined, headless: true });
   const mouse = await board(base, { width: 1440, height: 900 });
+  await mouse.click("#emptyTemplates");
+  await mouse.waitForSelector("#templateOverlay[open]");
+  await mouse.keyboard.press("Escape");
+  await mouse.click("#boardFind");
+  assert(await mouse.locator("#paletteInput").evaluate(el => el === document.activeElement));
+  await mouse.keyboard.press("Escape");
+  if (!await mouse.isVisible("#searchInput")) await mouse.click("#sidebarToggle");
+  await mouse.route("**/api/search?*", route => route.fulfill({ status: 503, json: { error: "offline" } }), { times: 1 });
+  await mouse.fill("#searchInput", "unmatched-quantatest");
+  await mouse.locator("#boardList").getByRole("button", { name: "Retry" }).click();
+  await mouse.locator("#boardList").getByText(/Nothing matches/).waitFor();
+  await mouse.fill("#searchInput", "");
   await desktop(mouse);
   await switchDuringStroke(mouse);
   await arrangeAndPaste(await board(base, { width: 1280, height: 800 }));
   const touch = await board(base, { width: 390, height: 780 }, true);
+  for (const width of [320, 360, 390, 768, 1024, 1366, 390]) {
+    await touch.setViewportSize({ width, height: 780 });
+    const overflow = await touch.locator(".topbar").evaluate(el => el.scrollWidth - el.clientWidth);
+    assert(overflow <= 1, "header overflow at " + width + "px: " + overflow);
+  }
   await mobile(touch);
   await touch.keyboard.press("Escape");
   await tabletDocks(touch);

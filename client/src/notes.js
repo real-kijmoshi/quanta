@@ -87,7 +87,7 @@ export function mountNotes() {
   bookmarkFilter.setAttribute("aria-pressed", "false");
   rail.append(el("header", { class: "notes-rail-head" }, [el("strong", { text: "Contents" }), bookmarkFilter]), pageSearch, pageList,
     el("footer", {}, [button("+ Add page", "Add a notebook page", () => newPage(), "solid-btn"), el("div", { class: "notes-page-nav" }, [button("‹", "Previous page", () => navigate(-1)), pageStatus, button("›", "Next page", () => navigate(1))])]));
-  const pagesButton = button("☷ Pages", "Show or hide notebook pages", () => {
+  const pagesButton = button("Pages", "Show or hide notebook pages", () => {
     const collapsed = document.body.classList.toggle("notes-rail-hidden");
     setPrefs("notesRailHidden", collapsed);
     pagesButton.setAttribute("aria-expanded", String(!collapsed));
@@ -99,7 +99,7 @@ export function mountNotes() {
   pagesButton.setAttribute("aria-expanded", String(!railHidden));
   presets = el("div", { class: "notes-presets", "aria-label": "Favorite pens" });
   ribbon.append(el("span", { class: "notes-wordmark", text: "Notebook" }),
-    button("Files", "Open notebook files", notebookLibrary), pagesButton, button("+ Page", "Add page with current paper", () => newPage()),
+    button("Files", "Open notebook files", notebookLibrary), pagesButton, button("+ Page", "Add page with current paper", () => newPage(), "notes-add-page"),
     button("Paper", "Paper and page options", pageOptions), button("Write", "Open writing tools", () => emit("writing:toggle")), el("i", { class: "notes-separator" }),
     button("PDF", "Import a PDF to annotate", () => runCommand("import-pdf")),
     button("Audio", "Record or play notebook audio", audioNotes),
@@ -200,6 +200,8 @@ function updateActivePage() {
 function updateSelection() {
   const list = allPages(), index = list.findIndex((p) => p.id === activeId);
   pageStatus.textContent = list.length ? `${Math.max(1, index + 1)} / ${list.length}` : "No pages";
+  pageStatus.previousElementSibling.disabled = index <= 0;
+  pageStatus.nextElementSibling.disabled = index >= list.length - 1;
   for (const node of pageList.querySelectorAll("[data-note-page]")) {
     const active = node.dataset.notePage === activeId;
     node.classList.toggle("active", active);
@@ -216,6 +218,8 @@ function renderPages() {
   pageList.replaceChildren(...visible.map((page) => {
     const contents = pageContents(page, objects, strokes);
     const thumb = el("div", { class: "notes-thumbnail", dataset: { paper: page.props.paper } });
+    thumb.style.aspectRatio = page.w + " / " + page.h;
+    if (page.w > page.h) thumb.classList.add("landscape");
     const pdf = contents.objects.find((o) => o.props?.pdfPage);
     if (pdf) thumb.append(el("img", { src: pdf.props.src, alt: "", loading: "lazy" }));
     const canvas = el("canvas", { width: 144, height: Math.round(144 * page.h / page.w), "aria-hidden": "true" });
@@ -233,8 +237,13 @@ function renderPages() {
       updateObject(page.id, { props: { ...object(page.id).props, bookmarked: !object(page.id).props.bookmarked } }); renderPages();
     }, "notes-page-star");
     star.setAttribute("aria-pressed", String(Boolean(page.props.bookmarked)));
+    const number = list.indexOf(page) + 1;
     return el("article", { class: "notes-page-item", dataset: { notePage: page.id } }, [
-      el("button", { class: "notes-page-open", type: "button", onclick: () => visit(page), "aria-label": `Open page ${list.indexOf(page) + 1}: ${page.text}` }, [thumb, el("span", { class: "notes-page-title", text: `${list.indexOf(page) + 1}. ${page.text || "Untitled page"}` })]),
+      el("button", { class: "notes-page-open", type: "button", onclick: () => visit(page), "aria-label": `Open page ${number}: ${page.text || "Untitled page"}` }, [
+        el("span", { class: "notes-page-index", text: String(number) }),
+        el("div", { class: "notes-preview" }, [thumb]),
+        el("span", { class: "notes-page-title", text: page.text || "Untitled page", title: page.text || "Untitled page" }),
+      ]),
       el("div", { class: "notes-page-actions" }, [star, button("•••", `Options for ${page.text || "page"}`, () => { visit(page); pageOptions(); })]),
     ]);
   }));

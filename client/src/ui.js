@@ -923,7 +923,7 @@ export function openNewFile() {
   openModal(box, { focus: ".new-file-option" });
 }
 
-function openTemplates() {
+export function openTemplates() {
   const dialog = $("#templateOverlay");
   if (dialog.open) return;
   stopEdit();
@@ -1235,6 +1235,9 @@ export function jumpToCard(id) {
 }
 
 function mountPalette() {
+  const find = $("#boardFind");
+  find.onclick = () => emit("palette:open");
+  if (/Mac|iPhone|iPad/.test(navigator.platform)) find.querySelector("kbd").textContent = "⌘ K";
   let index;
   on("doc:changed", () => { index = null; });
   on("board:opened", () => { index = null; });
