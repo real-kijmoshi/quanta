@@ -270,7 +270,11 @@ function openLiveSocket(req, ws, url) {
   const guestName = url.searchParams.get("as")?.trim().slice(0, 40);
   let alive = true;
   clients.add(client);
-  ws.on("error", () => ws.terminate());
+  ws.on("error", () => {
+    // Protocol errors already started a close handshake. Terminating it here
+    // can discard the close frame before the peer receives the reason.
+    if (ws.readyState === WebSocket.OPEN) ws.terminate();
+  });
   ws.on("pong", () => { alive = true; });
   ws.on("message", (data, binary) => {
     try {
