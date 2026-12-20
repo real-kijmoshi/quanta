@@ -1,7 +1,7 @@
 // Notebook file editor. All content goes through the existing document,
 // history, recovery, asset access, and collaboration paths.
 import { $, download, el, emit, on, prefs, setPrefs, toast, uid } from "./core.js";
-import { addObject, transact, createBoard, flushSave, object, objectList, openBoard, state, strokeList, updateObject, uploadAsset } from "./doc.js";
+import { addObject, addObjectBatch, createBoard, flushSave, object, objectList, openBoard, state, strokeList, updateObject, uploadAsset } from "./doc.js";
 import { setMode } from "./canvas.js";
 import { inkSettings, setInk } from "./ink.js";
 import { goToPage, printPages } from "./notebook.js";
@@ -432,14 +432,14 @@ function pasteCards() {
     const origin = contentBounds();
     const x = origin?.x ?? 0, top = origin ? origin.b + 120 : 0;
     let page, first;
-    transact(() => {
+    addObjectBatch(add => {
       entries.forEach(({ question, answer }, i) => {
         if (i % 6 === 0) {
-          page = addObject({ type: "frame", x, y: top + Math.floor(i / 6) * 984, w: 740, h: 900,
+          page = add({ type: "frame", x, y: top + Math.floor(i / 6) * 984, w: 740, h: 900,
             text: "Flashcards " + (i + 1) + "–" + Math.min(entries.length, i + 6), props: { page: true, paper: "none" } });
           first ??= page;
         }
-        addObject({ type: "note", x: page.x + 40 + (i % 2) * 340, y: page.y + 60 + Math.floor(i % 6 / 2) * 270,
+        add({ type: "note", x: page.x + 40 + (i % 2) * 340, y: page.y + 60 + Math.floor(i % 6 / 2) * 270,
           w: 320, h: 245, text: `**${question}**\n\n${answer}`, props: { color: "plain", studyCard: { question, answer } } });
       });
     });

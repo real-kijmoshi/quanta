@@ -165,6 +165,22 @@ vm.runInContext("updateObject('history-note', { text: 'latest' })", context);
 assert.equal(vm.runInContext('restoreNote()', context), false);
 assert.equal(vm.runInContext('object("history-note").text', context), 'latest');
 
+// A large import should update the DOM once and retain connector references
+// across undo/redo, while respecting the existing layer order.
+historyEvents.length = 0;
+vm.runInContext(`addObjectBatch(add => {
+  add({ id: "batch-frame", type: "frame" });
+  add({ id: "batch-a", z: 120 });
+  add({ id: "batch-b" });
+  add({ id: "batch-line", type: "arrow", props: { from: "batch-a", to: "batch-b" } });
+});`, context);
+assert.equal(historyEvents.filter(item => item.event === "doc:changed").length, 1);
+assert.equal(vm.runInContext('object("batch-frame").z', context), -1000);
+assert.equal(vm.runInContext('object("batch-b").z', context), 121);
+assert.equal(vm.runInContext('undo(); objectList().length', context), 1);
+assert.equal(vm.runInContext('redo(); object(object("batch-line").props.to).z', context), 121);
+vm.runInContext('undo()', context);
+
 // A rename made while the server is down is queued, not dropped: it survives a
 // reconnect, is persisted, and the client never says "Saved" while it is pending.
 const run = code => vm.runInContext(code, context);

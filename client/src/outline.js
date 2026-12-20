@@ -1,5 +1,5 @@
 import { $, app, el, emit } from "./core.js";
-import { addObject, state, transact } from "./doc.js";
+import { addObjectBatch, state } from "./doc.js";
 import { routeArrow } from "./arrows.js";
 import { clearInkSelection } from "./ink.js";
 import { select } from "./objects.js";
@@ -19,18 +19,18 @@ function insertMap(nodes) {
   const cards = [];
   const colours = ["blue", "green", "pink", "plain"];
   let branch = 0;
-  transact(() => {
+  addObjectBatch(add => {
     for (const node of nodes) {
       const parent = cards[node.parent];
       const color = !parent ? "yellow" : parent.props.color === "yellow"
         ? colours[branch++ % colours.length] : parent.props.color;
-      const card = addObject({ type: "note", text: node.text, x: x + node.x, y: y + node.y,
+      const card = add({ type: "note", text: node.text, x: x + node.x, y: y + node.y,
         w: node.w, h: node.h, props: { color } });
       cards.push(card);
       if (parent) {
         const props = { from: parent.id, to: card.id, head: "end" };
         const geometry = routeArrow({ x: 0, y: 0, w: 0, h: 0, props });
-        addObject({ type: "arrow", ...geometry });
+        add({ type: "arrow", ...geometry });
       }
     }
   });

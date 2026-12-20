@@ -168,12 +168,43 @@ function withHistory(history, fn) {
   return fn();
 }
 
+// Imports create many related cards synchronously. Compute stacking order once,
+// expose each object immediately to connector routing, then notify the renderer once.
+export function addObjectBatch(build) {
+  const batch = { top: 0, frames: 0, created: [] };
+  for (const obj of Object.values(state.board.objects)) {
+    batch.top = Math.max(batch.top, obj.z ?? 0);
+    if (obj.type === "frame") batch.frames++;
+  }
+  transact(() => {
+    try {
+      build(input => insertObject(input, batch));
+    } finally {
+      if (batch.created.length) {
+        touch(batch.created.map(obj => obj.id));
+        for (const obj of batch.created) emit("object:created", obj);
+      }
+    }
+  });
+}
+
 export function addObject(input) {
+  return insertObject(input, null);
+}
+
+function insertObject(input, batch) {
   const type = input.type ?? "note";
   const size = defaultSize(type);
   const now = Date.now();
-  const objects = Object.values(state.board.objects);
-  const topZ = objects.length ? Math.max(0, ...objects.map((o) => o.z ?? 0)) : 0;
+  let z = input.z;
+  if (z == null) {
+    if (batch) z = type === "frame" ? -1000 + batch.frames : batch.top + 1;
+    else {
+      const objects = Object.values(state.board.objects);
+      z = type === "frame" ? -1000 + objects.filter(o => o.type === "frame").length
+        : objects.reduce((top, o) => Math.max(top, o.z ?? 0), 0) + 1;
+    }
+  }
   const obj = {
     id: input.id ?? uid(type.slice(0, 2)),
     type,
@@ -181,7 +212,7 @@ export function addObject(input) {
     y: Math.round(input.y ?? 0),
     w: Math.round(input.w ?? size.w),
     h: Math.round(input.h ?? size.h),
-    z: input.z ?? (type === "frame" ? -1000 + objects.filter((o) => o.type === "frame").length : topZ + 1),
+    z,
     text: input.text ?? "",
     props: input.props ?? {},
     author: input.author ?? identity().name,
@@ -194,8 +225,14 @@ export function addObject(input) {
     delete state.board.deleted[obj.id];
     markDirty("objects", obj.id);
   });
-  touch([obj.id]);
-  emit("object:created", obj);
+  if (batch) {
+    batch.top = Math.max(batch.top, obj.z);
+    if (type === "frame") batch.frames++;
+    batch.created.push(obj);
+  } else {
+    touch([obj.id]);
+    emit("object:created", obj);
+  }
   return obj;
 }
 
