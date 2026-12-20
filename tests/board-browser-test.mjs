@@ -346,6 +346,26 @@ async function mobile(page) {
   assert.match(await page.innerText(".palette-item.active"), /Chapter one/);
 }
 
+async function exampleBoards(base) {
+  const page = await board(base, { width: 320, height: 720 }, true);
+  for (const [template, label, selector] of [
+    ["cafe", "Start quiz", ".study-quiz-question"],
+    ["team", "Open workshop", ".workshop-presets"],
+  ]) {
+    await page.evaluate(async () => (await import("/src/ui.js")).openTemplates());
+    await page.tap('[data-filter="examples"]');
+    assert.equal(await page.locator("#templateGrid button:visible").count(), 2);
+    assert(await page.locator("#templateOverlay").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await page.tap('button[data-template="' + template + '"]');
+    await page.getByRole("button", { name: label, exact: true }).tap();
+    await page.waitForSelector(selector);
+    assert.equal(await page.evaluate(async () =>
+      (await import("/src/doc.js")).objectList().filter(o => o.type === "note").length), 6);
+    await page.keyboard.press("Escape");
+  }
+  await page.close();
+}
+
 async function studyAndExport(base) {
   const page = await board(base, { width: 390, height: 780 }, true);
   const command = async value => {
@@ -542,6 +562,7 @@ try {
   await touchSlides(touch);
   await workshop(base);
   await studyAndExport(base);
+  await exampleBoards(base);
   assert.deepEqual(errors, []);
   console.log("PASS desktop and touch board interactions in Chromium");
 } finally {

@@ -937,7 +937,7 @@ function mountTemplates() {
   let openedBoard = false;
   const where = { select: $("#templateFolder"), input: $("#templateFolderName") };
   const filters = $("#templateFilters");
-  const groups = { canvas: ["blank", "code"], writing: ["notebook", "cornell"], grid: ["math", "physics", "dots"] };
+  const groups = { examples: ["cafe", "team"], canvas: ["blank", "code"], writing: ["notebook", "cornell"], grid: ["math", "physics", "dots"] };
   const filterTemplates = (key) => {
     for (const button of $$("#templateFilters button")) button.setAttribute("aria-pressed", String(button.dataset.filter === key));
     for (const card of $$("#templateGrid button")) card.hidden = key !== "all" && !groups[key].includes(card.dataset.template);
@@ -1015,6 +1015,13 @@ function mountTemplates() {
       created = null;
       openedBoard = true;
       dialog.close();
+      if (template.id === "cafe" || template.id === "team") {
+        const study = template.id === "cafe", exampleId = state.board.id;
+        toast(study ? "Six Spanish flashcards ready" : "Six ideas ready to vote on", "", {
+          label: study ? "Start quiz" : "Open workshop",
+          run: () => { if (state.board?.id === exampleId) runCommand(study ? "study-quiz" : "workshop"); },
+        });
+      }
       if (template.id === "blank") {
         $("#boardName").focus();
         $("#boardName").select();

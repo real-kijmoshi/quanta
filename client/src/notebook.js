@@ -235,9 +235,28 @@ function obj(type, x, y, w, h, text = "", props = {}) {
   return { id: uid(type.slice(0, 2)), type, x, y, w, h, z: type === "frame" ? -1000 : 1, text, props, author: "", createdAt: now, updatedAt: now };
 }
 
-// Templates are empty paper: nothing to delete before you start writing.
+// Paper templates stay empty. Example activities are separate, labelled choices.
 const notebookPages = (paper, count = 3) =>
   Array.from({ length: count }, (_, i) => obj("frame", 0, i * (PAGE.h + GAP), PAGE.w, PAGE.h, `Page ${i + 1}`, { page: true, paper }));
+
+function activityExample(study) {
+  const entries = study ? [
+    ["A coffee, please", "Un café, por favor"], ["With milk", "Con leche"], ["Without sugar", "Sin azúcar"],
+    ["A glass of water", "Un vaso de agua"], ["How much is it?", "¿Cuánto cuesta?"], ["The bill, please", "La cuenta, por favor"],
+  ] : [
+    ["Outdoor cinema"], ["Potluck picnic"], ["Board game night"],
+    ["Photo walk"], ["Cooking class"], ["Book swap"],
+  ];
+  const title = study ? "Spanish at the café" : "Choose our next team activity";
+  const objects = [obj("frame", 0, 0, 990, 550, title)];
+  entries.forEach(([question, answer], i) => {
+    const props = { color: ["yellow", "green", "blue", "pink", "plain", "yellow"][i] };
+    if (study) props.studyCard = { question, answer };
+    objects.push(obj("note", 45 + (i % 3) * 310, 60 + Math.floor(i / 3) * 235,
+      280, 200, study ? `**${question}**\n\n${answer}` : question, props));
+  });
+  return { background: "dots", objects };
+}
 
 export const TEMPLATES = [
   { id: "blank", name: "Blank board", hint: "Infinite canvas", build: () => ({ objects: [], background: "dots" }) },
@@ -246,6 +265,8 @@ export const TEMPLATES = [
   { id: "physics", name: "Physics notebook", hint: "Grid pages", build: () => ({ background: "blank", objects: notebookPages("grid") }) },
   { id: "dots", name: "Dotted notebook", hint: "Dot-grid pages", build: () => ({ background: "blank", objects: notebookPages("dots") }) },
   { id: "cornell", name: "Lecture notes", hint: "Cornell pages", build: () => ({ background: "blank", objects: notebookPages("cornell") }) },
+  { id: "cafe", name: "Spanish at the café", hint: "Example · 6 flashcards", build: () => activityExample(true) },
+  { id: "team", name: "Team activity vote", hint: "Example · 6 ideas", build: () => activityExample(false) },
   { id: "code", name: "Code scratchpad", hint: "One empty Python card", build: () => ({ background: "dots", objects: [obj("code", 0, 0, 560, 320, "", { lang: "python" })] }) },
 ];
 

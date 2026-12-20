@@ -136,6 +136,10 @@ Select at least two unlocked cards and choose **Arrange** to align them or lay t
 - **On a phone**, drag the size slider above the tools. Tap the colour and settings button to choose a colour, pen style or drawing options.
 - **Palm rejection:** with a stylus, fingers pan and two fingers pinch-zoom. Turn on "Finger draws" to draw with a finger.
 
+### Try a ready-made activity
+
+On an empty board, choose **New board from a template → Examples**. **Spanish at the café** creates six flashcards with a shortcut to start a quiz. **Team activity vote** creates six ideas and offers to open a workshop. Both examples open in a new board.
+
 ### Turn an outline into a mind map
 
 Open **Mind map from outline** in the board menu or search for it with `Ctrl+K`. Paste up to 100 lines, using a tab or a consistent number of spaces for each level. For example,

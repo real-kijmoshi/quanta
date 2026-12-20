@@ -608,3 +608,12 @@ dialog.palette { width: min(620px, calc(100vw - 32px)); max-width: none; max-hei
 .board-links-body .linked-board .ghost-btn { min-width: 40px; min-height: 44px; }
 .board-links-body .linked-board .ghost-btn:hover { background: var(--red-wash); color: var(--red); }
 .board-links-body .link-candidate .icon { flex: none; color: var(--brand-olive); }
+
+.template-card .template-art:is([data-template="cafe"], [data-template="team"])::before {
+  width: 40%; height: 54%; top: 24%; left: 30%; border-radius: var(--radius-sm);
+  transform: rotate(-6deg); background: var(--brand-citron); color: var(--on-primary);
+  display: grid; place-items: center; font-weight: 800; font-size: var(--text-lg);
+  box-shadow: -12px 4px var(--blue-wash), 12px -4px var(--warning-wash), var(--shadow-sm);
+}
+.template-card .template-art[data-template="cafe"]::before { content: "Aa"; }
+.template-card .template-art[data-template="team"]::before { content: "✓"; }
