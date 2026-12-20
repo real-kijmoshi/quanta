@@ -140,13 +140,15 @@ Select at least two unlocked cards and choose **Arrange** to align them or lay t
 
 Choose **Workshop timer & voting** from the board menu or search for it with `Ctrl+K`. Start a 1, 3, 5, 10 or 15 minute round. Participants can add sticky notes and text cards on the board, then click the timer to vote for up to three ideas. Click an idea again to withdraw a vote. The host can finish voting early and save the ranking as a text card. Anyone can copy the results.
 
-Voting is informal and public. Each connected tab has three votes. Leaving the board removes that tab’s votes, and the round disappears when the host leaves. Save results before closing the round. The browser-only demo runs locally.
+Voting is informal and public. Each connected tab has three votes. Leaving during voting removes that tab’s votes, and the round disappears when the host leaves. Save results before closing the round. The browser-only demo runs locally.
 
 ### Study from a spreadsheet
 
 1. Open `Ctrl+K` and choose **Paste flashcards from spreadsheet**.
 2. Paste two columns, question first and answer second, or type one pair per line using `One :: Uno`. Leave out column headings. Check the preview and add up to 100 cards at once. Exact duplicates are skipped. One undo removes the batch.
 3. Choose **Start quiz** or **Quiz from flashcards**. Use the number keys to answer, then retry missed questions. The quiz builds choices locally from other answers on the same board. It needs at least two distinct questions and answers.
+
+**Download offline flashcards** creates a single HTML file with the board title, questions and answers. Open the file in a browser to reveal answers, move between cards and shuffle without a server or account. Anyone with the file can read all answers.
 
 ### Take notes offline
 

@@ -369,6 +369,8 @@ function exportNotebook() {
   const box = dialog("Export notebook");
   box.append(el("p", { text: "Keep a PDF for sharing or a complete editable backup of this notebook." }),
     button("Print / Save as PDF", "Open the print dialog to save a PDF", async () => { box.close(); await printPages(); }, "solid-btn"),
+    button("Export notes as Markdown", "Download notes as Markdown", () => { box.close(); runCommand("export-markdown"); }, "ghost-btn"),
+    button("Offline flashcards", "Download offline flashcards", () => { box.close(); runCommand("study-deck"); }, "ghost-btn"),
     button("Editable notebook backup (.json)", "Download complete notebook with embedded images and audio", async () => {
       const doc = structuredClone(state.board);
       const urls = new Set();
@@ -484,6 +486,7 @@ function studyNotes() {
       box.close();
       runCommand("study-quiz");
     }, "ghost-btn"));
+    if (all.length) body.append(button("Download offline flashcards", "Download offline flashcards", () => runCommand("study-deck"), "ghost-btn"));
     form.hidden = heading.hidden = false;
   }
   function review(queue) {

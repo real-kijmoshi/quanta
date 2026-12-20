@@ -382,6 +382,11 @@ async function studyAndExport(base) {
   const content = await readFile(await file.path(), "utf8");
   assert.match(content, /Uno/);
   assert.match(content, /Dos/);
+  const deckReady = page.waitForEvent("download");
+  await command("Download offline flashcards");
+  const deck = await deckReady;
+  assert.match(deck.suggestedFilename(), /-flashcards\.html$/);
+  assert.match(await readFile(await deck.path(), "utf8"), /"answer":"Uno"/);
   await page.keyboard.press("Control+z");
   assert.equal(await page.evaluate(async () => (await import("/src/doc.js")).objectList().length), 0,
     "one undo removes the imported cards and their frame");
@@ -427,7 +432,13 @@ async function workshop(base) {
   await card(host, 4).dispatchEvent("click");
   assert.equal(await card(host, 4).getAttribute("aria-pressed"), "false");
   await waitForCount(guest, 1, 1);
+  const search = dialog(host).getByRole("searchbox");
+  await search.focus();
+  await search.dispatchEvent("compositionstart");
   await card(guest, 1).click();
+  await host.waitForFunction(async () => [...(await import("/src/core.js")).app.peers.values()].some(p => p.workshop?.votes.includes("idea-1")));
+  assert(await search.evaluate(node => node === document.activeElement));
+  await search.dispatchEvent("compositionend");
   await waitForCount(host, 1, 2);
   await card(host, 1).click();
   await dialog(host).getByText("1 vote left").waitFor();
@@ -438,6 +449,13 @@ async function workshop(base) {
 
   await dialog(host).getByRole("button", { name: "Finish voting" }).click();
   await dialog(guest).getByText("Voting closed").waitFor();
+  // A stale client can still send a ballot while the finish signal is in flight.
+  await guest.evaluate(async () => {
+    const host = [...(await import("/src/core.js")).app.peers.values()].find(p => p.workshop?.until);
+    (await import("/src/doc.js")).sendPresence({ workshop: { round: host.workshop.round, votes: ["idea-4"] } });
+  });
+  await host.waitForFunction(async () => [...(await import("/src/core.js")).app.peers.values()].some(p => p.workshop?.votes.includes("idea-4")));
+  assert.equal(await card(host, 1).locator("b").innerText(), "1", "late ballots cannot rewrite final scores");
   assert.equal(await card(guest, 1).getAttribute("aria-disabled"), "true");
   await card(guest, 1).dispatchEvent("click");
   assert.equal(await card(guest, 1).getAttribute("aria-pressed"), "true");

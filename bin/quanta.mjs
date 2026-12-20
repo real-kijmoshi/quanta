@@ -6,7 +6,6 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline/promises";
-import { boardMarkdown } from "../client/src/markdown-export.js";
 import { maintenanceUi, runMaintenance, ownsLauncher, removeLauncher } from "./maintenance.mjs";
 import { glyphs } from "./style.mjs";
 import { DEFAULT_PORT, invalidPort, nextSteps, parsePort, portInUse, portTaken, summaryLines } from "../server/startup.mjs";
@@ -754,6 +753,7 @@ async function main() {
       if (typeof board?.name !== "string" || !board.objects || typeof board.objects !== "object" || Array.isArray(board.objects)) {
         fail(`"${file}" is not a Quanta board export`, USAGE);
       }
+      const { boardMarkdown } = await import("../client/src/markdown-export.js");
       process.stdout.write(boardMarkdown(board));
       break;
     }

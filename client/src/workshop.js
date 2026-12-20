@@ -5,6 +5,13 @@ import { addObject, objectList, sendPresence, state } from "./doc.js";
 import { closeModal, createDialog, openModal } from "./dialog.js";
 
 let local = null, dialog, body, timer, round, finished, search = "";
+let suspended = null, composing = false;
+
+function finish() {
+  if (!local?.until || local.results) return;
+  const results = ideas().filter(c => c.count > 0).map(c => [c.id, c.count]);
+  publish({ ...local, until: Date.now(), results });
+}
 const button = (text, onclick, style = "ghost-btn") => el("button", { type: "button", class: style, text, onclick });
 const peers = () => [{ ...identity(), workshop: local }, ...app.peers.values()];
 const format = ms => {
@@ -25,17 +32,23 @@ function sync() {
   const next = host?.workshop;
   if (round?.id !== next?.round) {
     search = "";
+    if (next && suspended?.round === next.round && !local) {
+      local = suspended;
+      sendPresence({ workshop: local }, { urgent: true });
+    }
+    suspended = !next && local && !local.until ? local : null;
     if (local && local.round !== next?.round) {
       local = null;
       sendPresence({ workshop: null }, { urgent: true });
     }
   }
-  round = next && { id: next.round, until: next.until, host: host.id, name: host.name };
+  round = next && { id: next.round, until: next.until, host: host.id, name: host.name, results: next.results };
   const clock = $("#workshopClock");
   clock.hidden = !round;
   clearInterval(timer);
   if (round) {
-    finished = Date.now() >= round.until;
+    finished = Boolean(round.results) || Date.now() >= round.until;
+    if (finished && local?.until && !local.results) return finish();
     tick();
     if (!finished) timer = setInterval(tick, 500);
   }
@@ -43,7 +56,7 @@ function sync() {
 }
 
 function tick() {
-  const left = round.until - Date.now();
+  const left = round.results ? 0 : round.until - Date.now();
   const label = left <= 0 ? "Results" : format(left);
   $("#workshopClock").textContent = label;
   $("#workshopClock").setAttribute("aria-label", "Open workshop · " + label);
@@ -52,14 +65,15 @@ function tick() {
   if (left <= 0 && !finished) {
     finished = true;
     clearInterval(timer);
-    render();
+    if (local?.until) finish();
+    else render();
     toast("Time’s up. Open Results to see the votes.");
   }
 }
 
 function ideas() {
-  const counts = new Map();
-  for (const { workshop } of peers()) {
+  const counts = new Map(round.results ?? []);
+  if (!round.results) for (const { workshop } of peers()) {
     if (workshop?.round !== round.id) continue;
     for (const id of workshop.votes) counts.set(id, (counts.get(id) ?? 0) + 1);
   }
@@ -70,7 +84,7 @@ function ideas() {
 }
 
 function render() {
-  if (!dialog?.open) return;
+  if (!dialog?.open || composing) return;
   const previous = document.activeElement;
   const focused = previous.dataset.idea;
   const action = previous.closest(".workshop-actions") ? previous.textContent : null;
@@ -113,6 +127,8 @@ function render() {
     }));
     if (!matches.length) list.append(hint(cards.length ? "No ideas match." : "Add a sticky note or text card to start voting."));
   }
+  input.oncompositionstart = () => { composing = true; };
+  input.oncompositionend = () => { composing = false; search = input.value; render(); };
   input.oninput = () => { search = input.value; filter(); };
   filter();
   const actions = el("div", { class: "workshop-actions" });
@@ -138,7 +154,7 @@ function render() {
       actions.append(save);
     }
     actions.append(finished ? button("Close round", () => publish(null)) :
-      button("Finish voting", () => publish({ ...local, until: Date.now() })));
+      button("Finish voting", finish));
   }
   actions.append(button("Back to board", () => closeModal(dialog), "solid-btn"));
   body.replaceChildren(summary, hint("Hosted by " + round.name + " · Votes count while participants stay connected."), input, list, actions);
@@ -153,6 +169,7 @@ export function openWorkshop() {
   dialog = createDialog({ title: "Workshop", className: "workshop-dialog" });
   body = el("div", { class: "workshop-body" });
   dialog.append(body);
+  dialog.addEventListener("close", () => { composing = false; });
   openModal(dialog);
   render();
 }
@@ -162,6 +179,7 @@ export function mountWorkshop() {
   const snapshots = new Map();
   on("board:opened", () => {
     snapshots.clear();
+    suspended = null;
     if (dialog?.open) closeModal(dialog);
     local = null;
     sync();

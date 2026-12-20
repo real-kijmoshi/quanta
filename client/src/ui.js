@@ -1409,6 +1409,16 @@ const COMMANDS = [
   { id: "select-all", icon: "select", title: "Select everything", keys: "Ctrl A", run: selectAll },
   { id: "rename-me", icon: "user", title: "Change my name", run: () => openNameSheet() },
   { id: "help", icon: "help", title: "Show shortcuts", keys: "?", run: () => toggleOverlay("helpOverlay") },
+  { id: "study-deck", icon: "download", title: "Download offline flashcards", run: async () => {
+    const board = state.board;
+    if (!board) return;
+    try {
+      const { studyDeckHtml } = await import("./study-deck.js");
+      const html = studyDeckHtml(board);
+      if (!html) return toast("Add a flashcard with a question and answer first.", "warn");
+      download(`${slug(board.name)}-flashcards.html`, html, "text/html;charset=utf-8");
+    } catch (error) { toast("Flashcard export failed. " + error.message, "bad"); }
+  } },
   { id: "export-markdown", icon: "download", title: "Export notes as Markdown", run: async () => {
     const board = state.board;
     if (!board) return;

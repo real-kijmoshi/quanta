@@ -211,7 +211,11 @@ function workshopPresence(value, now) {
     .filter(id => typeof id === "string" && id.length <= 100))] : [];
   const until = Number.isSafeInteger(value.until) && value.until > 0 && value.until <= now + 31 * 60000
     ? value.until : null;
-  return { round: value.round, votes, until };
+  const results = until && Array.isArray(value.results)
+    ? value.results.slice(0, 1000).filter(pair => Array.isArray(pair) && pair.length === 2 &&
+      typeof pair[0] === "string" && pair[0].length <= 100 && Number.isSafeInteger(pair[1]) && pair[1] > 0)
+    : null;
+  return { round: value.round, votes, until, results };
 }
 
 function presenceFor(boardId, exceptId) {
