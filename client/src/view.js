@@ -13,6 +13,14 @@ let shell = null;
 let world = null;
 let grid = null;
 let saveTimer = null;
+let pendingCamera = null;
+
+function flushCamera() {
+  clearTimeout(saveTimer);
+  if (!pendingCamera) return;
+  setPrefs(pendingCamera.key, pendingCamera.value);
+  pendingCamera = null;
+}
 let backgroundKey = "";
 let movingTimer = null;
 let viewFrame = 0;
@@ -20,6 +28,8 @@ let persistView = false;
 
 export function mountView() {
   shell = $("#canvasShell");
+  on("board:opened", flushCamera);
+  window.addEventListener("pagehide", flushCamera);
   world = $("#world");
   grid = $("#canvasGrid");
   on("theme", () => {
@@ -49,6 +59,7 @@ export function mountView() {
 // Read on every pointer move; measuring after a style write would force a
 // layout each time, so the rectangle is cached until the shell resizes.
 let cachedRect = null;
+export function refreshShellRect() { cachedRect = null; }
 export const shellRect = () => (cachedRect ??= shell.getBoundingClientRect());
 
 const BACKGROUNDS = {
@@ -128,8 +139,12 @@ function renderView() {
   applyBackground();
   if (state.board && !quiet) {
     clearTimeout(saveTimer);
-    const id = state.board.id;
-    saveTimer = setTimeout(() => setPrefs(`view:${id}`, { ...view }), 300);
+    if (!document.body.classList.contains("presenting")) {
+      pendingCamera = { key: `view:${state.board.id}`, value: { ...view } };
+      saveTimer = setTimeout(flushCamera, 300);
+    } else {
+      flushCamera();
+    }
     const box = shellRect();
     sendPresence({
       view: {
@@ -248,8 +263,8 @@ export function centerOn(x, y, zoom = view.zoom) {
 
 export function restoreView(boardId) {
   const saved = prefs(`view:${boardId}`);
-  if (saved && Number.isFinite(saved.zoom)) {
-    Object.assign(view, saved);
+  if (saved && [saved.x, saved.y, saved.zoom].every(Number.isFinite)) {
+    Object.assign(view, { x: saved.x, y: saved.y, zoom: clamp(saved.zoom, MIN_ZOOM, MAX_ZOOM) });
     applyView();
   } else {
     fitBoard();

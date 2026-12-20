@@ -20,7 +20,7 @@ function fixture({ workspace = { access: { owner: true }, folders: [] }, serverl
   const nodes = new Map();
   const document = {
     activeElement: null,
-    body: { classList: { remove() {} } },
+    body: { classList: { remove() {}, contains() { return false; } } },
     listeners: new Map(),
     addEventListener(type, handler) { this.listeners.set(type, handler); },
     querySelector: selector => selector === 'dialog[open]' && nodes.get('#templateOverlay').open,

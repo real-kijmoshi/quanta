@@ -31,6 +31,17 @@ async function board(base, viewport, touch = false) {
 }
 
 async function desktop(page) {
+  await page.click("#moreBtn");
+  await page.keyboard.press("End");
+  assert(await page.evaluate(() => document.activeElement ===
+    [...document.querySelectorAll("#moreMenu button:not(:disabled)")].filter(b => b.getClientRects().length).at(-1)));
+  await page.keyboard.press("Escape");
+  assert(!await page.isVisible("#moreMenu"));
+  await page.click("#zoomOptions");
+  await page.getByRole("menuitem", { name: "150%", exact: true }).click();
+  await page.waitForFunction(() => document.querySelector("#zoomLabel").textContent === "150%");
+  await page.click("#zoomLabel");
+  await page.waitForFunction(() => document.querySelector("#zoomLabel").textContent === "100%");
   const count = () => page.evaluate(async () => (await import("/src/doc.js")).objectList().length);
   await page.hover('[data-tool="pen"]');
   assert.match(await page.innerText(".tool-hint"), /snap/);
@@ -42,6 +53,10 @@ async function desktop(page) {
   await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 12 });
   await page.mouse.up();
   assert.equal(await slider.inputValue(), await slider.getAttribute("max"), "a slider drag survives live updates");
+  await page.click("#inkBar .size-value");
+  assert.equal(await slider.inputValue(), "1", "last pen width wraps to the first preset");
+  await page.keyboard.press("Enter");
+  assert.equal(await slider.inputValue(), "2", "keyboard activates width presets");
   await page.click('[data-tool="note"]');
   await page.mouse.click(700, 300, { button: "right" });
   assert.equal(await count(), 0, "right-click never inserts a card");
@@ -79,11 +94,29 @@ async function desktop(page) {
     const { jumpToCard } = await import("/src/ui.js");
     const { viewportWorldRect } = await import("/src/view.js");
     addObject({ id: "poster", type: "frame", x: 100, y: 200, w: 3400, h: 2200, text: "Poster" });
+    addObject({ id: "final", type: "frame", x: 4200, y: 200, w: 400, h: 300, text: "Closing slide" });
     jumpToCard("poster");
     return viewportWorldRect();
   });
   assert(bounds.x < 100 && bounds.y < 200 && bounds.r > 3500 && bounds.b > 2400,
     "large frames fit entirely in the viewport");
+  await page.evaluate(async () => (await import("/src/view.js")).centerOn(-2300, 900, 1.5));
+  const writingPosition = await camera();
+  await page.click("#presentBtn");
+  await page.waitForSelector("#presentOverlay");
+  assert.notDeepEqual(await camera(), writingPosition);
+  await page.keyboard.press("End");
+  assert.equal(await page.innerText("#presentCount"), "2 / 2");
+  await page.keyboard.press("Home");
+  assert.equal(await page.innerText("#presentCount"), "1 / 2");
+  await page.selectOption("#presentLabel", "1");
+  assert.equal(await page.innerText("#presentCount"), "2 / 2");
+  await page.keyboard.press("Delete");
+  assert.equal(await count(), 3);
+  // Let the debounced viewport save fire while the slide is still visible.
+  await page.waitForTimeout(380);
+  await page.getByRole("button", { name: "Exit presentation" }).click();
+  assert.deepEqual(await camera(), writingPosition, "presentation preserves the editing viewport");
 }
 
 async function arrangeAndPaste(page) {

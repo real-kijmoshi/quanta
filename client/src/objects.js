@@ -26,7 +26,7 @@ import { buildPlot, renderPlot, setParamInText } from "./plot.js";
 import { escapeHtml, renderRich, tex, toggleTask } from "./rich.js";
 import { availableLanguages, pythonWhere, runCodeObject } from "./run.js";
 import { displayInk } from "./theme.js";
-import { view } from "./view.js";
+import { shellRect, view } from "./view.js";
 
 const nodes = new Map();
 // Reverse connector lookup: moving a card visits its connectors, not the board.
@@ -76,6 +76,8 @@ export function mountObjects() {
   world = $("#world");
   frame = $("#selectionFrame");
   toolbar = $("#objectToolbar");
+  toolbar.setAttribute("role", "group");
+  toolbar.setAttribute("aria-label", "Selection actions");
 
   on("board:opened", () => {
     for (const node of nodes.values()) node.remove();
@@ -765,15 +767,18 @@ function toolbarContent(items) {
   const parts = [];
   const types = new Set(items.map((o) => o.type));
   const only = (type) => types.size === 1 && types.has(type);
-  const group = (children) => el("div", { class: "tb-group" }, children);
+  const group = (children, label) => el("div", {
+    class: "tb-group", ...(label ? { role: "group", "aria-label": label } : {}),
+  }, children);
 
-  if (movableCards(items).length > 1) {
+  const movable = movableCards(items).length;
+  if (movable > 1) {
     const arrange = el("select", { class: "tb-btn arrange-cards", "aria-label": "Arrange unlocked cards" }, [
-      el("option", { value: "", disabled: true, selected: true, text: "Arrange…" }),
+      el("option", { value: "", disabled: true, selected: true, text: `Arrange (${movable})` }),
       el("optgroup", { label: "Layout" }, [["grid", "Grid"], ["row", "Row"], ["column", "Column"]]
         .map(([value, text]) => el("option", { value, text }))),
-      el("optgroup", { label: "Align" }, [["left", "Left"], ["center", "Centre"], ["right", "Right"],
-        ["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]].map(([value, text]) => el("option", { value, text }))),
+      el("optgroup", { label: "Align" }, [["left", "Left edges"], ["center", "Horizontal centres"], ["right", "Right edges"],
+        ["top", "Top edges"], ["middle", "Vertical centres"], ["bottom", "Bottom edges"]].map(([value, text]) => el("option", { value, text }))),
     ]);
     arrange.addEventListener("change", () => {
       const patches = arrangeCards([...app.selection].map(object).filter(Boolean), arrange.value);
@@ -781,7 +786,7 @@ function toolbarContent(items) {
       updateObjects([...patches.keys()], o => patches.get(o.id));
       $("#canvasShell").focus({ preventScroll: true });
     });
-    parts.push(group([arrange]));
+    parts.push(group([arrange], "Layout and alignment"));
   }
   if (types.has("note") || types.has("shape")) {
     parts.push(group(NOTE_COLORS.map((color) => el("button", { class: "swatch", dataset: { act: "color", value: color, color }, title: color, "aria-label": `${color} colour`, type: "button" }))));
@@ -830,16 +835,21 @@ function toolbarContent(items) {
     group([
       iconBtn("fit", "fit", "Zoom to selection (Shift+2)"),
       iconBtn("lock", locked ? "lock" : "unlock", locked ? "Unlock" : "Lock in place", locked ? "on" : ""),
+    ], "View and lock"),
+    group([
       iconBtn("front", "front", "Bring to front"),
       iconBtn("back", "back", "Send to back"),
+    ], "Layer order"),
+    group([
       iconBtn("duplicate", "duplicate", "Duplicate (Ctrl+D)"),
       iconBtn("delete", "trash", "Delete (Del)", "danger"),
-    ]),
+    ], "Duplicate or delete"),
   );
   return parts;
 }
 
 let toolbarKey = "";
+let swatchKey = "";
 
 export function updateSelectionUI() {
   for (const id of selectedNodes) if (!app.selection.has(id)) nodes.get(id)?.classList.remove("selected");
@@ -873,10 +883,28 @@ export function updateSelectionUI() {
   if (key !== toolbarKey) {
     toolbar.replaceChildren(...toolbarContent(items));
     toolbarKey = key;
+    toolbar.scrollLeft = 0;
+    swatchKey = "";
+  }
+  // Colour updates must preserve keyboard focus and horizontal scroll.
+  const fills = items.filter(o => o.type === "note" || o.type === "shape");
+  if (fills.length) {
+    const fill = o => o.props?.color ?? (o.type === "note" ? "yellow" : "plain");
+    const current = fills.every(o => fill(o) === fill(fills[0])) ? fill(fills[0]) : "mixed";
+    if (swatchKey !== current) {
+      for (const swatch of toolbar.querySelectorAll(".swatch")) {
+        swatch.setAttribute("aria-pressed", String(swatch.dataset.color === current));
+      }
+      swatchKey = current;
+    }
   }
   toolbar.hidden = false;
   toolbar.style.setProperty("--anchor-left", `${left + width / 2}px`);
-  toolbar.style.setProperty("--anchor-top", `${Math.max(64, top - 14)}px`);
+  const barHeight = parseFloat(toolbar.style.getPropertyValue("--bar-height")) || 48;
+  const below = top + height + 14 + barHeight;
+  const limit = shellRect().height - 88;
+  const anchor = top < barHeight + 22 && below <= limit ? below : top - 14;
+  toolbar.style.setProperty("--anchor-top", `${Math.min(anchor, limit)}px`);
 }
 
 /** Outline cards that collaborators have selected, in their colour. */

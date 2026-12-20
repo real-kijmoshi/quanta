@@ -217,6 +217,11 @@ function mountTopbar() {
   $("#presentBtn").addEventListener("click", () => startPresentation());
   $("#shareBtn").addEventListener("click", () => openShare());
   $("#helpBtn").addEventListener("click", () => toggleOverlay("helpOverlay"));
+  for (const button of $$("#moreMenu [data-command]")) {
+    const command = COMMANDS.find(item => item.id === button.dataset.command);
+    if (command?.icon && !button.closest(".menu-fit")) button.prepend(icon(command.icon));
+  }
+  const menuButtons = () => $$("#moreMenu button:not(:disabled)").filter(button => button.getClientRects().length);
   $("#moreBtn").addEventListener("click", (event) => {
     event.stopPropagation();
     const menu = $("#moreMenu");
@@ -224,10 +229,24 @@ function mountTopbar() {
     closeMenus();
     menu.hidden = !open;
     $("#moreBtn").setAttribute("aria-expanded", String(open));
-    if (open) menu.querySelector("button:not([hidden])")?.focus({ preventScroll: true });
+    if (open) {
+      menu.scrollTop = 0;
+      menuButtons()[0]?.focus({ preventScroll: true });
+    }
   });
   // The menu moves to <body> on phones, so it listens for itself.
   $("#moreMenu").addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+      const buttons = menuButtons();
+      const index = buttons.indexOf(document.activeElement);
+      const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
+        : (index + (event.key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length;
+      buttons[next]?.focus();
+      return;
+    }
     if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopPropagation();
@@ -314,7 +333,7 @@ function renderBackgroundChoices() {
       ["graph", "Graph"],
       ["lines", "Lines"],
       ["blank", "Blank"],
-    ].map(([value, label]) => el("button", { class: `bg-choice${current === value ? " on" : ""}`, dataset: { bg: value, kind: value }, title: label, text: label })),
+    ].map(([value, label]) => el("button", { class: `bg-choice${current === value ? " on" : ""}`, dataset: { bg: value, kind: value }, "aria-pressed": String(current === value), title: label, text: label })),
   );
 }
 
@@ -543,6 +562,7 @@ function expandInkOptions(expanded) {
 function renderInkBar() {
   const bar = $("#inkBar");
   if (bar.hidden) return;
+  bar.setAttribute("role", "group");
   const mode = app.mode;
   if (bar.dataset.mode !== mode) {
     bar.dataset.mode = mode;
@@ -554,7 +574,7 @@ function renderInkBar() {
     parts.push(
       el(
         "div",
-        { class: "ink-colors" },
+        { class: "ink-colors", role: "group", "aria-label": "Ink colours" },
         INK_COLORS.map((color) =>
           el("button", { class: `ink-color${color === inkSettings.color ? " active" : ""}`, style: `--ink:${displayInk(color)}`, title: inkName(color), "aria-label": `${inkName(color)} ink`, "aria-pressed": String(color === inkSettings.color), onclick: () => setInk({ color }), type: "button" }),
         ),
@@ -580,7 +600,7 @@ function renderInkBar() {
     parts.push(
       el(
         "div",
-        { class: "ink-colors" },
+        { class: "ink-colors", role: "group", "aria-label": "Ink colours" },
         HIGHLIGHT_COLORS.map((color) =>
           el("button", {
             class: `ink-color${color === inkSettings.highlightColor ? " active" : ""}`,
@@ -641,30 +661,43 @@ function customColor(value, onPick) {
     const color = app.mode === "pen" ? displayInk(input.value) : input.value;
     bar.querySelector(".size-preview").style.setProperty("--ink", color);
     bar.querySelector(".ink-options i").style.background = color;
-    for (const swatch of bar.querySelectorAll(".ink-color")) {
-      swatch.classList.remove("active");
-      swatch.setAttribute("aria-pressed", "false");
+    const palette = app.mode === "pen" ? INK_COLORS : HIGHLIGHT_COLORS;
+    input.parentElement.classList.toggle("active", !palette.includes(input.value));
+    for (const [index, swatch] of bar.querySelectorAll(".ink-color").entries()) {
+      const active = palette[index] === input.value;
+      swatch.classList.toggle("active", active);
+      swatch.setAttribute("aria-pressed", String(active));
     }
   });
   input.addEventListener("change", renderInkBar);
-  return el("label", { class: "custom-color", title: "Custom colour" }, [input]);
+  const palette = app.mode === "pen" ? INK_COLORS : HIGHLIGHT_COLORS;
+  return el("label", { class: palette.includes(value) ? "custom-color" : "custom-color active", title: "Custom colour" }, [input]);
 }
 
 function sizeSlider(value, min, max, onChange, color) {
   const preview = el("i", { class: "size-preview", style: `--ink:${color}` });
-  const readout = el("span", { class: "size-value", text: `${Number(value).toFixed(1)} px` });
+  const widths = app.mode === "eraser" ? [8, 24, 48] : app.mode === "highlighter" ? [4, 8, 14] : [1, 2, 4, 8];
+  const input = el("input", { type: "range", min: String(min), max: String(max), step: "0.2", value: String(value), title: "Stroke size", "aria-label": "Stroke size" });
+  const readout = el("button", { class: "size-value", type: "button" });
+  const nextWidth = () => widths.find(width => width > Number(input.value)) ?? widths[0];
   const setPreview = (v) => {
     const px = Math.max(2, Math.min(22, v * (app.mode === "highlighter" ? 2 : 1.2)));
     preview.style.width = preview.style.height = `${px}px`;
+    input.setAttribute("aria-valuetext", `${v} pixels`);
+    readout.textContent = `${v.toFixed(1)} px`;
+    readout.title = `Next preset: ${nextWidth()} px`;
+    readout.setAttribute("aria-label", `Stroke width ${v} pixels. Switch to ${nextWidth()} pixels`);
   };
-  setPreview(value);
-  const input = el("input", { type: "range", min: String(min), max: String(max), step: "0.2", value: String(value), title: "Stroke size", "aria-label": "Stroke size" });
+  setPreview(Number(value));
   input.addEventListener("input", () => {
     setPreview(Number(input.value));
-    readout.textContent = `${Number(input.value).toFixed(1)} px`;
     updateInkInput(onChange, Number(input.value));
   });
-  return el("label", { class: "size-slider" }, [el("span", { class: "size-dot" }, [preview]), input, readout]);
+  readout.onclick = () => {
+    input.value = String(nextWidth());
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  return el("div", { class: "size-slider" }, [el("span", { class: "size-dot" }, [preview]), input, readout]);
 }
 
 function toggle(label, value, onChange, title) {
@@ -674,6 +707,16 @@ function toggle(label, value, onChange, title) {
 }
 
 function mountZoom() {
+  const options = $("#zoomOptions");
+  options.onclick = () => openMenu(options, [
+    { label: "Fit board", icon: "fit", run: fitBoard },
+    { label: "Zoom to selection", icon: "fit", run: fitSelection },
+    { label: "Saved views", icon: "star", run: () => openSavedViews(confirmSheet) },
+    "-",
+    ...[25, 50, 100, 150, 200, 400].map(percent => ({
+      label: percent + "%", run: () => setZoom(percent / 100),
+    })),
+  ], { label: "Zoom and saved views" });
   $("#zoomIn").addEventListener("click", () => zoomBy(1.2));
   $("#zoomOut").addEventListener("click", () => zoomBy(1 / 1.2));
   $("#zoomLabel").addEventListener("click", () => setZoom(1));
@@ -1528,6 +1571,7 @@ function mountDrop() {
 
 function mountKeys() {
   document.addEventListener("keydown", (event) => {
+    if (document.body.classList.contains("presenting")) return;
     if (document.querySelector("dialog[open]")) return;
     const typing = event.target.matches("input, textarea, select, [contenteditable='true']");
     const mod = event.ctrlKey || event.metaKey;
