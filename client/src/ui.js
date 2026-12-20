@@ -1095,6 +1095,8 @@ function mountComments() {
         if (object(threadId) === obj) {
           removeObjects([threadId]);
           commentDrafts.delete(threadId);
+        } else {
+          toast(object(threadId) ? "This thread changed. Review it before deleting." : "This thread was already removed.", "warn");
         }
       });
     } else if (button.dataset.act === "send") {
@@ -1383,7 +1385,12 @@ export function runCommand(id) {
 
 let dismissJump;
 on("board:opened", () => dismissJump?.());
-on("view:jump", () => dismissJump?.());
+on("view:jump", () => {
+  dismissJump?.();
+  // Never leave an invisible selection armed for Delete after navigation.
+  clearInkSelection();
+  clearSelection();
+});
 
 export function jumpToCard(id) {
   const card = object(id);
@@ -1397,7 +1404,6 @@ export function jumpToCard(id) {
   fitRect({ x: card.x, y: card.y, r: card.x + card.w, b: card.y + card.h }, 80, Math.min(1.2, Math.max(zoom, 0.7)));
   dismissJump = toast("Showing search result", "", { label: "Go back", run: () => {
     if (state.board?.id !== boardId) return;
-    if (app.selection.size === 1 && app.selection.has(id)) select([]);
     navigateView();
   } });
   select([id]);
@@ -1543,6 +1549,11 @@ const SHORTCUTS = {
     ["Ctrl+A", "Select all cards"], ["Ctrl+D", "Duplicate selection"], ["Ctrl+C", "Copy"],
     ["Ctrl+X", "Cut"], ["Ctrl+V", "Paste"], ["Delete / Backspace", "Delete selection or lassoed ink"],
     ["Ctrl+Z", "Undo your last change"], ["Ctrl+Shift+Z / Ctrl+Y", "Redo your last change"],
+  ],
+  "During a presentation": [
+    ["← / →", "Previous or next slide"], ["Home / End", "First or last slide"],
+    ["L", "Toggle laser pointer"], ["Swipe", "Change slides with the laser off"],
+    ["Esc", "End presentation and restore your view"],
   ],
   "Workspace": [
     ["Ctrl+K", "Command palette"], ["Ctrl+B", "Switch board · tap B again to cycle, release Ctrl to open"],

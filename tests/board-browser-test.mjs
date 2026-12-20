@@ -91,6 +91,13 @@ async function desktop(page) {
   await page.click("#zoomOptions");
   await page.getByRole("menuitem", { name: "Previous view" }).click();
   assert.deepEqual(await camera(), before);
+  await page.keyboard.press("Control+f");
+  await page.fill("#overviewSearch", "forces");
+  await page.keyboard.press("Enter");
+  await page.click("#zoomOptions");
+  await page.getByRole("menuitem", { name: "Previous view" }).click();
+  await page.keyboard.press("Delete");
+  assert.equal(await count(), 1, "Previous view clears the off-screen search selection");
   await page.keyboard.press("Shift+f");
   await page.waitForSelector("#exitFocus");
   assert.equal(await page.isVisible(".topbar"), false);
@@ -179,6 +186,14 @@ async function collaborationControls(page) {
   await page.click('[data-comments="resolved"]');
   await page.locator("#commentList").getByText("Keep this draft", { exact: true }).waitFor();
   assert.equal(await reply.inputValue(), "");
+  await page.click('#commentList [data-act="remove"]');
+  await page.evaluate(async () => {
+    const doc = await import("/src/doc.js");
+    const props = doc.object("discussion").props;
+    doc.updateObject("discussion", { props: { ...props, resolved: false } });
+  });
+  await page.click("#confirmOk");
+  await page.locator("#toast").filter({ hasText: /thread changed/ }).waitFor();
   await page.click("#commentsBtn");
 }
 

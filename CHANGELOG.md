@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Use the zoom menu to revisit up to 50 positions on the current board. Update a named view without having to recreate it.
+- Find a page by title or number, search shortcuts by action or key, and switch boards by folder or name.
+- Present frames with a slide picker, touch swipes and a laser pointer (L). Leaving a presentation restores the editing view.
+- Filter open and resolved comments without losing drafts. Sharing now distinguishes a board link from an invitation.
+- Move tools with Alt and the arrow keys in toolbar settings. Tap the stroke width to cycle through presets.
+- Review flashcards with Space and 1–3. PDF imports report partial results and stop when switching boards.
+
 - Search board content with `Ctrl+F`, browse beyond the first 150 cards and navigate sketches from the overview map. The command palette also finds card text and named views saved in this browser.
 - Use `Shift+F` for focus mode and `Shift+2` to zoom to a selection. Right-click the canvas to add a card at the pointer.
 - Align cards with drag guides or arrange a selection in a row, column or grid. Hold Alt to bypass snapping.
