@@ -114,6 +114,13 @@ async function desktop(page) {
   await page.click("#presentBtn");
   await page.waitForSelector("#presentOverlay");
   assert.notDeepEqual(await camera(), writingPosition);
+  await page.keyboard.press("l");
+  await page.mouse.move(640, 350);
+  assert(await page.isVisible("#laserDot"));
+  await page.mouse.click(640, 350);
+  assert(await page.locator("#app").evaluate(node => node.inert));
+  await page.keyboard.press("l");
+  assert(!await page.isVisible("#laserDot"));
   await page.keyboard.press("End");
   assert.equal(await page.innerText("#presentCount"), "2 / 2");
   await page.keyboard.press("Home");
@@ -126,6 +133,36 @@ async function desktop(page) {
   await page.waitForTimeout(380);
   await page.getByRole("button", { name: "Exit presentation" }).click();
   assert.deepEqual(await camera(), writingPosition, "presentation preserves the editing viewport");
+}
+
+async function collaborationControls(page) {
+  if (!await page.isVisible("#workspaceSettingsBtn")) await page.click("#sidebarToggle");
+  await page.click("#workspaceSettingsBtn");
+  await page.keyboard.press("End");
+  assert.equal(await page.locator(".settings-nav button:last-child").getAttribute("aria-current"), "true");
+  await page.keyboard.press("Home");
+  assert.equal(await page.locator(".settings-nav button:first-child").getAttribute("aria-current"), "true");
+  await page.keyboard.press("Escape");
+  await page.click("#shareBtn");
+  await page.waitForSelector(".share-body .share-link");
+  assert(await page.locator(".share-link input").first().evaluate(field => field.readOnly));
+  await page.keyboard.press("Escape");
+  await page.evaluate(async () => {
+    (await import("/src/doc.js")).addObject({ id: "discussion", type: "comment", x: 100, y: 200, w: 30, h: 30, props: { thread: [] } });
+  });
+  await page.click("#commentsBtn");
+  const reply = page.locator('#commentList [data-thread="discussion"] textarea');
+  await reply.fill("Keep this draft");
+  await page.click('[data-comments="resolved"]');
+  assert(!await reply.isVisible());
+  await page.click('[data-comments="open"]');
+  assert.equal(await reply.inputValue(), "Keep this draft");
+  await reply.press("Enter");
+  await page.click('#commentList [data-act="resolve"]');
+  await page.click('[data-comments="resolved"]');
+  await page.locator("#commentList").getByText("Keep this draft", { exact: true }).waitFor();
+  assert.equal(await reply.inputValue(), "");
+  await page.click("#commentsBtn");
 }
 
 async function arrangeAndPaste(page) {
@@ -192,6 +229,34 @@ async function switchDuringStroke(page) {
   await page.mouse.up();
   assert.equal(await page.evaluate(async () => (await import("/src/doc.js")).strokeList().length), 0,
     "a stroke started on another board cannot land on the newly opened one");
+}
+
+async function touchSlides(page) {
+  await page.evaluate(async () => {
+    const { addObject } = await import("/src/doc.js");
+    for (let i = 0; i < 2; i++) {
+      addObject({ id: "slide" + i, type: "frame", x: 1200 * i, y: 0, w: 1000, h: 1400, text: "Slide " + i });
+    }
+    (await import("/src/present.js")).startPresentation();
+  });
+  const session = await page.context().newCDPSession(page);
+  const send = (type, x) => session.send("Input.dispatchTouchEvent", {
+    type, touchPoints: x == null ? [] : [{ x, y: 180 }],
+  });
+  const swipe = async () => {
+    await send("touchStart", 290);
+    for (const x of [260, 210, 175, 165]) await send("touchMove", x);
+    await send("touchEnd");
+  };
+  await swipe();
+  assert.equal(await page.innerText("#presentCount"), "2 / 2");
+  await page.tap("#laserToggle");
+  await page.waitForSelector('#laserToggle[aria-pressed="true"]');
+  await swipe();
+  assert.equal(await page.innerText("#presentCount"), "2 / 2", "laser strokes do not change slide");
+  assert(!await page.isVisible("#laserDot"));
+  await page.tap('[data-close="presentOverlay"]');
+  await session.detach();
 }
 
 async function tabletDocks(page) {
@@ -274,6 +339,7 @@ try {
   await mouse.locator("#boardList").getByText(/Nothing matches/).waitFor();
   await mouse.fill("#searchInput", "");
   await desktop(mouse);
+  await collaborationControls(mouse);
   await switchDuringStroke(mouse);
   await arrangeAndPaste(await board(base, { width: 1280, height: 800 }));
   const touch = await board(base, { width: 390, height: 780 }, true);
@@ -285,6 +351,7 @@ try {
   await mobile(touch);
   await touch.keyboard.press("Escape");
   await tabletDocks(touch);
+  await touchSlides(touch);
   assert.deepEqual(errors, []);
   console.log("PASS desktop and touch board interactions in Chromium");
 } finally {

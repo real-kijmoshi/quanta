@@ -1,6 +1,7 @@
 // One settings dialog for everything a person can change: who they are, how
 // the canvas and toolbar behave, the assistant, and the workspace itself.
 import { $, app, colorName, el, identity, on, PEER_COLORS, prefs, setIdentity, setPrefs, UNNAMED } from "./core.js";
+import { icon } from "./icons.js";
 import { inkSettings, setInk } from "./ink.js";
 import { toggleStickyTool } from "./canvas.js";
 import { account, accountSection } from "./account.js";
@@ -37,6 +38,22 @@ function sections() {
   ].filter(Boolean);
 }
 
+// Arrow navigation follows the visible controls, including narrow tab strips.
+function navigateButtons(event, buttons) {
+  if (event.altKey || event.shiftKey || event.metaKey || event.ctrlKey) return;
+  const index = buttons.indexOf(event.target);
+  if (index < 0) return;
+  const next = {
+    ArrowLeft: index - 1, ArrowUp: index - 1, ArrowRight: index + 1,
+    ArrowDown: index + 1, Home: 0, End: buttons.length - 1,
+  }[event.key];
+  if (!Number.isInteger(next)) return;
+  event.preventDefault();
+  const button = buttons[(next + buttons.length) % buttons.length];
+  button.focus();
+  button.click();
+}
+
 export function openSettings(start = "general") {
   $(".settings-dialog")?.close();
   const previous = document.activeElement;
@@ -47,13 +64,36 @@ export function openSettings(start = "general") {
     el("div", { class: "settings-body" }, [nav, pane]),
   ]);
   const list = sections();
+  const glyphs = { general: "user", canvas: "sliders", assistant: "sparkle", workspace: "board", shortcuts: "list" };
   const show = (id) => {
-    const [, title, build] = list.find(([key]) => key === id) ?? list[0];
-    for (const button of nav.children) button.setAttribute("aria-current", String(button.dataset.section === id));
-    pane.replaceChildren(el("h3", { class: "settings-title", text: title }), ...build());
+    const [active, title, build] = list.find(([key]) => key === id) ?? list[0];
+    if (pane.dataset.section === active) return;
+    pane.dataset.section = active;
+    pane.setAttribute("role", "region");
+    pane.setAttribute("aria-label", title);
+    for (const button of nav.children) {
+      const current = button.dataset.section === active;
+      button.setAttribute("aria-current", String(current));
+      if (current && dialog.open) button.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    const heading = el("h3", { class: "settings-title", text: title });
+    pane.replaceChildren(heading, ...build());
+    const groups = [...pane.querySelectorAll(".settings-group, .shortcut-grid h3")];
+    if (groups.length > 1) {
+      const jumps = groups.map(group => el("button", {
+        type: "button", text: group.textContent, onclick: () => {
+          group.tabIndex = -1;
+          group.focus({ preventScroll: true });
+          group.scrollIntoView({ block: "start" });
+        },
+      }));
+      heading.after(el("nav", { class: "settings-jumps", "aria-label": "Jump to a group" }, jumps));
+    }
     pane.scrollTop = 0;
   };
-  nav.append(...list.map(([id, title]) => el("button", { type: "button", dataset: { section: id }, text: title, onclick: () => show(id) })));
+  nav.append(...list.map(([id, title]) => el("button", { type: "button", dataset: { section: id }, onclick: () => show(id) },
+    [icon(glyphs[id]), el("span", { text: title })])));
+  nav.addEventListener("keydown", event => navigateButtons(event, [...nav.children]));
   dialog.addEventListener("keydown", (event) => { if (event.key !== "Escape") event.stopPropagation(); });
   dialog.addEventListener("paste", (event) => event.stopPropagation());
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
@@ -61,6 +101,7 @@ export function openSettings(start = "general") {
   document.body.append(dialog);
   show(start);
   dialog.showModal();
+  nav.querySelector('[aria-current="true"]').focus();
 }
 
 // ------------------------------------------------------------------- controls
@@ -83,7 +124,14 @@ function switchControl(value, onChange, label) {
 
 function choice(options, current, onPick, label) {
   const group = el("div", { class: "settings-seg", role: "radiogroup", "aria-label": label });
-  const paint = (value) => { for (const button of group.children) button.setAttribute("aria-checked", String(button.dataset.value === value)); };
+  group.addEventListener("keydown", event => navigateButtons(event, [...group.children]));
+  const paint = (value) => {
+    for (const button of group.children) {
+      const checked = button.dataset.value === value;
+      button.setAttribute("aria-checked", String(checked));
+      button.tabIndex = checked ? 0 : -1;
+    }
+  };
   group.append(...options.map(([value, text]) => el("button", { type: "button", role: "radio", dataset: { value }, text, onclick: () => { paint(value); onPick(value); } })));
   paint(current);
   return group;
@@ -102,7 +150,7 @@ function generalSection() {
   });
   const colors = el("div", { class: "color-row" });
   const paint = () => colors.replaceChildren(...PEER_COLORS.map((color) =>
-    el("button", { type: "button", class: `color-dot${color === identity().color ? " on" : ""}`, style: `--peer:${color}`, title: colorName(color), "aria-label": colorName(color), "aria-pressed": String(color === identity().color), onclick: () => { setIdentity({ color }); paint(); } })));
+    el("button", { type: "button", class: `color-dot${color === identity().color ? " on" : ""}`, style: `--peer:${color}`, title: colorName(color), "aria-label": colorName(color), "aria-pressed": String(color === identity().color), onclick: () => { setIdentity({ color }); paint(); colors.querySelector('[aria-pressed="true"]')?.focus(); } })));
   paint();
   return [
     row("Theme", "Paper is light; Studio is dark with bright citron ink. System follows your device. Saved on this device.", choice(THEMES, themeChoice(), setTheme, "Theme")),

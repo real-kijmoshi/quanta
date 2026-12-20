@@ -264,6 +264,11 @@
       <h2>Comments</h2>
       <button class="panel-close" data-close="commentsPanel" aria-label="Close">×</button>
     </header>
+    <div class="comment-filters" role="group" aria-label="Filter comments">
+      <button type="button" data-comments="all" aria-pressed="true">All <span></span></button>
+      <button type="button" data-comments="open" aria-pressed="false">Open <span></span></button>
+      <button type="button" data-comments="resolved" aria-pressed="false">Resolved <span></span></button>
+    </div>
     <div class="panel-body" id="commentList"></div>
     <footer class="panel-foot">
       <p class="hint">Pick the comment tool (K) and click the board to start a new thread.</p>
@@ -300,9 +305,11 @@
     </footer>
   </aside>
 
-  <div class="overlay present" id="presentOverlay" hidden>
+  <div class="overlay present" id="presentOverlay" role="dialog" aria-modal="true" aria-label="Presentation" hidden>
+    <div id="slideSurface" aria-hidden="true"><i id="laserDot" hidden></i></div>
     <header>
       <span id="presentTitle"></span>
+      <button id="laserToggle" class="icon-btn" type="button" aria-label="Laser pointer" title="Laser pointer (L)" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg></button>
       <span class="present-count" id="presentCount" aria-live="polite"></span>
       <div class="slide-track" aria-hidden="true"><div id="slideProgress"></div></div>
       <button class="panel-close" data-close="presentOverlay" aria-label="Exit presentation">×</button>

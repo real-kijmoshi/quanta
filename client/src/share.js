@@ -33,7 +33,9 @@ function linkRow(url, { name = "Board link", button = "Copy link", done = "Link 
   const field = el("input", { value: url, readonly: true, "aria-label": name, onclick: (event) => event.target.select() });
   const status = el("p", { class: "copy-status", role: "status" });
   const copy = async () => {
-    const copied = await copyText(field.value);
+    const requested = field.value;
+    const copied = await copyText(requested);
+    if (requested !== field.value) return;
     status.dataset.kind = copied ? "done" : "manual";
     if (copied) status.textContent = `${done}.`;
     else {
@@ -60,7 +62,12 @@ function linkRow(url, { name = "Board link", button = "Copy link", done = "Link 
     el("div", { class: "share-link" }, [field, el("button", { class: "solid-btn", type: "button", text: button, onclick: copy }), nativeShare]),
     status,
   ]);
-  return { node, field, copy };
+  const setAddress = (address) => {
+    if (field.value === address) return;
+    field.value = address;
+    status.textContent = "";
+  };
+  return { node, field, copy, setAddress };
 }
 
 export async function copyBoardLink(id) {
@@ -435,7 +442,7 @@ function inviteSection({ boardId, folderId, base, access }) {
     /** The server's address changed: keep the link pointing at it. */
     rebase() {
       const address = base();
-      if (shown && address) shown.row.field.value = linkFor(shown.made, address);
+      if (shown && address) shown.row.setAddress(linkFor(shown.made, address));
     },
     /** Sharing was just turned on: have a link ready, unless that would move the board. */
     async offer() {
@@ -456,7 +463,7 @@ export async function openShare({ folderId = null } = {}) {
   if (!folderId && !state.board) return;
   const boardId = folder ? null : state.board.id;
   const box = createDialog({ title: `Share “${folder ? folder.name : state.board.name}”`, className: "share-dialog" });
-  const body = el("div", {}, [el("p", { class: "hint", role: "status", text: "Checking who can reach this server…" })]);
+  const body = el("div", { class: "share-body" }, [el("p", { class: "hint", role: "status", text: "Checking who can reach this server…" })]);
   box.append(body);
   const cleanups = [];
   openModal(box, { onClose: () => cleanups.splice(0).forEach((stop) => stop()) });
@@ -508,7 +515,7 @@ export async function openShare({ folderId = null } = {}) {
     linkHint.hidden = !address;
     if (invite) invite.node.hidden = !address;
     if (invite) invite.rebase();
-    if (link) link.field.value = boardLink(boardId, address ?? location.origin);
+    if (link) link.setAddress(boardLink(boardId, address ?? location.origin));
     if (warning) warning.hidden = Boolean(address);
     if (reach) reach.node.hidden = Boolean(custom.value.trim() && address);
   };
@@ -534,6 +541,7 @@ export async function openShare({ folderId = null } = {}) {
     ]));
   }
 
+  if (link) parts.push(section("Board link", [linkHint, link.node]));
   let access = null;
   if (owner()) {
     access = accessSection(() => (folder ? folder.id : state.board.folderId), cleanups, (id) => invite.forget(id));
@@ -541,7 +549,6 @@ export async function openShare({ folderId = null } = {}) {
     parts.push(invite.node);
     reach?.node.addEventListener("shared", () => invite.offer());
   }
-  if (link) parts.push(section("Board link", [link.node, linkHint]));
   if (boardId) parts.push(presenceSection(cleanups));
   if (access) parts.push(access.node);
   else {

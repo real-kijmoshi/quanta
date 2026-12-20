@@ -1,7 +1,7 @@
 // The overview paints content only while open. Panning moves a separate outline.
-import { $, app, emit, on } from "./core.js";
+import { $, app, el, emit, on } from "./core.js";
 import { objectList, strokeList } from "./doc.js";
-import { centerOn, contentBounds, fitBoard, viewportWorldRect, zoomBy } from "./view.js";
+import { centerOn, contentBounds, fitBoard, setZoom, view, viewportWorldRect, zoomBy } from "./view.js";
 
 export function mapProjection(bounds, width, height) {
   const scale = Math.min((width - 20) / Math.max(1, bounds.r - bounds.x),
@@ -9,7 +9,7 @@ export function mapProjection(bounds, width, height) {
   const dx = (width - (bounds.r + bounds.x) * scale) / 2;
   const dy = (height - (bounds.b + bounds.y) * scale) / 2;
   return {
-    scale,
+    scale, width, height,
     x: value => dx + value * scale,
     y: value => dy + value * scale,
     world: (x, y) => [(x - dx) / scale, (y - dy) / scale],
@@ -22,14 +22,46 @@ export function mountOverviewMap(close) {
   const canvas = map.querySelector("canvas");
   const outline = map.querySelector("span");
   let projection, drag;
+  const action = (label, text, run) => el("button", {
+    type: "button", title: label, "aria-label": label, text,
+    onclick: () => { takeControl(); run(); },
+  });
+  const zoom = action("Reset board zoom to 100%", "", () => setZoom(1));
+  const status = el("span", { class: "map-position", id: "mapPosition" });
+  map.setAttribute("aria-describedby", status.id);
+  map.after(el("div", { class: "map-controls", role: "group", "aria-label": "Board map controls" }, [
+    status, action("Zoom out on board", "−", () => zoomBy(1 / 1.2)), zoom,
+    action("Zoom in on board", "+", () => zoomBy(1.2)), action("Fit board in view", "Fit", fitBoard),
+  ]));
 
   function updateOutline() {
     if (panel.hidden || map.hidden || !projection) return;
     const rect = viewportWorldRect();
     const p = projection;
+    const left = p.x(rect.x), right = p.x(rect.r), top = p.y(rect.y), bottom = p.y(rect.b);
+    const { width, height } = p;
+    const outside = right < 0 || left > width || bottom < 0 || top > height;
+    const covers = left <= 0 && right >= width && top <= 0 && bottom >= height;
+    const label = outside ? "Outside map" : covers ? "Full map" : "Current view";
+    if (status.textContent !== label) status.textContent = label;
+    const percent = Math.round(view.zoom * 100) + "%";
+    if (zoom.textContent !== percent) {
+      zoom.textContent = percent;
+      zoom.setAttribute("aria-label", "Zoom " + percent + ", reset board zoom to 100%");
+    }
+    // Clip oversized outlines and keep tiny or distant viewports visible at the edge.
+    function extent(start, end, limit) {
+      const clipped = Math.min(limit, end) - Math.max(0, start);
+      const size = outside ? 10 : Math.max(8, clipped);
+      const origin = size > clipped ? (start + end - size) / 2 : start;
+      return [Math.max(0, Math.min(limit - size, origin)), size];
+    }
+    const [x, w] = extent(left, right, width);
+    const [y, h] = extent(top, bottom, height);
+    outline.classList.toggle("off-map", outside);
     Object.assign(outline.style, {
-      left: p.x(rect.x) + "px", top: p.y(rect.y) + "px",
-      width: (rect.r - rect.x) * p.scale + "px", height: (rect.b - rect.y) * p.scale + "px",
+      left: x + "px", top: y + "px",
+      width: w + "px", height: h + "px",
     });
   }
 

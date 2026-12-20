@@ -130,6 +130,9 @@ export function mountUi() {
   on("board:opened", () => {
     closeMenus();
     renderTopbar();
+    commentDrafts.clear();
+    renderedComments = "";
+    commentFilter = "all";
     renderComments();
     if (!$("#pagesPanel").hidden) renderPages();
   });
@@ -174,6 +177,7 @@ export function mountUi() {
   on("ink:snapped", (shape) => toast(`Snapped to ${shape}`));
   on("identity", renderMe);
   on("comment:new", (id) => {
+    commentFilter = "all";
     openPanel("commentsPanel");
     renderComments();
     setTimeout(() => $(`#commentList [data-thread="${id}"] textarea`)?.focus(), 0);
@@ -1049,7 +1053,24 @@ export function openTemplates() {
 
 // ------------------------------------------------------------------- comments
 
+let commentFilter = "all";
+const commentDrafts = new Map();
+let renderedComments = "";
+
 function mountComments() {
+  for (const button of $$("[data-comments]")) {
+    button.addEventListener("click", () => {
+      commentFilter = button.dataset.comments;
+      renderComments();
+      $("#commentList").scrollTop = 0;
+    });
+  }
+  $("#commentList").addEventListener("input", event => {
+    if (!event.target.matches("textarea")) return;
+    const id = event.target.closest("[data-thread]").dataset.thread;
+    if (event.target.value) commentDrafts.set(id, event.target.value);
+    else commentDrafts.delete(id);
+  });
   $("#commentList").addEventListener("click", (event) => {
     const button = event.target.closest("[data-act]");
     if (!button) return;
@@ -1057,19 +1078,31 @@ function mountComments() {
     const obj = object(threadId);
     if (!obj) return;
     if (button.dataset.act === "jump") {
-      centerOn(obj.x, obj.y);
+      if (matchMedia("(max-width: 760px)").matches) togglePanel("commentsPanel");
+      if (app.following) toggleFollow(app.following);
+      centerOn(obj.x + obj.w / 2, obj.y + obj.h / 2, Math.max(view.zoom, 0.8));
       select([threadId]);
+      if ($("#commentsPanel").hidden) $("#canvasShell").focus({ preventScroll: true });
     } else if (button.dataset.act === "resolve") {
       updateObject(threadId, { props: { ...obj.props, resolved: !obj.props?.resolved } });
     } else if (button.dataset.act === "remove") {
-      removeObjects([threadId]);
+      confirmSheet("Delete thread?", "This removes the pin and all its replies.", () => {
+        if (object(threadId) === obj) {
+          removeObjects([threadId]);
+          commentDrafts.delete(threadId);
+        }
+      });
     } else if (button.dataset.act === "send") {
       const box = button.closest("[data-thread]").querySelector("textarea");
       const text = box.value.trim();
       if (!text) return;
       const thread = [...(obj.props?.thread ?? []), { author: identity().name, color: identity().color, text, at: Date.now() }];
       updateObject(threadId, { props: { ...obj.props, thread } });
+      commentDrafts.delete(threadId);
       box.value = "";
+      box.blur();
+      renderComments();
+      [...$$("#commentList textarea")].find(node => node.closest("[data-thread]").dataset.thread === threadId)?.focus();
     }
   });
 }
@@ -1080,18 +1113,28 @@ function renderComments() {
   $("#commentCount").textContent = open ? String(open) : "";
   $("#commentsBtn").setAttribute("aria-label", `Comments (${open})`);
   const list = $("#commentList");
-  // Don't rebuild while someone is typing a reply.
-  if (list.contains(document.activeElement) && document.activeElement.value) return;
-  if (!comments.length) {
-    list.replaceChildren(el("p", { class: "side-empty", text: "No comments yet." }));
+  const counts = { all: comments.length, open, resolved: comments.length - open };
+  for (const button of $$("[data-comments]")) {
+    button.setAttribute("aria-pressed", String(commentFilter === button.dataset.comments));
+    button.querySelector("span").textContent = counts[button.dataset.comments];
+  }
+  const visible = comments.filter(c => commentFilter === "all" || Boolean(c.props?.resolved) === (commentFilter === "resolved"));
+  // Unrelated ink and card edits should never disturb a reply or keyboard focus.
+  const key = JSON.stringify([commentFilter, comments.length, visible.map(c => [c.id, c.props?.resolved, c.props?.thread])]);
+  if (key === renderedComments) return;
+  renderedComments = key;
+  const focused = document.activeElement;
+  const replying = list.contains(focused) && focused.matches("textarea") ? focused.closest("[data-thread]").dataset.thread : null;
+  if (!visible.length) {
+    list.replaceChildren(el("p", { class: "side-empty", role: "status", text: !comments.length ? "No comments yet." : commentFilter === "open" ? "All threads resolved." : "No resolved threads yet." }));
     return;
   }
   list.replaceChildren(
-    ...comments.map((comment) => {
+    ...visible.map((comment) => {
       const thread = comment.props?.thread ?? [];
       return el("article", { class: `thread${comment.props?.resolved ? " resolved" : ""}`, dataset: { thread: comment.id } }, [
         el("div", { class: "thread-head" }, [
-          el("strong", { text: thread[0]?.author ?? comment.author ?? identity().name }),
+          el("strong", { text: comment.props?.resolved ? "Resolved" : "Open" }),
           el("time", { text: relativeTime(thread[0]?.at ?? comment.createdAt) }),
           el("button", { class: "mini", dataset: { act: "jump" }, text: "Show", title: "Centre the board on this pin" }),
           el("button", { class: "mini", dataset: { act: "resolve" }, text: comment.props?.resolved ? "Reopen" : "Resolve" }),
@@ -1112,9 +1155,15 @@ function renderComments() {
     }),
   );
   for (const box of $$("#commentList textarea")) {
+    const threadId = box.closest("[data-thread]").dataset.thread;
+    box.value = commentDrafts.get(threadId) ?? "";
+    if (replying === threadId) {
+      box.focus({ preventScroll: true });
+      box.setSelectionRange(focused.selectionStart, focused.selectionEnd);
+    }
     box.addEventListener("keydown", (event) => {
       event.stopPropagation();
-      if (event.key === "Enter" && !event.shiftKey) {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
         box.closest("[data-thread]").querySelector("[data-act='send']").click();
       }
@@ -1550,6 +1599,7 @@ function pastePoint() {
 
 function mountClipboard() {
   for (const action of ["copy", "cut"]) document.addEventListener(action, event => {
+    if (document.body.classList.contains("presenting")) return;
     if (!state.board || !event.clipboardData || event.defaultPrevented || document.querySelector("dialog[open]")) return;
     if (event.target.closest("input, textarea, select, [contenteditable=true]") || window.getSelection()?.toString()) return;
     const mixed = inkSelection();
@@ -1577,6 +1627,7 @@ function mountClipboard() {
     app.pointer = { x: event.clientX, y: event.clientY };
   });
   document.addEventListener("paste", async (event) => {
+    if (document.body.classList.contains("presenting")) return;
     if (document.querySelector("dialog[open]")) return;
     if (!state.board || event.defaultPrevented || event.target.closest("input, textarea, select, [contenteditable=true]")) return;
     const items = [...(event.clipboardData?.items ?? [])];

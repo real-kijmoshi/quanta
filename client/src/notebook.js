@@ -53,63 +53,96 @@ async function loadPdfJs() {
   return pdfjs;
 }
 
+const importingBoards = new Set();
+
+async function renderPdfPage(page) {
+  // Some PDFs have broken text streams but still render correctly.
+  let pdfText = "", extractionFailed = false;
+  try {
+    pdfText = (await page.getTextContent()).items.map(item => item.str || "").join(" ").slice(0, 100000);
+  } catch {
+    extractionFailed = true;
+  }
+  const base = page.getViewport({ scale: 1 });
+  if (!(base.width > 0 && base.height > 0)) throw new Error("Invalid page dimensions.");
+  const height = Math.max(1, Math.round(base.height * PAGE.w / base.width));
+  // Cap both axes so unusually tall pages cannot exhaust the canvas.
+  const viewport = page.getViewport({ scale: Math.min(2.5, 1800 / base.width, 4096 / base.height) });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(viewport.width));
+  canvas.height = Math.max(1, Math.round(viewport.height));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("The browser could not allocate a page preview.");
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: context, viewport }).promise;
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.86));
+  if (!blob) throw new Error("The browser could not save the page image.");
+  return { blob, height, pdfText, extractionFailed };
+}
+
 export async function importPdf(file) {
   const boardId = state.board?.id;
-  let lib;
-  try {
-    lib = await loadPdfJs();
-  } catch (error) {
-    toast(`PDF support unavailable: ${error.message}`, "bad");
-    return;
-  }
-  const data = new Uint8Array(await file.arrayBuffer());
-  let doc;
-  try {
-    doc = await lib.getDocument({ data }).promise;
-  } catch (error) {
-    toast(`Could not open that PDF: ${error.message}`, "bad");
-    return;
-  }
-  const total = Math.min(doc.numPages, 200);
-  const slot = nextPageSlot();
-  let y = slot.y;
-  let first = null;
+  if (!boardId) return toast("Open a board before importing a PDF.", "warn");
+  if (importingBoards.has(boardId)) return toast("A PDF is already being imported into this board. Wait for it to finish.", "warn");
+  importingBoards.add(boardId);
+  let task, doc, first;
+  let imported = 0, missingText = 0;
   const name = file.name.replace(/\.pdf$/i, "");
-  for (let n = 1; n <= total; n += 1) {
-    toast(`Importing ${name}: page ${n} of ${total}…`);
-    const page = await doc.getPage(n);
-    const pdfText = (await page.getTextContent()).items.map((item) => item.str || "").join(" ").slice(0, 100000);
-    const base = page.getViewport({ scale: 1 });
-    const scale = PAGE.w / base.width;
-    const size = { w: Math.round(base.width * scale), h: Math.round(base.height * scale) };
-    // Render at ~2× so text stays sharp when you zoom in to write.
-    const renderScale = Math.min(2.5, 1800 / base.width);
-    const viewport = page.getViewport({ scale: renderScale });
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(viewport.width);
-    canvas.height = Math.round(viewport.height);
-    const context = canvas.getContext("2d");
-    context.fillStyle = "#fff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: context, viewport }).promise;
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.86));
-    const src = await uploadAsset(blob);
-    if (state.board?.id !== boardId) {
-      await doc.destroy();
-      toast("PDF import stopped because the notebook changed. Pages already imported remain in the original notebook.", "warn");
-      return;
+  const changed = () => {
+    if (state.board?.id === boardId) return false;
+    toast("PDF import stopped because the board changed." + (imported ? " Imported pages remain on the original board." : ""), "warn");
+    return true;
+  };
+  try {
+    toast(`Opening ${file.name}…`);
+    const lib = await loadPdfJs();
+    const data = new Uint8Array(await file.arrayBuffer());
+    if (changed()) return;
+    task = lib.getDocument({ data });
+    doc = await task.promise;
+    if (changed()) return;
+    const total = Math.min(doc.numPages, 200);
+    const slot = nextPageSlot();
+    let y = slot.y;
+    for (let n = 1; n <= total; n += 1) {
+      toast(`Importing ${name}: page ${n} of ${total}…`);
+      const page = await doc.getPage(n);
+      try {
+        if (changed()) return;
+        const { blob, height, pdfText, extractionFailed } = await renderPdfPage(page);
+        if (changed()) return;
+        const src = await uploadAsset(blob);
+        if (changed()) return;
+        const bounds = { x: slot.x, y, w: PAGE.w, h: height };
+        transact(() => {
+          const frame = addObject({ type: "frame", ...bounds, text: total > 1 ? `${name} · ${n}` : name, props: { page: true, paper: "none", pdfText } });
+          addObject({ type: "image", ...bounds, z: -500 + n / 1000, text: `${name} page ${n}`, props: { src, locked: true, pdfPage: n } });
+          first ??= frame;
+        });
+        imported++;
+        if (extractionFailed) missingText++;
+        y += height + GAP;
+      } finally {
+        page.cleanup();
+      }
     }
-    transact(() => {
-      const frame = addObject({ type: "frame", x: slot.x, y, w: size.w, h: size.h, text: total > 1 ? `${name} · ${n}` : name, props: { page: true, paper: "none", pdfText } });
-      addObject({ type: "image", x: slot.x, y, w: size.w, h: size.h, z: -500 + n / 1000, text: `${name} page ${n}`, props: { src, locked: true, pdfPage: n } });
-      first ??= frame;
-    });
-    y += size.h + GAP;
-    page.cleanup();
+    if (first) goToPage(first);
+    const summary = total < doc.numPages
+      ? `Imported the first ${total} of ${doc.numPages} pages. Split the PDF to import the rest.`
+      : `Imported ${total} page${total === 1 ? "" : "s"}.`;
+    const detail = missingText ? ` Text extraction failed on ${missingText} page${missingText === 1 ? "" : "s"}.` : " Press P to annotate.";
+    toast(summary + detail, missingText || total < doc.numPages ? "warn" : "");
+  } catch (error) {
+    if (changed()) return;
+    if (first) goToPage(first);
+    const reason = error?.name === "PasswordException" ? "Choose an unlocked copy of the PDF." : error?.message || "Please try another PDF.";
+    const progress = doc ? `Stopped at page ${imported + 1}. ${imported} imported.` : "Could not open that PDF.";
+    toast(`${progress} ${reason}`, "bad");
+  } finally {
+    importingBoards.delete(boardId);
+    try { await (doc ?? task)?.destroy(); } catch { /* The worker may already be gone. */ }
   }
-  if (first) goToPage(first);
-  await doc.destroy();
-  toast(`Imported ${total} page${total === 1 ? "" : "s"} — pick the pen (P) to annotate`);
 }
 
 // ------------------------------------------------------------------ images
