@@ -160,7 +160,7 @@ Select at least two unlocked cards and choose **Arrange** to align them or lay t
 - **Commands and search.** Press `Ctrl+K` to find actions, boards, saved views, pages, tools and text on the current board.
 - **Templates:** Notebook, Math notebook, Physics problem, Coding session, Sprint planning, and Team retrospective.
 - **Presentation mode** (`Shift+P`) turns frames into slides. Use the arrows, Home or End, or pick a slide from the list. Swipe horizontally on touchscreens. Press L or tap the laser button to point without leaving ink. Turn it off to resume swiping. Escape returns to the previous editing position and zoom.
-- **Zoom controls.** Open the arrow next to the zoom percentage to fit the board or selection, manage saved views or choose a preset from 25% to 400%. Click the percentage to reset to 100%.
+- **Zoom controls.** Open the arrow next to the zoom percentage to fit the board or selection, manage saved views or choose a preset from 25% to 400%. Click the percentage to reset to 100%. After jumping to search results, pages, comment pins or saved views, use **Previous view** and **Next view** in this menu to retrace your steps. Switching boards clears the history.
 - **Comments** (`K`) attach to the board.
 
 #### Sharing

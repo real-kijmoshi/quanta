@@ -355,6 +355,21 @@ dialog.palette { width: min(620px, calc(100vw - 32px)); max-width: none; max-hei
 .dock-preview[data-dock="right"] i { top: 8px; bottom: 8px; right: 4px; width: 5px; }
 .dock-preview[data-dock="top"] i { left: 16px; right: 16px; top: 4px; height: 5px; }
 .settings-pane .shortcut-grid { margin-top: var(--space-3); }
+.tool-editor-summary {
+  scroll-margin-block-start: var(--space-3);
+  margin-bottom: var(--space-1);
+  font-size: var(--text-md);
+  font-weight: 800;
+  color: var(--brand-olive);
+}
+.tool-editor-row:focus-within { background: var(--brand-wash); border-color: var(--primary-line); }
+.tool-editor-row .tool-move { font-size: var(--text-xs); background: var(--surface); border: 1px solid var(--line); }
+.tool-editor-row .tool-move:disabled { opacity: .35; }
+@media (pointer: coarse), (max-width: 520px) {
+  .tool-editor-row .tool-grip, .tool-editor-row kbd, .tool-editor-row .tool-editor-place { display: none; }
+  .tool-editor-row .tool-move { flex: 0 0 44px; height: 44px; }
+  .tool-editor-row .settings-switch { flex: 0 0 40px; }
+}
 .tool-editor { display: grid; gap: 2px; margin-top: var(--space-2); }
 .tool-editor-row { display: flex; align-items: center; gap: var(--space-2); padding: 6px var(--space-2); border-radius: var(--radius); border: 1px solid transparent; }
 .tool-editor-row:hover { background: var(--hover); }
@@ -560,3 +575,20 @@ dialog.palette { width: min(620px, calc(100vw - 32px)); max-width: none; max-hei
   .saved-views .update-view { flex: 1; }
   .saved-views .view-row button { min-height: 44px; min-width: 44px; }
 }
+
+/* Folder creation and relocation */
+.folder-dialog .folder-form { gap: var(--space-3); grid-template-columns: minmax(0, 1fr); }
+.folder-dialog label .folder-input { display: block; margin-top: var(--space-1); min-height: 44px; font-weight: 500; text-overflow: ellipsis; }
+.folder-preview {
+  display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3);
+  border-radius: var(--radius); background: var(--sunken); overflow-wrap: anywhere;
+}
+.folder-preview .icon { flex: none; color: var(--muted); }
+.folder-preview strong { font-size: var(--text-md); }
+.folder-preview small { display: block; margin-top: var(--space-1); color: var(--muted); font-size: var(--text-sm); line-height: 1.5; }
+.folder-preview.shared { background: var(--blue-wash); }
+.folder-preview.shared :is(.icon, small) { color: var(--blue-dark); }
+.folder-dialog .folder-error { color: var(--red); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.folder-dialog .folder-error:empty { display: none; }
+.folder-dialog .folder-actions { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; }
+.folder-dialog .folder-actions button { min-height: 42px; }

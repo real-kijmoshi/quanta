@@ -27,8 +27,10 @@ export function toolInfo(id) {
 export function toolbarLayout() {
   const saved = prefs(layoutKey(), null);
   const all = [...buttons.keys()];
-  const order = [...(saved?.order ?? []).filter((id) => buttons.has(id)), ...all.filter((id) => !saved?.order?.includes(id))];
-  return { order, hidden: new Set((saved?.hidden ?? defaultHidden()).filter((id) => buttons.has(id))) };
+  const stored = Array.isArray(saved?.order) ? saved.order : [];
+  const order = [...new Set([...stored.filter(id => buttons.has(id)), ...all])];
+  const hidden = Array.isArray(saved?.hidden) ? saved.hidden : defaultHidden();
+  return { order, hidden: new Set(hidden.filter(id => buttons.has(id))) };
 }
 
 export function setToolbarLayout({ order, hidden }) {
@@ -56,7 +58,7 @@ export function mountToolbar() {
     const item = event.target.closest("[data-more]");
     if (!item) return;
     closePopover();
-    if (item.dataset.more === "customize") emit("settings:open", "canvas");
+    if (item.dataset.more === "customize") emit("settings:open", "toolbar");
     else buttons.get(item.dataset.more)?.click();
   });
   bar.after(popover);
@@ -85,7 +87,7 @@ export function mountToolbar() {
       items[next].focus();
     });
   }
-  bar.addEventListener("contextmenu", (event) => { event.preventDefault(); emit("settings:open", "canvas"); });
+  bar.addEventListener("contextmenu", (event) => { event.preventDefault(); emit("settings:open", "toolbar"); });
   document.addEventListener("pointerdown", (event) => { if (!popover.hidden && !event.target.closest("#toolsMore, #moreToolsBtn")) closePopover(); });
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || popover.hidden) return;

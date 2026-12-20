@@ -99,9 +99,12 @@ export function openSettings(start = "general") {
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
   dialog.addEventListener("close", () => { dialog.remove(); if (previous?.isConnected) previous.focus(); });
   document.body.append(dialog);
-  show(start);
+  show(start === "toolbar" ? "canvas" : start);
   dialog.showModal();
-  nav.querySelector('[aria-current="true"]').focus();
+  if (start === "toolbar") {
+    pane.querySelector(".tool-editor input")?.focus({ preventScroll: true });
+    pane.querySelector(".tool-editor-summary")?.scrollIntoView({ block: "start" });
+  } else nav.querySelector('[aria-current="true"]').focus();
 }
 
 // ------------------------------------------------------------------- controls
@@ -183,23 +186,35 @@ function canvasSection() {
 // Drag rows (or use the arrows) to reorder; switch a tool off to move it into
 // the toolbar's "More" menu. Changes apply to the bar immediately.
 function toolEditor() {
-  const list = el("div", { class: "tool-editor", role: "list" });
+  const list = el("div", { class: "tool-editor", role: "list", "aria-label": "Toolbar order" });
+  const summary = el("p", { class: "tool-editor-summary" });
+  const status = el("span", { class: "sr-only", role: "status" });
+  const hint = el("p", { class: "hint", text: "Switch off a tool to keep it in More. Drag rows, tap the arrows or use Alt + ↑ / ↓ to reorder." });
   const foot = el("div", { class: "tool-editor-foot" }, [
     el("span", { text: "Tip: right-click the toolbar to come back here." }),
-    el("button", { class: "ghost-btn", type: "button", text: "Reset", onclick: () => { resetToolbarLayout(); paint(); } }),
+    el("button", { class: "ghost-btn", type: "button", text: "Reset toolbar", onclick: () => { resetToolbarLayout(); paint(); status.textContent = "Default toolbar restored."; } }),
   ]);
   let dragging = null;
-  const commit = (order, hidden) => { setToolbarLayout({ order, hidden }); paint(); };
+  const commit = (order, hidden, id, selector, notice) => {
+    setToolbarLayout({ order, hidden });
+    paint();
+    const row = list.querySelector(`[data-tool="${id}"]`);
+    const focus = row.querySelector(selector);
+    (focus && !focus.disabled ? focus : row.querySelector("input")).focus({ preventScroll: true });
+    row.scrollIntoView({ block: "nearest" });
+    status.textContent = notice;
+  };
   const paint = () => {
     const { order, hidden } = toolbarLayout();
+    summary.textContent = `${matchMedia("(max-width: 760px)").matches ? "Phone" : "Desktop"} layout · ${order.length - hidden.size} on bar · ${hidden.size} in More`;
     list.replaceChildren(...order.map((id, index) => {
       const info = toolInfo(id);
       const shown = !hidden.has(id);
-      const move = (delta) => {
+      const move = (delta, selector = `.tool-move[data-delta="${delta}"]`) => {
+        if (index + delta < 0 || index + delta >= order.length) return;
         const next = [...order];
         next.splice(index + delta, 0, next.splice(index, 1)[0]);
-        commit(next, hidden);
-        list.querySelector(`[data-tool="${id}"] .tool-move[data-delta="${delta}"]`)?.focus();
+        commit(next, hidden, id, selector, `${info.label}, position ${index + delta + 1} of ${order.length}.`);
       };
       const item = el("div", { class: `tool-editor-row${shown ? "" : " off"}`, role: "listitem", draggable: "true", dataset: { tool: id } }, [
         el("span", { class: "tool-grip", text: "⋮⋮", "aria-hidden": "true" }),
@@ -207,16 +222,25 @@ function toolEditor() {
         el("span", { class: "tool-editor-name", text: info.label }),
         info.key ? el("kbd", { text: info.key }) : null,
         el("span", { class: "tool-editor-place", text: shown ? "On bar" : "In More" }),
-        switchControl(shown, (on) => { const next = new Set(hidden); on ? next.delete(id) : next.add(id); commit(order, next); }, `Show ${info.label} on the toolbar`),
+        switchControl(shown, (on) => {
+          const next = new Set(hidden);
+          on ? next.delete(id) : next.add(id);
+          commit(order, next, id, "input", `${info.label} moved to ${on ? "the toolbar" : "More"}.`);
+        }, `Show ${info.label} on the toolbar`),
         el("button", { class: "tool-move", type: "button", text: "▲", title: "Move up", "aria-label": `Move ${info.label} up`, dataset: { delta: "-1" }, disabled: index === 0 ? true : null, onclick: () => move(-1) }),
         el("button", { class: "tool-move", type: "button", text: "▼", title: "Move down", "aria-label": `Move ${info.label} down`, dataset: { delta: "1" }, disabled: index === order.length - 1 ? true : null, onclick: () => move(1) }),
       ]);
+      item.addEventListener("keydown", event => {
+        if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+        event.preventDefault();
+        move(event.key === "ArrowUp" ? -1 : 1, "input");
+      });
       item.addEventListener("dragstart", (event) => { dragging = id; item.classList.add("dragging"); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", id); });
-      item.addEventListener("dragend", () => { dragging = null; paint(); });
+      item.addEventListener("dragend", () => { if (dragging) { dragging = null; paint(); } });
       item.addEventListener("dragover", (event) => {
         if (!dragging || dragging === id) return;
         event.preventDefault();
-        const after = event.offsetY > item.offsetHeight / 2;
+        const after = event.clientY > item.getBoundingClientRect().top + item.offsetHeight / 2;
         item.classList.toggle("drop-after", after);
         item.classList.toggle("drop-before", !after);
       });
@@ -227,14 +251,24 @@ function toolEditor() {
         const after = item.classList.contains("drop-after");
         const next = order.filter((tool) => tool !== dragging);
         next.splice(next.indexOf(id) + (after ? 1 : 0), 0, dragging);
+        const moved = dragging;
         dragging = null;
-        commit(next, hidden);
+        commit(next, hidden, moved, "input", `${toolInfo(moved).label}, position ${next.indexOf(moved) + 1} of ${order.length}.`);
       });
       return item;
     }));
   };
   paint();
-  return el("div", {}, [list, foot]);
+  // Phone and desktop layouts are stored separately. Refresh after rotation.
+  const layout = matchMedia("(max-width: 760px)");
+  const refresh = () => { dragging = null; paint(); };
+  queueMicrotask(() => {
+    const dialog = list.closest("dialog");
+    if (!dialog) return;
+    layout.addEventListener("change", refresh);
+    dialog.addEventListener("close", () => layout.removeEventListener("change", refresh), { once: true });
+  });
+  return el("div", {}, [summary, hint, status, list, foot]);
 }
 
 function workspaceSection() {

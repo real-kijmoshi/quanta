@@ -92,24 +92,61 @@ export function editFolder(folder = null, parentId = null) {
   ]);
   parent.value = folder?.parentId ?? parentId ?? "";
   const save = el("button", { class: "solid-btn", type: "submit", text: folder ? "Save folder" : "Create folder" });
-  const form = el("form", { class: "folder-form" }, [el("label", { text: "Name" }), name, el("label", { text: "Location" }), parent,
-    folder ? el("p", { class: "hint", text: "Members of the parent folder also get access to everything inside it." }) : null,
-    save,
+  const path = el("strong");
+  const access = el("small");
+  const preview = el("div", { class: "folder-preview" }, [icon("folder"), el("div", {}, [path, access])]);
+  const error = el("p", { class: "folder-error", role: "alert" });
+  const update = () => {
+    const target = parent.value;
+    const shared = target && state.workspace.folders.some(f => f.sharedWith > 0 && inside(target, f.id));
+    path.textContent = [folderPath(target) || "Workspace", name.value.trim() || "New folder"].join(" / ");
+    access.textContent = shared ? "Shared destination. Members of the parent folder will have access to everything inside."
+      : target ? "Members of the parent folder also get access to this folder." : "Top level of your workspace";
+    preview.classList.toggle("shared", Boolean(shared));
+    error.textContent = "";
+    name.removeAttribute("aria-invalid");
+  };
+  name.addEventListener("input", update);
+  parent.addEventListener("change", update);
+  update();
+  const cancel = el("button", { class: "ghost-btn", type: "button", text: "Cancel", onclick: () => closeModal(box) });
+  const close = box.querySelector(".panel-close");
+  const form = el("form", { class: "folder-form" }, [
+    el("label", {}, ["Name", name]), el("label", {}, ["Location", parent]), preview, error,
+    el("div", { class: "folder-actions" }, [cancel, save]),
   ]);
-  form.addEventListener("submit", safe(async (event) => {
+  form.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!name.value.trim()) return name.focus();
-    save.disabled = true;
+    if (save.disabled) return;
+    if (!name.value.trim()) {
+      error.textContent = "Enter a folder name.";
+      name.setAttribute("aria-invalid", "true");
+      return name.focus();
+    }
+    const target = parent.value || null;
+    const title = name.value.trim();
+    save.disabled = cancel.disabled = close.disabled = name.disabled = parent.disabled = true;
+    save.textContent = "Saving…";
     try {
       if (folder) {
-        await api(`/api/folders/${folder.id}`, { method: "PATCH", body: { name: name.value.trim(), parentId: parent.value || null } });
+        await api(`/api/folders/${folder.id}`, { method: "PATCH", body: { name: title, parentId: target } });
         await loadWorkspace();
-      } else await createFolder(name.value.trim(), parent.value || null);
+      } else await createFolder(title, target);
+      if (target) {
+        setPrefs(`folderOpen:${target}`, true);
+        emit("workspace", state.workspace);
+      }
       closeModal(box);
-    } finally { save.disabled = false; }
-  }));
+      toast(folder ? "Folder updated" : "Folder created");
+    } catch (reason) {
+      error.textContent = reason.message;
+    } finally {
+      save.disabled = cancel.disabled = close.disabled = name.disabled = parent.disabled = false;
+      save.textContent = folder ? "Save folder" : "Create folder";
+    }
+  });
   box.append(form);
-  openModal(box, { focus: name });
+  openModal(box, { focus: name, canDismiss: () => !save.disabled });
 }
 
 export const shareFolder = (folder) => openShare({ folderId: folder.id });
@@ -158,14 +195,24 @@ export function folderTree(boards, boardRow, refresh, sharedOnly = false, filled
     header.addEventListener("dragover", (event) => {
       if (event.dataTransfer.types.includes("text/quanta-board") || (owner() && event.dataTransfer.types.includes("text/quanta-folder"))) { event.preventDefault(); header.classList.add("drop"); }
     });
-    header.addEventListener("dragleave", () => header.classList.remove("drop"));
+    header.addEventListener("dragleave", event => { if (!header.contains(event.relatedTarget)) header.classList.remove("drop"); });
     header.addEventListener("drop", safe(async (event) => {
       event.preventDefault(); event.stopPropagation(); header.classList.remove("drop");
       const boardId = event.dataTransfer.getData("text/quanta-board"), folderId = event.dataTransfer.getData("text/quanta-folder");
-      if (boardId) await moveBoard(boardId, folder.id);
-      else if (folderId) await api(`/api/folders/${folderId}`, { method: "PATCH", body: { parentId: folder.id } });
+      if (boardId) {
+        const board = boards.find(item => item.id === boardId);
+        if (!board || board.folderId === folder.id) return;
+        await moveBoard(boardId, folder.id);
+      } else if (folderId && owner()) {
+        const source = folders.find(item => item.id === folderId);
+        if (!source || source.parentId === folder.id) return;
+        if (inside(folder.id, folderId)) return toast("Choose a destination outside this folder.", "bad");
+        await api(`/api/folders/${folderId}`, { method: "PATCH", body: { parentId: folder.id } });
+        await loadWorkspace();
+      } else return;
       setPrefs(`folderOpen:${folder.id}`, true);
-      await loadWorkspace();
+      refresh();
+      toast(`Moved to ${folder.name}`);
     }));
     const rows = [header];
     if (open) {

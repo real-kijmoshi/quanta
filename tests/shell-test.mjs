@@ -433,6 +433,7 @@ console.log('Dialog focus, theme default, sharing, labels, presence and missing-
   const app = { following: 'peer' };
   const context = vm.createContext({
     ...core, state, app, prefs: (key, fallback) => data.get(key) ?? fallback,
+    view: { zoom: 1 }, viewportWorldRect: () => ({ x: 100, y: 200, r: 300, b: 500 }),
     centerOn: (...args) => visits.push(args), $: () => document.body,
   });
   vm.runInContext(source('saved-views.js'), context);
@@ -444,5 +445,16 @@ console.log('Dialog focus, theme default, sharing, labels, presence and missing-
   assert.equal(visits.length, 0, 'views cannot move a different board');
   context.visitView('one', position);
   assert.deepEqual(visits, [[-420, 805, 2]]);
+  context.navigateView();
+  assert.deepEqual(visits.at(-1), [200, 350, 1]);
+  assert.equal(context.canNavigateView(true), true);
+  context.visitView('one', position);
+  assert.equal(context.canNavigateView(true), false, 'a new jump replaces forward history');
+  for (let i = 0; i < 60; i++) {
+    context.view.zoom = 1 + i / 100;
+    context.rememberView();
+  }
+  for (let i = 0; i < 50; i++) context.navigateView();
+  assert.equal(context.canNavigateView(), false, 'history is bounded to fifty visits');
   assert.equal(app.following, null);
 }

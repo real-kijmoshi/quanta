@@ -1,4 +1,4 @@
-import { $, app, el, emit, prefs, setPrefs, uid } from "./core.js";
+import { $, app, el, emit, on, prefs, setPrefs, uid } from "./core.js";
 import { state } from "./doc.js";
 import { centerOn, view, viewportWorldRect } from "./view.js";
 import { closeModal, createDialog, openModal } from "./dialog.js";
@@ -12,8 +12,40 @@ export function savedViews(boardId) {
     typeof v.name === "string" && [v.x, v.y, v.zoom].every(Number.isFinite) && v.zoom > 0) : [];
 }
 
+// Keep deliberate jumps separate from document undo and continuous pan gestures.
+const past = [], future = [];
+on("board:opened", () => { past.length = future.length = 0; });
+
+export function rememberView() {
+  const pos = currentPosition();
+  const last = past.at(-1);
+  if (!last || last.x !== pos.x || last.y !== pos.y || last.zoom !== pos.zoom) {
+    past.push(pos);
+    if (past.length > 50) past.shift();
+  }
+  future.length = 0;
+  emit("view:jump");
+}
+
+export function canNavigateView(forward = false) {
+  return (forward ? future : past).length > 0;
+}
+
+export function navigateView(forward = false) {
+  if (!state.board || !canNavigateView(forward)) return;
+  const target = (forward ? future : past).pop();
+  (forward ? past : future).push(currentPosition());
+  emit("view:jump");
+  moveTo(target);
+}
+
 export function visitView(boardId, saved) {
   if (state.board?.id !== boardId) return;
+  rememberView();
+  moveTo(saved);
+}
+
+function moveTo(saved) {
   if (app.following) {
     app.following = null;
     emit("follow", null);
@@ -35,7 +67,7 @@ export function openSavedViews(confirmAction) {
   const name = el("input", { class: "text-input", "aria-label": "View name", maxlength: "64", placeholder: "Name this view", required: true });
   const save = el("button", { class: "solid-btn", type: "submit", text: "Save view" });
   const message = el("p", { class: "hint", role: "status" });
-  const tip = el("p", { class: "hint", text: "Views are private to this browser. Update replaces a saved position and zoom with your current view." });
+  const tip = el("p", { class: "hint", text: "Views are stored in this browser for this board. Update replaces a saved position and zoom with your current view." });
   let editing = null;
   function feedback(text, error = false) {
     message.textContent = text;
@@ -69,7 +101,7 @@ export function openSavedViews(confirmAction) {
     return true;
   }
 
-  function modify(entry, position) {
+  function modify(entry, patch) {
     const entries = savedViews(boardId);
     const latest = entries.find(v => v.id === entry.id);
     // Another tab may have edited or removed this view during confirmation.
@@ -80,8 +112,11 @@ export function openSavedViews(confirmAction) {
       name.focus();
       return;
     }
-    if (!position) write(entries.filter(v => v.id !== entry.id), `Removed “${entry.name}”.`);
-    else write(entries.map(v => v.id === entry.id ? { ...v, ...position } : v), position.name ? `Renamed to “${position.name}”.` : `Updated “${entry.name}” to ${Math.round(position.zoom * 100)}%.`);
+    if (!patch) return write(entries.filter(v => v.id !== entry.id), `Removed “${entry.name}”.`);
+    const notice = patch.name
+      ? `Renamed to “${patch.name}”.`
+      : `Updated “${entry.name}” to ${Math.round(patch.zoom * 100)}%.`;
+    write(entries.map(v => v.id === entry.id ? { ...v, ...patch } : v), notice);
   }
 
   function render() {

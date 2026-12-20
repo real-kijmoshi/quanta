@@ -403,7 +403,7 @@ function studyNotes() {
     const at = page ? { x: page.x + 70, y: page.y + 85 } : boardPoint();
     const count = page ? pageContents(page, objectList(), []).objects.filter((o) => o.props?.studyCard).length : 0;
     const card = addObject({ type: "note", x: at.x + (count % 2) * 300, y: at.y + (Math.floor(count / 2) % 3) * 240, w: 270, h: 210, text: `**${q}**\n\n${a}`, props: { color: "plain", studyCard: { question: q, answer: a } } });
-    select([card.id]); question.field.value = ""; answer.value = ""; renderHome();
+    select([card.id]); question.field.value = ""; answer.value = ""; renderHome(); question.field.focus();
   };
   const progressKey = `notesStudy:${boardId}`;
   const progress = () => prefs(progressKey, {});
@@ -416,24 +416,73 @@ function studyNotes() {
   }
   function review(queue) {
     form.hidden = heading.hidden = true;
-    let index = 0;
+    let index = 0, reviewed = 0;
+    const back = () => {
+      renderHome();
+      (body.querySelector("button:enabled") ?? question.field).focus();
+    };
     const next = () => {
-      if (index >= queue.length) { body.replaceChildren(el("h3", { text: "Review complete" }), el("p", { text: `Reviewed ${queue.length} cards. Your next review is scheduled.` }), button("Back to study set", "Back to study set", renderHome, "solid-btn")); return; }
-      const card = queue[index], latest = object(card.id);
-      if (!latest) { index++; next(); return; }
-      const data = flashcardData(latest);
-      const text = el("div", { class: "notes-flashcard", text: data.question });
+      if (state.board?.id !== boardId) return box.close();
+      while (index < queue.length && !object(queue[index].id)?.props?.studyCard) index++;
+      if (index >= queue.length) {
+        const finish = button("Back to study set", "Back to study set", back, "solid-btn");
+        body.replaceChildren(el("h3", { text: "Review complete" }),
+          el("p", { role: "status", text: `Reviewed ${reviewed} ${reviewed === 1 ? "card" : "cards"}.` }), finish);
+        finish.focus();
+        return;
+      }
+      const card = object(queue[index].id);
+      const data = flashcardData(card);
+      const text = el("div", { class: "notes-flashcard", tabindex: "-1" }, [
+        el("small", { text: "Question" }), el("strong", { text: data.question }),
+      ]);
       const actions = el("div", { class: "notes-review-actions" });
-      body.replaceChildren(el("p", { class: "hint", text: `Card ${index + 1} of ${queue.length}` }), text, actions);
-      actions.append(button("Show answer", "Reveal flashcard answer", () => {
-        text.append(el("hr"), el("p", { text: data.answer }));
-        actions.replaceChildren(...[["again", "Again · 1 min"], ["hard", "Hard"], ["good", "Got it"]].map(([rating, label]) => button(label, label, () => {
-          const saved = progress(); saved[card.id] = reviewSchedule(saved[card.id], rating); setPrefs(progressKey, saved); index++; next();
-        }, "ghost-btn")));
+      const step = `Card ${index + 1} of ${queue.length}`;
+      const meter = el("progress", { max: queue.length, value: index + 1, "aria-label": step });
+      body.replaceChildren(el("div", { class: "notes-review-head" }, [
+        el("strong", { text: step }), button("End review", "End review and return to study set", back, "ghost-btn"),
+      ]), meter, text, actions);
+      actions.append(button("Show answer", "Show answer", () => {
+        const answerText = el("p", { text: data.answer || "No answer on this card.", tabindex: "-1" });
+        text.append(el("hr"), el("small", { text: "Answer" }), answerText);
+        const previous = progress()[card.id];
+        actions.replaceChildren(...[["again", "Again"], ["hard", "Hard"], ["good", "Got it"]].map(([rating, label], i) => {
+          const days = reviewSchedule(previous, rating).interval;
+          const delay = days ? `${days} ${days === 1 ? "day" : "days"}` : "1 minute";
+          const rate = button(label, `${label}, review in ${delay}, shortcut ${i + 1}`, () => {
+            if (state.board?.id !== boardId) return box.close();
+            if (object(card.id)?.props?.studyCard) {
+              const saved = progress();
+              saved[card.id] = reviewSchedule(saved[card.id], rating);
+              setPrefs(progressKey, saved);
+              reviewed++;
+            }
+            index++;
+            next();
+          }, rating === "good" ? "solid-btn" : "ghost-btn");
+          rate.append(el("small", { text: delay }));
+          rate.setAttribute("aria-keyshortcuts", String(i + 1));
+          return rate;
+        }));
+        answerText.focus();
+        answerText.scrollIntoView({ block: "nearest" });
       }, "solid-btn"));
+      text.focus();
+      text.scrollIntoView({ block: "nearest" });
     };
     next();
   }
+  body.addEventListener("keydown", event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const actions = body.querySelector(".notes-review-actions");
+    if (!actions) return;
+    const trigger = actions.children.length === 1 && event.key === " " && !event.target.closest("button")
+      ? actions.firstElementChild
+      : actions.children.length === 3 && /^[123]$/.test(event.key) ? actions.children[Number(event.key) - 1] : null;
+    if (!trigger) return;
+    event.preventDefault();
+    if (!event.repeat) trigger.click();
+  });
   box.append(body, heading, form); renderHome();
 }
 

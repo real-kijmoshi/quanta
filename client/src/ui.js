@@ -63,7 +63,7 @@ import {
   inkSettings,
   setInk,
 } from "./ink.js";
-import { openSavedViews, savedViews, visitView } from "./saved-views.js";
+import { canNavigateView, navigateView, rememberView, openSavedViews, savedViews, visitView } from "./saved-views.js";
 import { findCards, indexCards } from "./card-search.js";
 import { activeTheme, displayInk, setTheme } from "./theme.js";
 import { clearSelection, createObjectAt, moveSelection, PAPERS, select, selectAll, selectionBounds, startEdit, stopEdit, updateSelectionUI } from "./objects.js";
@@ -713,6 +713,9 @@ function toggle(label, value, onChange, title) {
 function mountZoom() {
   const options = $("#zoomOptions");
   options.onclick = () => openMenu(options, [
+    canNavigateView() && { label: "Previous view", run: () => navigateView() },
+    canNavigateView(true) && { label: "Next view", run: () => navigateView(true) },
+    (canNavigateView() || canNavigateView(true)) && "-",
     { label: "Fit board", icon: "fit", run: fitBoard },
     { label: "Zoom to selection", icon: "fit", run: fitSelection },
     { label: "Saved views", icon: "star", run: () => openSavedViews(confirmSheet) },
@@ -829,6 +832,7 @@ function mountPages() {
     const frame = object(row.dataset.frame);
     if (!frame) return;
     if (app.following) toggleFollow(app.following);
+    rememberView();
     goToPage(frame);
     list.querySelector("[aria-current]")?.removeAttribute("aria-current");
     row.setAttribute("aria-current", "page");
@@ -1080,6 +1084,7 @@ function mountComments() {
     if (button.dataset.act === "jump") {
       if (matchMedia("(max-width: 760px)").matches) togglePanel("commentsPanel");
       if (app.following) toggleFollow(app.following);
+      rememberView();
       centerOn(obj.x + obj.w / 2, obj.y + obj.h / 2, Math.max(view.zoom, 0.8));
       select([threadId]);
       if ($("#commentsPanel").hidden) $("#canvasShell").focus({ preventScroll: true });
@@ -1273,7 +1278,7 @@ const COMMANDS = [
   { id: "add-portal", icon: "portal", title: "Add a portal to another board", keys: "O", run: () => createObjectAt("portal", viewCenter()) },
   { id: "add-window", icon: "window", title: "Add a window into another board", keys: "W", run: () => createObjectAt("window", viewCenter()) },
   { id: "canvas-focus", icon: "fit", title: "Toggle focus mode", keys: "⇧ F", run: () => emit("canvas:focus") },
-  { id: "customize-toolbar", icon: "sliders", title: "Customize toolbar", run: () => emit("settings:open", "canvas") },
+  { id: "customize-toolbar", icon: "sliders", title: "Customize toolbar", run: () => emit("settings:open", "toolbar") },
   { id: "theme", icon: "theme", title: "Switch theme: Paper / Studio", run: () => setTheme(activeTheme() === "studio" ? "paper" : "studio") },
   { id: "settings", icon: "settings", title: "Settings", keys: "Ctrl ,", run: () => emit("settings:open") },
   { id: "add-page", icon: "page", title: "Add a notebook page", run: () => addPage(pagePaper) },
@@ -1378,6 +1383,7 @@ export function runCommand(id) {
 
 let dismissJump;
 on("board:opened", () => dismissJump?.());
+on("view:jump", () => dismissJump?.());
 
 export function jumpToCard(id) {
   const card = object(id);
@@ -1385,14 +1391,14 @@ export function jumpToCard(id) {
   clearInkSelection();
   setMode("select");
   if (app.following) toggleFollow(app.following);
-  const previous = viewportWorldRect();
+  rememberView();
   const zoom = view.zoom;
   const boardId = state.board?.id;
   fitRect({ x: card.x, y: card.y, r: card.x + card.w, b: card.y + card.h }, 80, Math.min(1.2, Math.max(zoom, 0.7)));
   dismissJump = toast("Showing search result", "", { label: "Go back", run: () => {
     if (state.board?.id !== boardId) return;
     if (app.selection.size === 1 && app.selection.has(id)) select([]);
-    visitView(boardId, { x: (previous.x + previous.r) / 2, y: (previous.y + previous.b) / 2, zoom });
+    navigateView();
   } });
   select([id]);
   $("#canvasShell").focus({ preventScroll: true });
