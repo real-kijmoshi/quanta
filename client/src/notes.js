@@ -1,7 +1,7 @@
 // Notebook file editor. All content goes through the existing document,
 // history, recovery, asset access, and collaboration paths.
 import { $, download, el, emit, on, prefs, setPrefs, toast, uid } from "./core.js";
-import { addObject, createBoard, flushSave, object, objectList, openBoard, state, strokeList, updateObject, uploadAsset } from "./doc.js";
+import { addObject, transact, createBoard, flushSave, object, objectList, openBoard, state, strokeList, updateObject, uploadAsset } from "./doc.js";
 import { setMode } from "./canvas.js";
 import { inkSettings, setInk } from "./ink.js";
 import { goToPage, printPages } from "./notebook.js";
@@ -64,6 +64,7 @@ export function mountNotes() {
   });
   on("notes:audio", audioNotes);
   on("notes:study", studyNotes);
+  on("notes:paste-cards", pasteCards);
   on("ink:committed", captureAudioInk);
   mountWritingGestures();
   const shell = $("#canvasShell");
@@ -386,6 +387,72 @@ function exportNotebook() {
     }, "ghost-btn"), button("Import notebook backup", "Import an editable notebook backup", () => { box.close(); runCommand("import-json"); }, "ghost-btn"));
 }
 
+function pasteCards() {
+  const box = dialog("Paste flashcards");
+  const boardId = state.board.id;
+  const source = el("textarea", { class: "folder-input", rows: 7, maxlength: 120000,
+    "aria-label": "Questions and answers", placeholder: "One :: Uno\nTwo :: Dos" });
+  const status = el("p", { role: "status", class: "hint" });
+  const preview = el("ol", { class: "flashcard-preview" });
+  let entries = [];
+  function parse() {
+    entries = [];
+    const seen = new Set(objectList().filter(o => o.props?.studyCard).map(o => {
+      const { question, answer } = flashcardData(o);
+      return JSON.stringify([question, answer]);
+    }));
+    let duplicates = 0;
+    const invalid = [];
+    source.value.split(/\r?\n/).forEach((line, i) => {
+      if (!line.trim()) return;
+      const parts = line.split(line.includes("\t") ? "\t" : "::").map(part => part.trim());
+      const [question, answer] = parts;
+      if (parts.length !== 2 || !question || !answer || question.length > 1000 || answer.length > 6000) {
+        invalid.push(i + 1);
+        return;
+      }
+      const key = JSON.stringify(parts);
+      if (seen.has(key)) { duplicates++; return; }
+      seen.add(key);
+      entries.push({ question, answer });
+    });
+    submit.disabled = !entries.length || invalid.length > 0 || entries.length > 100;
+    status.textContent = invalid.length ? "Check rows " + invalid.slice(0, 8).join(", ") + ". Each needs one question and one answer."
+      : entries.length > 100 ? "Paste up to 100 cards at a time."
+      : entries.length + " new · " + duplicates + " duplicates skipped";
+    preview.replaceChildren(...entries.slice(0, 5).map(({ question, answer }) =>
+      el("li", {}, [el("strong", { text: question }), el("span", { text: answer })])));
+  }
+  const submit = button("Add cards", "Add cards", () => {
+    if (state.board?.id !== boardId) return box.close();
+    parse();
+    if (submit.disabled) return;
+    const origin = contentBounds();
+    const x = origin?.x ?? 0, top = origin ? origin.b + 120 : 0;
+    let page, first;
+    transact(() => {
+      entries.forEach(({ question, answer }, i) => {
+        if (i % 6 === 0) {
+          page = addObject({ type: "frame", x, y: top + Math.floor(i / 6) * 984, w: 740, h: 900,
+            text: "Flashcards " + (i + 1) + "–" + Math.min(entries.length, i + 6), props: { page: true, paper: "none" } });
+          first ??= page;
+        }
+        addObject({ type: "note", x: page.x + 40 + (i % 2) * 340, y: page.y + 60 + Math.floor(i % 6 / 2) * 270,
+          w: 320, h: 245, text: `**${question}**\n\n${answer}`, props: { color: "plain", studyCard: { question, answer } } });
+      });
+    });
+    box.close();
+    goToPage(first);
+    toast("Added " + entries.length + " flashcards", "", { label: "Start quiz", run: () => {
+      if (state.board?.id === boardId) runCommand("study-quiz");
+    } });
+  }, "solid-btn");
+  box.append(el("p", { text: "Paste two spreadsheet columns, or write one question :: answer per line. Cards go on new pages in groups of six." }), source, status, preview, submit);
+  source.addEventListener("input", parse);
+  parse();
+  source.focus();
+}
+
 function studyNotes() {
   const box = dialog("Study sets"), boardId = state.board?.id;
   if (!boardId) { box.close(); return; }
@@ -412,6 +479,7 @@ function studyNotes() {
     body.replaceChildren(el("p", { text: `${all.length} flashcards · ${due.length} due for review` }), el("p", { class: "hint", text: "Review schedules are saved on this device. Edit or delete a flashcard on the page to update your study set." }),
       button("Review due cards", "Review flashcards due today", () => review(due), "solid-btn"), button("Practice all cards", "Practice every flashcard", () => review(all), "ghost-btn"));
     body.querySelectorAll("button").forEach((b) => { b.disabled = b.textContent.startsWith("Review") ? !due.length : !all.length; });
+    body.append(button("Paste flashcards", "Paste flashcards", () => { box.close(); pasteCards(); }, "ghost-btn"));
     body.append(button("Multiple-choice quiz", "Generate a practice quiz from these cards", () => {
       box.close();
       runCommand("study-quiz");

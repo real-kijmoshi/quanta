@@ -6,6 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline/promises";
+import { boardMarkdown } from "../client/src/markdown-export.js";
 import { maintenanceUi, runMaintenance, ownsLauncher, removeLauncher } from "./maintenance.mjs";
 import { glyphs } from "./style.mjs";
 import { DEFAULT_PORT, invalidPort, nextSteps, parsePort, portInUse, portTaken, summaryLines } from "../server/startup.mjs";
@@ -53,6 +54,7 @@ ${table([
   ["setup", "Interactive server setup on Linux, with accounts and HTTPS"],
   ["backup [dir]", "Save a verified copy of your boards"],
   ["backup --verify <dir>", "Check a backup directory"],
+  ["markdown <board.json>", "Convert a local board export to Markdown on stdout"],
   ["reset-password <email>", "Hosted mode only: set a new password (stop the server first)"],
   ["doctor", "Check Node.js, data folder, and optional tools"],
   ["version", "Print the version"],
@@ -80,6 +82,7 @@ ${table([
   ["quanta restart --tunnel", "Switch a running workspace to a public address"],
   ["quanta logs -f", "Follow the background log"],
   ["quanta backup ./my-backup", "Copy and verify your boards"],
+  ["quanta markdown lesson.quanta.json > lesson.md", "Save an exported board as Markdown"],
 ])}
 
 Exit codes:
@@ -128,6 +131,7 @@ const COMMAND_HELP = {
   update: ["quanta update [--check] [--force]", "Install the latest release. Boards are kept and a running workspace restarts.\n--check only reports; --force reinstalls."],
   uninstall: ["quanta uninstall [--yes] [--dry-run]", "Remove the app and its launcher; keep boards and settings.\n--dry-run previews; --yes skips the question."],
   backup: ["quanta backup [dir]\n       quanta backup --verify <dir>", "Save a verified copy of your boards, or check an existing one."],
+  markdown: ["quanta markdown <board.json>", "Convert a Quanta JSON board export to Markdown on stdout. Runs offline."],
   "reset-password": ["quanta reset-password <email>", "Hosted mode only: set a new password. Stop the server first."],
   doctor: ["quanta doctor", "Check Node.js, the data folder and optional tools."],
   version: ["quanta version", "Print the version (same as -v, --version)."],
@@ -736,6 +740,21 @@ async function main() {
         const stamp = new Date().toISOString().replace(/[:.]/g, "-");
         run("scripts/backup.mjs", [resolve(extra[0] ?? join(home, "backups", stamp))]);
       }
+      break;
+    }
+    case "markdown": {
+      if (extra.length !== 1) fail("usage: quanta markdown <board.json>", USAGE);
+      const [file] = extra;
+      let source;
+      try { source = readFileSync(file, "utf8"); }
+      catch (error) { fail(`cannot read board export "${file}" (${error.code})`); }
+      let board;
+      try { board = JSON.parse(source.replace(/^\uFEFF/, "")); }
+      catch { fail(`invalid JSON in board export "${file}"`, USAGE); }
+      if (typeof board?.name !== "string" || !board.objects || typeof board.objects !== "object" || Array.isArray(board.objects)) {
+        fail(`"${file}" is not a Quanta board export`, USAGE);
+      }
+      process.stdout.write(boardMarkdown(board));
       break;
     }
     case "reset-password":

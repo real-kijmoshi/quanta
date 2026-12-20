@@ -177,3 +177,7 @@
 @media (pointer: coarse) { .writing-desk button, .writing-desk select { min-height: 44px; } }
 @media (max-width: 760px) { .writing-desk { padding: 6px 8px; } .writing-label { display: none; } }
 @media print { .writing-desk, .writing-guides { display: none !important; } }
+
+.flashcard-preview { display: grid; gap: var(--space-2); padding: 0; max-height: 28dvh; overflow-y: auto; }
+.flashcard-preview li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); padding: var(--space-2); background: var(--sunken); border-radius: var(--radius); overflow-wrap: anywhere; }
+.notes-dialog textarea[aria-label="Questions and answers"] { width: 100%; margin-block: var(--space-3); resize: vertical; }

@@ -355,14 +355,15 @@ async function studyAndExport(base) {
   };
   await command("Quiz from flashcards");
   await page.getByText("More flashcards needed").waitFor();
-  await page.keyboard.press("Escape");
-  await page.evaluate(async () => {
-    const { addObject } = await import("/src/doc.js");
-    for (const [question, answer] of [["One", "Uno"], ["Two", "Dos"]]) {
-      addObject({ type: "note", text: "**" + question + "**\n\n" + answer, props: { studyCard: { question, answer } } });
-    }
-  });
-  await command("Quiz from flashcards");
+  await page.getByText("Paste flashcards", { exact: true }).click();
+  const input = page.getByLabel("Questions and answers");
+  const add = page.getByRole("button", { name: "Add cards", exact: true });
+  await input.fill("One\tUno\nInvalid row");
+  assert(await add.isDisabled());
+  await input.fill("One\tUno\nTwo :: Dos\nOne\tUno");
+  assert.equal(await page.locator(".flashcard-preview li").count(), 2);
+  await add.click();
+  await page.getByRole("button", { name: "Start quiz" }).click();
   for (let i = 0; i < 2; i++) {
     const prompt = await page.innerText(".study-quiz-question");
     const correct = prompt.includes("One") ? "Uno" : "Dos";
@@ -381,6 +382,9 @@ async function studyAndExport(base) {
   const content = await readFile(await file.path(), "utf8");
   assert.match(content, /Uno/);
   assert.match(content, /Dos/);
+  await page.keyboard.press("Control+z");
+  assert.equal(await page.evaluate(async () => (await import("/src/doc.js")).objectList().length), 0,
+    "one undo removes the imported cards and their frame");
   await page.close();
 }
 

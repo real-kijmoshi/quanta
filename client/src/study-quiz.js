@@ -1,4 +1,4 @@
-import { el } from "./core.js";
+import { el, emit } from "./core.js";
 import { objectList } from "./doc.js";
 import { closeModal, createDialog, openModal } from "./dialog.js";
 import { flashcardData } from "./notes-model.js";
@@ -48,6 +48,7 @@ export function openStudyQuiz() {
     body.append(
       el("h3", { text: "More flashcards needed" }),
       el("p", { text: "Create at least two flashcards with different questions and answers in this notebook. Use Writing & learning tools → Study flashcards to add them." }),
+      button("Paste flashcards", () => { closeModal(dialog); emit("notes:paste-cards"); }),
       done(),
     );
     openModal(dialog, { focus: ".study-quiz-body button" });

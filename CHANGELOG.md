@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Run timed workshops with live voting and save the ranking on the board.
+- Paste flashcards from a spreadsheet, take a local multiple-choice quiz and retry missed questions.
+- Export notes as Markdown from the board menu or convert existing JSON exports offline with `quanta markdown`.
+- Navigate audio clips by time and page markers, change playback speed, and filter recently deleted boards before restoring them.
+
 - Use the zoom menu to revisit up to 50 positions on the current board. Update a named view without having to recreate it.
 - Find a page by title or number, search shortcuts by action or key, and switch boards by folder or name.
 - Present frames with a slide picker, touch swipes and a laser pointer (L). Leaving a presentation restores the editing view.

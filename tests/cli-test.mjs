@@ -1,7 +1,7 @@
 // CLI smoke test: node tests/cli-test.mjs
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,8 +32,31 @@ assert.match((await quanta("--no-ui", "setup", "--help")).stdout, /Usage: quanta
   assert.match(help, /Exit codes:/);
   assert.match(help, /-v, --version/);
   assert.match(help, /quanta -p 5000 -d \.\/boards/);
+  assert.match(help, /markdown <board\.json>/);
   assert.match((await quanta("status", "--help")).stdout, /Usage: quanta status/);
   assert.match((await quanta("uninstall", "--help")).stdout, /--dry-run/);
+  assert.match((await quanta("markdown", "--help")).stdout, /Usage: quanta markdown <board\.json>/);
+}
+{
+  const file = join(work, "study notes.quanta.json");
+  const source = JSON.stringify({ name: "Study notes", objects: {
+    note: { id: "note", type: "note", text: "Read this", x: 0, y: 0, w: 100, h: 50 },
+  } });
+  await writeFile(file, source);
+  const { stdout, stderr } = await quanta("markdown", file);
+  assert.equal(stdout, "# Study notes\n\nRead this\n");
+  assert.equal(stderr, "");
+  assert.equal(await readFile(file, "utf8"), source);
+  assert.deepEqual(await readdir(work), ["study notes.quanta.json"]);
+
+  const invalid = (code, message) => error => error.code === code && message.test(error.stderr) && error.stdout === "";
+  await assert.rejects(quanta("markdown"), invalid(2, /usage: quanta markdown/));
+  await assert.rejects(quanta("markdown", file, "extra.json"), invalid(2, /usage: quanta markdown/));
+  await assert.rejects(quanta("markdown", join(work, "missing.json")), invalid(1, /cannot read board export/));
+  await writeFile(file, "{");
+  await assert.rejects(quanta("markdown", file), invalid(2, /invalid JSON/));
+  await writeFile(file, '{"name":"Wrong shape","objects":[]}');
+  await assert.rejects(quanta("markdown", file), invalid(2, /not a Quanta board export/));
 }
 if (process.platform !== "linux") {
   await assert.rejects(quanta("setup"), error => /Linux server/.test(error.stderr));

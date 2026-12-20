@@ -136,6 +136,22 @@ Select at least two unlocked cards and choose **Arrange** to align them or lay t
 - **On a phone**, drag the size slider above the tools. Tap the colour and settings button to choose a colour, pen style or drawing options.
 - **Palm rejection:** with a stylus, fingers pan and two fingers pinch-zoom. Turn on "Finger draws" to draw with a finger.
 
+### Run a workshop
+
+Choose **Workshop timer & voting** from the board menu or search for it with `Ctrl+K`. Start a 1, 3, 5, 10 or 15 minute round. Participants can add sticky notes and text cards on the board, then click the timer to vote for up to three ideas. Click an idea again to withdraw a vote. The host can finish voting early and save the ranking as a text card. Anyone can copy the results.
+
+Voting is informal and public. Each connected tab has three votes. Leaving the board removes that tab’s votes, and the round disappears when the host leaves. Save results before closing the round. The browser-only demo runs locally.
+
+### Study from a spreadsheet
+
+1. Open `Ctrl+K` and choose **Paste flashcards from spreadsheet**.
+2. Paste two columns, question first and answer second, or type one pair per line using `One :: Uno`. Leave out column headings. Check the preview and add up to 100 cards at once. Exact duplicates are skipped. One undo removes the batch.
+3. Choose **Start quiz** or **Quiz from flashcards**. Use the number keys to answer, then retry missed questions. The quiz builds choices locally from other answers on the same board. It needs at least two distinct questions and answers.
+
+### Take notes offline
+
+**Export notes as Markdown** groups text, maths and code under their frames in reading order. Images and freehand strokes are omitted. Use JSON for an editable board backup. To convert an existing Quanta JSON export without running the server, use `quanta markdown lesson.quanta.json > lesson.md`.
+
 ### Maths, physics, and code
 
 - **Text and notes** understand Markdown (headings, lists, `- [ ]` checkboxes, `code`) and LaTeX: `$e^{i\pi}+1=0$`, `$$\int_0^1 x^2\,dx$$`.

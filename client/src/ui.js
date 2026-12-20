@@ -1402,6 +1402,7 @@ const COMMANDS = [
       openStudyQuiz();
     } catch (error) { toast("Could not open quiz. " + error.message, "bad"); }
   } },
+  { id: "paste-flashcards", icon: "cards", title: "Paste flashcards from spreadsheet", run: () => emit("notes:paste-cards") },
   { id: "study-cards", icon: "cards", title: "Study flashcards on this board", run: () => emit("notes:study") },
   { id: "notes-tools", icon: "edit", title: "Writing & learning tools", run: () => emit("notes:tools") },
   { id: "team", icon: "users", title: "People: follow a collaborator", run: () => togglePanel("teamPanel") },
