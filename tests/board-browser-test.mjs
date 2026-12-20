@@ -1,6 +1,6 @@
 // Optional real-browser checks. No external server or production workspace.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromiumExecutable, freePort, resolvePlaywright, spawnServer, waitHealthy } from "./browser-helper.mjs";
@@ -18,6 +18,10 @@ async function board(base, viewport, touch = false) {
   });
   assert(response.ok);
   const { id } = await response.json();
+  return openBoard(base, id, viewport, touch);
+}
+
+async function openBoard(base, id, viewport, touch = false) {
   const page = await browser.newPage({ viewport, hasTouch: touch, isMobile: touch });
   page.on("pageerror", error => errors.push(error.message));
   page.setDefaultTimeout(10000);
@@ -342,6 +346,116 @@ async function mobile(page) {
   assert.match(await page.innerText(".palette-item.active"), /Chapter one/);
 }
 
+async function studyAndExport(base) {
+  const page = await board(base, { width: 390, height: 780 }, true);
+  const command = async value => {
+    await page.keyboard.press("Control+k");
+    await page.fill("#paletteInput", value);
+    await page.keyboard.press("Enter");
+  };
+  await command("Quiz from flashcards");
+  await page.getByText("More flashcards needed").waitFor();
+  await page.keyboard.press("Escape");
+  await page.evaluate(async () => {
+    const { addObject } = await import("/src/doc.js");
+    for (const [question, answer] of [["One", "Uno"], ["Two", "Dos"]]) {
+      addObject({ type: "note", text: "**" + question + "**\n\n" + answer, props: { studyCard: { question, answer } } });
+    }
+  });
+  await command("Quiz from flashcards");
+  for (let i = 0; i < 2; i++) {
+    const prompt = await page.innerText(".study-quiz-question");
+    const correct = prompt.includes("One") ? "Uno" : "Dos";
+    const answer = i === 0 ? (correct === "Uno" ? "Dos" : "Uno") : correct;
+    await page.locator(".study-quiz-options button").filter({ hasText: answer }).click();
+    await page.locator(".study-quiz-actions button").first().click();
+  }
+  await page.getByText("1 of 2 correct.").waitFor();
+  await page.getByText("Retry missed questions").click();
+  assert.equal(await page.locator(".study-quiz-body progress").getAttribute("max"), "1");
+  await page.keyboard.press("Escape");
+  const download = page.waitForEvent("download");
+  await command("Export notes as Markdown");
+  const file = await download;
+  assert.match(file.suggestedFilename(), /\.md$/);
+  const content = await readFile(await file.path(), "utf8");
+  assert.match(content, /Uno/);
+  assert.match(content, /Dos/);
+  await page.close();
+}
+
+async function workshop(base) {
+  const host = await board(base, { width: 1280, height: 800 });
+  const id = new URL(host.url()).searchParams.get("board");
+  const guest = await openBoard(base, id, { width: 320, height: 680 }, true);
+  await host.evaluate(async () => {
+    const { addObject, transact } = await import("/src/doc.js");
+    transact(() => {
+      for (let i = 1; i <= 4; i++) {
+        addObject({ id: "idea-" + i, type: "note", text: "Idea " + i, x: i * 240, y: 120, w: 200, h: 160 });
+      }
+    });
+    (await import("/src/ui.js")).runCommand("workshop");
+  });
+
+  const dialog = page => page.getByRole("dialog", { name: "Workshop" });
+  const card = (page, number) => dialog(page).locator('[data-idea="idea-' + number + '"]');
+  const waitForCount = (page, number, count) => page.waitForFunction(
+    ({ number, count }) => document.querySelector('[data-idea="idea-' + number + '"] b')?.textContent === String(count),
+    { number, count },
+  );
+
+  await dialog(host).getByRole("button", { name: "5 min", exact: true }).click();
+  await guest.locator("#workshopClock").click();
+  await card(guest, 4).waitFor();
+  assert.equal(await dialog(guest).locator(".workshop-card").count(), 4);
+  for (const selector of [".topbar", ".workshop-dialog"]) {
+    const fits = await guest.locator(selector).evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1;
+    });
+    assert(fits, selector + " fits at 320px with the workshop active");
+  }
+
+  for (const number of [1, 2, 3]) await card(host, number).click();
+  await dialog(host).getByText("0 votes left").waitFor();
+  assert.equal(await card(host, 4).getAttribute("aria-disabled"), "true");
+  await card(host, 4).dispatchEvent("click");
+  assert.equal(await card(host, 4).getAttribute("aria-pressed"), "false");
+  await waitForCount(guest, 1, 1);
+  await card(guest, 1).click();
+  await waitForCount(host, 1, 2);
+  await card(host, 1).click();
+  await dialog(host).getByText("1 vote left").waitFor();
+  assert.equal(await card(host, 1).getAttribute("aria-pressed"), "false");
+  await waitForCount(guest, 1, 1);
+  await card(host, 4).click();
+  await waitForCount(guest, 4, 1);
+
+  await dialog(host).getByRole("button", { name: "Finish voting" }).click();
+  await dialog(guest).getByText("Voting closed").waitFor();
+  assert.equal(await card(guest, 1).getAttribute("aria-disabled"), "true");
+  await card(guest, 1).dispatchEvent("click");
+  assert.equal(await card(guest, 1).getAttribute("aria-pressed"), "true");
+  assert.equal(await dialog(guest).getByRole("button", { name: "Save results" }).count(), 0);
+  await dialog(host).getByRole("button", { name: "Save results" }).click();
+  for (const page of [host, guest]) {
+    await page.waitForFunction(async () => {
+      const { objectList } = await import("/src/doc.js");
+      const results = objectList().filter(obj => obj.type === "text" && obj.props?.workshopRound);
+      return results.length === 1 && results[0].text.includes("Idea 1");
+    });
+  }
+  await dialog(host).getByRole("button", { name: "Close round" }).click();
+  for (const page of [host, guest]) {
+    await page.locator("#workshopClock").waitFor({ state: "hidden" });
+    await dialog(page).getByRole("button", { name: "5 min", exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await dialog(page).waitFor({ state: "hidden" });
+    await page.close();
+  }
+}
+
 try {
   const port = await freePort();
   const base = "http://127.0.0.1:" + port;
@@ -388,6 +502,8 @@ try {
   await touch.keyboard.press("Escape");
   await tabletDocks(touch);
   await touchSlides(touch);
+  await workshop(base);
+  await studyAndExport(base);
   assert.deepEqual(errors, []);
   console.log("PASS desktop and touch board interactions in Chromium");
 } finally {

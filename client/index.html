@@ -25,6 +25,8 @@
   <link rel="stylesheet" href="styles/notes.css" />
   <link rel="stylesheet" href="styles/chrome.css" />
   <link rel="stylesheet" href="styles/mobile.css" />
+  <link rel="stylesheet" href="styles/workshop.css" />
+  <link rel="stylesheet" href="styles/study-quiz.css" />
   <link rel="modulepreload" href="src/main.js" />
 </head>
 <body class="booting">
@@ -68,6 +70,7 @@
           <span class="save-status" id="saveStatus" role="status"></span>
         </div>
         <div class="top-spacer"></div>
+        <button id="workshopClock" type="button" hidden aria-label="Open workshop"></button>
         <button class="board-find" id="boardFind" type="button" aria-label="Search boards, cards and commands" aria-haspopup="dialog" aria-controls="palette" title="Search boards, cards and commands">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
           <span>Search</span><kbd>Ctrl K</kbd>
@@ -108,6 +111,8 @@
               <button type="button" data-command="fit">Fit board <kbd>Shift 1</kbd></button>
               <button type="button" data-command="fit-selection">Fit selection <kbd>Shift 2</kbd></button>
             </div>
+            <button type="button" data-command="study-quiz">Quiz from flashcards</button>
+            <button type="button" data-command="workshop">Workshop timer &amp; voting</button>
             <button type="button" data-command="saved-views">Saved views</button>
             <button type="button" data-command="canvas-focus">Focus mode <kbd>Shift F</kbd></button>
             <div class="menu-label">Background</div>
@@ -121,6 +126,7 @@
             <hr />
             <div class="menu-label">Export</div>
             <button type="button" data-command="print">Print or save as PDF <kbd>Ctrl P</kbd></button>
+            <button type="button" data-command="export-markdown">Export notes as Markdown</button>
             <button type="button" data-command="export-json">Export board as JSON</button>
             <button type="button" data-command="copy-markdown">Copy board as Markdown</button>
             <hr />
@@ -214,11 +220,14 @@
 
   <aside class="panel" id="linksPanel" hidden aria-label="Related boards">
     <header><h2>Related boards</h2><button class="panel-close" data-close="linksPanel" aria-label="Close">×</button></header>
+    <div class="board-links-search">
+      <input id="boardLinkSearch" class="folder-input" type="search" placeholder="Find a board or folder…" aria-label="Search related and available boards" aria-controls="boardLinksList boardLinkCandidates" />
+      <small id="boardLinkStatus" role="status"></small>
+    </div>
     <div class="panel-body board-links-body">
-      <p class="hint">Keep the bigger picture connected.</p>
+      <h3>Connected boards</h3>
       <div id="boardLinksList"></div>
       <h3>Add a connection</h3>
-      <input id="boardLinkSearch" class="folder-input" type="search" placeholder="Search boards or folders…" aria-label="Search boards to connect" />
       <div id="boardLinkCandidates"></div>
     </div>
   </aside>

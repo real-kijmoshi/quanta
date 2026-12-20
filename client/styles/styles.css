@@ -209,6 +209,25 @@ body.booting #app { visibility: hidden; }
 .row-star svg { fill: currentColor; }
 .row-btn { display: inline-grid; place-items: center; flex: 0 0 auto; width: 28px; height: 28px; margin-right: 2px; border-radius: var(--radius-sm); color: var(--muted); }
 .row-btn:hover, .row-btn[aria-expanded="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+.board-rename { display: flex; flex: 1; align-items: center; min-width: 0; gap: 2px; }
+.board-rename + .row-btn { display: none; }
+.board-rename .inline-input { margin-inline: 4px; padding-inline: 6px; }
+.board-rename .row-btn:first-of-type { background: var(--primary); color: var(--on-primary); }
+.board-rename .row-btn:last-child { font-size: var(--text-lg); }
+.board-move .folder-form { grid-template-columns: minmax(0, 1fr); }
+.board-move .move-origin {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px var(--space-2);
+  background: var(--sunken);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+}
+.board-move .move-origin small { grid-column: 2; color: var(--muted); }
+.board-move :is(strong, small, .hint) { overflow-wrap: anywhere; }
+.board-move .move-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.board-move .move-actions button:disabled { opacity: .55; cursor: default; }
 .inline-input {
   flex: 1;
   min-width: 0;

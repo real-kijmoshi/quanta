@@ -412,6 +412,10 @@ function studyNotes() {
     body.replaceChildren(el("p", { text: `${all.length} flashcards · ${due.length} due for review` }), el("p", { class: "hint", text: "Review schedules are saved on this device. Edit or delete a flashcard on the page to update your study set." }),
       button("Review due cards", "Review flashcards due today", () => review(due), "solid-btn"), button("Practice all cards", "Practice every flashcard", () => review(all), "ghost-btn"));
     body.querySelectorAll("button").forEach((b) => { b.disabled = b.textContent.startsWith("Review") ? !due.length : !all.length; });
+    body.append(button("Multiple-choice quiz", "Generate a practice quiz from these cards", () => {
+      box.close();
+      runCommand("study-quiz");
+    }, "ghost-btn"));
     form.hidden = heading.hidden = false;
   }
   function review(queue) {
@@ -502,20 +506,84 @@ function audioNotes() {
   box.addEventListener("close", unsubscribe, { once: true });
   status.textContent = recording ? "Recording… Close this window to keep writing." : "Ready to record";
   box.append(status, start);
+  let playing = null;
+  const boardId = state.board.id;
+  const stopOnSwitch = on("board:opened", () => { if (state.board.id !== boardId) box.close(); });
+  box.addEventListener("close", stopOnSwitch, { once: true });
   for (const p of objectList()) for (const clip of p.props?.audioClips ?? []) {
     const player = el("audio", { controls: true, preload: "none", src: clip.src, "aria-label": clip.name });
-    const jump = el("div", { class: "notes-audio-markers" }, (clip.markers ?? []).map((mark) => button(`${formatTime(mark.at)} · ${object(mark.pageId)?.text || "Page"}`, "Jump to recording time and page", () => {
-      player.currentTime = mark.at; player.play().catch(() => {}); if (object(mark.pageId)) visit(object(mark.pageId));
-    }, "ghost-btn small")));
+    const error = el("p", { class: "form-error", role: "alert" });
+    player.addEventListener("play", () => {
+      if (playing && playing !== player) playing.pause();
+      playing = player;
+      error.textContent = "";
+    });
+    player.addEventListener("error", () => { error.textContent = "Could not load this recording. Check your connection or try another browser."; });
+    const speed = choose("Speed", ["0.75", "1", "1.25", "1.5", "2"].map(n => [n, n + "×"]), "1");
+    speed.field.onchange = () => { player.defaultPlaybackRate = player.playbackRate = Number(speed.field.value); };
+    const skip = seconds => {
+      const end = Number.isFinite(player.duration) ? player.duration : clip.duration;
+      player.currentTime = Math.max(0, Math.min(end, player.currentTime + seconds));
+    };
+    const controls = el("div", { class: "notes-audio-controls" }, [
+      button("−10 s", "Back 10 seconds", () => skip(-10), "ghost-btn"),
+      button("+10 s", "Forward 10 seconds", () => skip(10), "ghost-btn"), speed.row,
+    ]);
+    const markers = clip.markers ?? [];
+    const jump = el("div", { class: "notes-audio-markers" }, markers.map(mark => {
+      const anchor = object(mark.pageId);
+      const label = formatTime(mark.at) + " · " + (anchor?.type === "frame" ? anchor.text || "Page" : anchor ? "Audio card" : "Time only");
+      return button(label, "Jump to " + label, async () => {
+        player.currentTime = mark.at;
+        const target = object(mark.pageId);
+        if (target?.props?.page) visit(target);
+        else if (target) goToPage(target);
+        try { await player.play(); }
+        catch (cause) { if (cause.name !== "AbortError") error.textContent = "Playback could not start. Try the play button."; }
+      }, "ghost-btn small");
+    }));
     const replay = el("canvas", { class: "notes-ink-replay", width: 700, height: 320, hidden: true, "aria-label": "Ink replay synchronized to recording" });
-    const paint = () => paintAudioReplay(replay, clip.inkEvents ?? [], player.currentTime);
+    let current = -1;
+    const paint = () => {
+      const index = markers.findLastIndex(mark => mark.at <= player.currentTime);
+      if (current !== index) {
+        jump.children[current]?.removeAttribute("aria-current");
+        jump.children[index]?.setAttribute("aria-current", "time");
+        current = index;
+      }
+      paintAudioReplay(replay, clip.inkEvents ?? [], player.currentTime);
+    };
+    paint();
     player.addEventListener("timeupdate", paint);
     box.addEventListener("close", () => player.pause(), { once: true });
+    const toggleReplay = button("Show ink replay", "Ink replay", () => {
+      replay.hidden = !replay.hidden;
+      toggleReplay.textContent = replay.hidden ? "Show ink replay" : "Hide ink replay";
+      toggleReplay.setAttribute("aria-expanded", String(!replay.hidden));
+      paint();
+    }, "ghost-btn");
+    toggleReplay.setAttribute("aria-expanded", "false");
     const transcript = el("p", { class: "notes-transcript", text: clip.transcript || "" });
-    box.append(el("section", { class: "notes-audio-clip" }, [el("strong", { text: clip.name }), el("small", { text: `${p.type === "frame" ? p.text : "Audio card"} · ${formatTime(clip.duration)}` }), player, jump,
-      clip.inkEvents?.length ? button("Show ink replay", "Show ink synchronized with audio", () => { replay.hidden = !replay.hidden; paint(); }, "ghost-btn") : null,
-      replay, transcript, button(clip.transcript ? "Edit transcript" : "Transcribe on this device", "Transcribe or edit audio transcript", () => { player.pause(); transcriptDialog(p.id, clip.id); }, "ghost-btn"),
-      button("Delete recording", "Delete audio recording", () => { const latest = object(p.id); if (latest) updateObject(p.id, { props: { ...latest.props, audioClips: (latest.props.audioClips ?? []).filter((c) => c.id !== clip.id) } }); box.close(); audioNotes(); }, "ghost-btn danger")]));
+    const remove = button("Delete recording", "Delete recording", () => {
+      player.pause();
+      const confirmation = dialog("Delete recording?");
+      const cancel = button("Cancel", "Cancel", () => confirmation.close(), "ghost-btn");
+      confirmation.append(el("p", { text: `Remove “${clip.name}” and its transcript from this board?` }), cancel,
+        button("Delete recording", "Delete recording", () => {
+          confirmation.close();
+          const latest = object(p.id);
+          if (!latest || state.board.id !== boardId) return;
+          updateObject(p.id, { props: { ...latest.props, audioClips: (latest.props.audioClips ?? []).filter(c => c.id !== clip.id) } });
+          box.close();
+          audioNotes();
+        }, "ghost-btn danger"));
+      cancel.focus();
+    }, "ghost-btn danger");
+    box.append(el("section", { class: "notes-audio-clip", "aria-label": clip.name }, [
+      el("strong", { text: clip.name }), el("small", { text: `${p.type === "frame" ? p.text : "Audio card"} · ${formatTime(clip.duration)}` }),
+      player, controls, error, jump, clip.inkEvents?.length ? toggleReplay : null, replay, transcript,
+      button(clip.transcript ? "Edit transcript" : "Transcribe on this device", "Transcribe or edit audio transcript", () => { player.pause(); transcriptDialog(p.id, clip.id); }, "ghost-btn"), remove,
+    ]));
   }
   if (!recording && !recordingPending) status.textContent = "Ready to record · maximum 30 minutes per clip";
 }

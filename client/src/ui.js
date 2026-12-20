@@ -70,6 +70,7 @@ import { clearSelection, createObjectAt, moveSelection, PAPERS, select, selectAl
 import { setMode, toggleStickyTool } from "./canvas.js";
 import { addPage, goToPage, importPdf, insertImage, pages, printPages, TEMPLATES, templateDoc } from "./notebook.js";
 import { runCodeObject } from "./run.js";
+import { mountWorkshop, openWorkshop } from "./workshop.js";
 import { startPresentation } from "./present.js";
 import { closeMenu, openMenu, closeModal, createDialog, openModal, trapTab } from "./dialog.js";
 import { account } from "./account.js";
@@ -118,6 +119,7 @@ export function mountUi() {
   mountTopbar();
   mountTools();
   mountZoom();
+  mountWorkshop();
   mountComments();
   mountPages();
   mountTemplates();
@@ -1240,31 +1242,100 @@ export function confirmSheet(title, body, onConfirm, confirmLabel = "Delete") {
 
 // ------------------------------------------------------------------- commands
 
+let recoveryRestore = null;
+
 async function openRecovery() {
   if (state.serverless) return toast("Start the local server to recover deleted boards.", "warn");
+  if ($(".recovery-dialog[open]")) return;
   const dialog = createDialog({ title: "Recently deleted boards", className: "recovery-dialog" });
-  const list = el("div", { class: "recovery-list", text: "Loading deleted boards…", role: "status" });
-  dialog.append(el("p", { text: "Restore a deleted board with its cards and handwriting." }), list);
-  openModal(dialog);
-  try {
-    const boards = await deletedBoards();
-    list.removeAttribute("role");
-    list.replaceChildren();
-    if (!boards.length) list.textContent = "Nothing has been deleted.";
-    for (const board of boards) {
+  const filter = el("input", { class: "text-input", type: "search", placeholder: "Filter deleted boards", "aria-label": "Filter deleted boards", disabled: true });
+  const status = el("p", { class: "recovery-status", role: "status" });
+  const error = el("p", { class: "form-error", role: "alert" });
+  const list = el("ul", { class: "recovery-list" });
+  const retry = el("button", { class: "ghost-btn small", type: "button", text: "Retry", hidden: true });
+  dialog.append(filter, status, error, retry, list);
+  let boards = [];
+  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+  function render() {
+    const query = filter.value.trim().toLocaleLowerCase();
+    const matches = boards.filter((board) => board.name.toLocaleLowerCase().includes(query));
+    status.textContent = matches.length
+      ? `${matches.length} of ${boards.length} deleted`
+      : boards.length ? "No deleted boards match your search." : "Nothing has been deleted.";
+    list.replaceChildren(...matches.map((board) => {
+      const kind = board.kind === "notebook" ? "Notebook" : "Board";
+      const counts = [`${board.objects} ${board.objects === 1 ? "card" : "cards"}`, `${board.strokes} ${board.strokes === 1 ? "stroke" : "strokes"}`];
+      if (kind === "Notebook") counts.unshift(`${board.pages} ${board.pages === 1 ? "page" : "pages"}`);
+      const deleted = new Date(board.deletedAt);
+      const time = Number.isFinite(deleted.getTime())
+        ? el("time", { datetime: deleted.toISOString(), text: `Deleted ${dateFormat.format(deleted)}` })
+        : null;
       const restore = el("button", { class: "ghost-btn small", text: "Restore", type: "button", "aria-label": `Restore ${board.name}` });
       restore.onclick = async () => {
-        restore.disabled = true;
+        if (recoveryRestore) return;
+        error.textContent = "";
+        filter.disabled = true;
+        for (const button of $$("button", list)) button.disabled = true;
+        restore.textContent = "Restoring…";
         try {
-          await restoreBoard(board.id);
-          closeModal(dialog);
-          await switchBoard(board.id);
-          toast("Board restored");
-        } catch (error) { restore.disabled = false; toast(error.message, "bad"); }
+          recoveryRestore = restoreBoard(board.id);
+          await recoveryRestore;
+        } catch (failure) {
+          if (dialog.open) {
+            error.textContent = `Could not restore ${board.name}. ${failure.message}`;
+            filter.disabled = false;
+            for (const button of $$("button", list)) button.disabled = false;
+            restore.textContent = "Restore";
+            restore.focus();
+          }
+          return;
+        } finally {
+          recoveryRestore = null;
+        }
+        toast(`Restored ${board.name}`);
+        if (!dialog.open) return;
+        closeModal(dialog);
+        try { await switchBoard(board.id); }
+        catch (failure) { toast(`Could not open ${board.name}. ${failure.message}`, "bad"); }
       };
-      list.append(el("div", { class: "recovery-row" }, [el("div", {}, [el("strong", { text: board.name }), el("p", { text: `${board.objects} cards · ${board.strokes} strokes` })]), restore]));
+      return el("li", { class: "recovery-row" }, [
+        el("div", {}, [
+          el("strong", { text: board.name }),
+          el("p", { text: [kind, ...counts].join(" · ") }),
+          time,
+        ]),
+        restore,
+      ]);
+    }));
+  }
+
+  async function load() {
+    const focusFilter = document.activeElement === retry;
+    retry.hidden = true;
+    filter.disabled = true;
+    error.textContent = "";
+    status.textContent = "Loading deleted boards…";
+    try {
+      await recoveryRestore?.catch(() => {});
+      if (!dialog.open) return;
+      boards = await deletedBoards();
+      if (!dialog.open) return;
+      filter.disabled = !boards.length;
+      render();
+      if (focusFilter && boards.length && document.activeElement === document.body) filter.focus();
+    } catch (failure) {
+      if (!dialog.open) return;
+      status.textContent = "";
+      error.textContent = `Could not load deleted boards. ${failure.message}`;
+      retry.hidden = false;
     }
-  } catch (error) { list.textContent = `Could not load deleted boards: ${error.message}`; }
+  }
+
+  filter.addEventListener("input", render);
+  retry.addEventListener("click", load);
+  openModal(dialog);
+  await load();
 }
 
 const viewCenter = () => {
@@ -1289,7 +1360,9 @@ const COMMANDS = [
   { id: "share", icon: "share", title: "Share this board", run: () => openShare() },
   { id: "copy-link", icon: "link", title: "Copy link to this board", run: () => copyBoardLink(state.board.id) },
   { id: "pages", icon: "pages", title: "Show pages", keys: "⇧ G", run: () => openPanel("pagesPanel") },
+  { id: "related-boards", icon: "link", title: "Related boards · find or add connections", run: () => openPanel("linksPanel") },
   { id: "overview", icon: "list", title: "Board overview: find a card or frame", run: () => togglePanel("overviewPanel") },
+  { id: "workshop", icon: "share", title: "Workshop timer and voting", run: openWorkshop },
   { id: "saved-views", icon: "star", title: "Saved views · save or manage a view", run: () => openSavedViews(confirmSheet) },
   { id: "fit-selection", icon: "fit", title: "Zoom to selection", keys: "⇧ 2", run: fitSelection },
   { id: "fit", icon: "fit", title: "Fit board to screen", keys: "⇧ 1", run: fitBoard },
@@ -1323,12 +1396,28 @@ const COMMANDS = [
   },
   { id: "recognize-text", icon: "recognize", title: "Recognize handwriting or scan text (OCR)", run: () => emit("notes:recognize") },
   { id: "board-audio", icon: "mic", title: "Audio recordings and transcripts", run: () => emit("notes:audio") },
+  { id: "study-quiz", icon: "cards", title: "Quiz from flashcards", run: async () => {
+    try {
+      const { openStudyQuiz } = await import("./study-quiz.js");
+      openStudyQuiz();
+    } catch (error) { toast("Could not open quiz. " + error.message, "bad"); }
+  } },
   { id: "study-cards", icon: "cards", title: "Study flashcards on this board", run: () => emit("notes:study") },
   { id: "notes-tools", icon: "edit", title: "Writing & learning tools", run: () => emit("notes:tools") },
   { id: "team", icon: "users", title: "People: follow a collaborator", run: () => togglePanel("teamPanel") },
   { id: "select-all", icon: "select", title: "Select everything", keys: "Ctrl A", run: selectAll },
   { id: "rename-me", icon: "user", title: "Change my name", run: () => openNameSheet() },
   { id: "help", icon: "help", title: "Show shortcuts", keys: "?", run: () => toggleOverlay("helpOverlay") },
+  { id: "export-markdown", icon: "download", title: "Export notes as Markdown", run: async () => {
+    const board = state.board;
+    if (!board) return;
+    try {
+      const { boardMarkdown } = await import("./markdown-export.js");
+      download(`${slug(board.name)}.md`, boardMarkdown(board), "text/markdown;charset=utf-8");
+    } catch (error) {
+      toast("Markdown export failed. " + error.message, "bad");
+    }
+  } },
   { id: "export-json", icon: "download", title: "Export board as JSON", run: () => download(`${slug(state.board.name)}.quanta.json`, JSON.stringify(state.board, null, 2)) },
   {
     id: "copy-markdown",

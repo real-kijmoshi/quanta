@@ -78,9 +78,17 @@
   .notes-review-actions button[aria-keyshortcuts]::before { content: attr(aria-keyshortcuts); font-size: var(--text-xs); }
   .notes-review-actions button:only-child::after { content: "Space"; font-size: var(--text-xs); }
 }
-.notes-audio-clip { display: grid; gap: 8px; border-top: 1px solid var(--line); padding: 16px 0 8px; margin-top: 12px; }
+.notes-audio-clip { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; border: 1px solid var(--line); background: var(--chrome); padding: var(--space-3); margin-top: var(--space-3); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
+.notes-audio-clip :is(.form-error, .notes-transcript, .notes-audio-markers):empty { display: none; }
+.notes-audio-controls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); }
+.notes-audio-controls .notes-field { display: flex; align-items: center; margin-left: auto; }
+.notes-audio-controls .folder-input { width: auto; font-size: var(--text-sm); }
+.notes-audio-controls button { background: var(--surface); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.notes-audio-markers button { max-width: 100%; white-space: normal; height: auto; padding-block: 6px; }
+.notes-audio-markers button[aria-current="time"] { color: var(--on-primary); background: var(--primary); }
+@media (pointer: coarse) { .notes-audio-clip .ghost-btn, .notes-audio-controls select { min-height: 44px; } }
 .notes-audio-clip small { color: var(--muted); }
-.notes-audio-clip audio { width: 100%; }
+.notes-audio-clip audio { width: 100%; min-width: 0; }
 .notes-audio-markers { display: flex; flex-wrap: wrap; gap: 5px; }
 .notes-checkbox { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-size: var(--text-sm); }
 .notes-checkbox input { width: 18px; height: 18px; accent-color: var(--blue); }

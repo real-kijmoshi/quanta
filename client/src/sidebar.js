@@ -178,12 +178,20 @@ export function boardItem(row, scope = "") {
     onclick: () => openMenu(actions, boardActions(row, open), { label: `Actions for ${row.name}` }),
   }, [icon("more")]);
   open.addEventListener("click", () => switchBoard(row.id).catch(report));
+  open.addEventListener("contextmenu", event => {
+    event.preventDefault();
+    openMenu(actions, boardActions(row, open), {
+      label: `Actions for ${row.name}`,
+      point: event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined,
+    });
+  });
   open.addEventListener("dblclick", (event) => {
     event.stopPropagation();
     inlineRename(open, row);
   });
   open.addEventListener("keydown", (event) => {
-    if (event.key === "F2") inlineRename(open, row);
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) actions.click();
+    else if (event.key === "F2") inlineRename(open, row);
     else if (event.key === "Delete" && owner()) confirmDelete(row);
     else return;
     event.preventDefault();
@@ -199,8 +207,10 @@ function boardActions(row, open) {
     { label: "Open", icon: "open", run: () => switchBoard(row.id).catch(report) },
     { label: "Rename", icon: "edit", run: () => inlineRename(open.isConnected ? open : $(`#boardList [data-board="${row.id}"]`), row) },
     { label: starred ? "Remove star" : "Star", icon: "star", run: () => toggleStar(row.id) },
+    "-",
     { label: "Share…", icon: "share", run: () => switchBoard(row.id).then((ok) => ok && openShare()).catch(report) },
     { label: "Copy link", icon: "link", run: () => copyBoardLink(row.id) },
+    "-",
     { label: "Duplicate", icon: "duplicate", run: () => duplicate(row).catch(report) },
     !state.serverless && state.workspace.folders.length ? { label: "Move to…", icon: "move", run: () => moveDialog(row) } : null,
     { label: "Export JSON", icon: "download", run: () => exportBoard(row.id).catch(report) },
@@ -239,58 +249,110 @@ function confirmDelete(row) {
 }
 
 function moveDialog(row) {
-  const box = createDialog({ title: `Move “${row.name}”`, className: "narrow" });
-  const target = el("select", { class: "folder-input", id: "moveTarget" }, [
-    owner() || !row.folderId ? el("option", { value: "", text: "No folder" }) : null,
-    ...state.workspace.folders.map((folder) => el("option", { value: folder.id, text: folderPath(folder.id) })),
+  const box = createDialog({ title: "Move board", className: "narrow board-move" });
+  const origin = row.folderId ?? "";
+  const folders = state.workspace.folders.map(folder => ({ id: folder.id, path: folderPath(folder.id) }))
+    .sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+  if (owner() || !origin) folders.unshift({ id: "", path: "No folder" });
+  const summary = el("div", { class: "move-origin" }, [
+    icon(isNotebook(row) ? "notebook" : "board"),
+    el("strong", { text: row.name }),
+    el("small", { text: `From · ${folderPath(origin) || "No folder"}` }),
   ]);
-  target.value = row.folderId ?? "";
+  const search = el("input", { type: "search", class: "folder-input", placeholder: "Find a folder…", "aria-label": "Find a folder", autocomplete: "off" });
+  const target = el("select", { class: "folder-input", id: "moveTarget" });
+  const message = el("p", { class: "hint", role: "status" });
   const move = el("button", { class: "solid-btn", type: "submit", text: "Move board" });
-  const form = el("form", { class: "folder-form" }, [el("label", { for: "moveTarget", text: "Folder" }), target, move]);
-  form.addEventListener("submit", async (event) => {
+  const cancel = el("button", { class: "ghost-btn", type: "button", text: "Cancel", onclick: () => closeModal(box) });
+  const close = box.querySelector(".panel-close");
+  const form = el("form", { class: "folder-form" }, [summary, el("label", { for: "moveTarget", text: "Destination" }),
+    folders.length > 6 ? search : null, target, message, el("div", { class: "move-actions" }, [cancel, move])]);
+  function sync() {
+    move.disabled = target.selectedIndex < 0 || target.value === origin;
+    message.textContent = target.selectedIndex < 0 ? "No other folders match." : move.disabled
+      ? "Choose a different folder." : `To · ${target.selectedOptions[0].textContent}`;
+  }
+  function filter() {
+    const words = search.value.toLowerCase().trim().split(/\s+/);
+    const matches = folders.filter(f => (!search.value.trim() || f.id !== origin) && words.every(word => f.path.toLowerCase().includes(word)));
+    target.replaceChildren(...matches.map(f => el("option", { value: f.id, text: f.path })));
+    if (!search.value.trim()) target.value = origin;
+    sync();
+  }
+  filter();
+  search.addEventListener("input", filter);
+  target.addEventListener("change", sync);
+  box.addEventListener("cancel", event => { if (target.disabled) event.preventDefault(); });
+  form.addEventListener("submit", async event => {
     event.preventDefault();
-    move.disabled = true;
+    if (move.disabled || target.selectedIndex < 0 || target.value === origin) return;
+    const destination = target.value;
+    const path = target.selectedOptions[0].textContent;
+    move.disabled = target.disabled = cancel.disabled = search.disabled = close.disabled = true;
+    move.textContent = "Moving…";
     try {
-      if ((target.value || null) !== (row.folderId ?? null)) await moveBoard(row.id, target.value || null);
+      await moveBoard(row.id, destination || null);
+      const visited = new Set();
+      for (let id = destination; id && !visited.has(id); ) {
+        visited.add(id);
+        setPrefs(`folderOpen:${id}`, true);
+        id = state.workspace.folders.find(folder => folder.id === id)?.parentId;
+      }
+      renderSidebar();
       closeModal(box);
+      toast(destination ? `Moved to ${path}` : "Moved out of folder");
     } catch (error) {
-      move.disabled = false;
-      report(error);
+      move.disabled = target.disabled = cancel.disabled = search.disabled = close.disabled = false;
+      move.textContent = "Move board";
+      message.textContent = error.message || "Could not move the board. Try again.";
+      target.focus();
     }
   });
   box.append(form);
-  openModal(box, { focus: target });
+  openModal(box, { focus: search.isConnected ? search : target });
 }
 
 function inlineRename(node, row) {
-  if (!node) return;
-  const input = el("input", { class: "inline-input", value: row.name, "aria-label": `New name for ${row.name}` });
+  if (!node?.isConnected || renaming) return;
+  const input = el("input", { class: "inline-input", autocomplete: "off", enterkeyhint: "done", value: row.name, "aria-label": `New name for ${row.name}` });
   renaming = true;
-  node.replaceWith(input);
+  const save = el("button", { class: "row-btn", type: "button", title: "Save name", "aria-label": "Save name" }, [icon("check")]);
+  const cancel = el("button", { class: "row-btn", type: "button", title: "Cancel rename", "aria-label": "Cancel rename", text: "×" });
+  const editor = el("div", { class: "board-rename" }, [input, save, cancel]);
+  node.replaceWith(editor);
   input.focus();
   input.select();
   let finished = false;
-  const finish = async (save, refocus) => {
+  const finish = async (commit, refocus) => {
     if (finished) return;
     finished = true;
     renaming = false;
     const value = input.value.trim();
-    input.replaceWith(node);
+    editor.replaceWith(node);
     if (refocus) node.focus();
-    if (save && value && value !== row.name) {
+    const changed = commit && value && value !== row.name;
+    if (changed) {
       try { await renameBoard(row.id, value); }
       catch (error) { report(error); }
     }
-    renderSidebar();
+    if (changed && $("#searchInput").value.trim()) await renderSearch($("#searchInput").value.trim()).catch(report);
+    else renderSidebar();
   };
-  input.addEventListener("keydown", (event) => {
+  editor.addEventListener("keydown", (event) => {
     event.stopPropagation();
-    if (event.key !== "Enter" && event.key !== "Escape") return;
+    if (event.isComposing || (event.key !== "Escape" && !(event.key === "Enter" && event.target === input))) return;
     event.preventDefault();
+    if (event.key === "Enter" && !input.value.trim()) return;
     finish(event.key === "Enter", true);
   });
   input.addEventListener("click", (event) => event.stopPropagation());
-  input.addEventListener("blur", () => finish(true, false));
+  input.addEventListener("input", () => { save.disabled = !input.value.trim(); });
+  for (const button of [save, cancel]) button.addEventListener("mousedown", event => event.preventDefault());
+  save.addEventListener("click", () => finish(true, true));
+  cancel.addEventListener("click", () => finish(false, true));
+  editor.addEventListener("focusout", event => {
+    if (!editor.contains(event.relatedTarget)) finish(true, false);
+  });
 }
 
 // ---------------------------------------------------------------------- list

@@ -204,6 +204,16 @@ function broadcast(payload, { boardId, except } = {}) {
   }
 }
 
+// Workshop state is ephemeral and scoped to the current board connection.
+function workshopPresence(value, now) {
+  if (!value || typeof value.round !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(value.round)) return null;
+  const votes = Array.isArray(value.votes) ? [...new Set(value.votes.slice(0, 3)
+    .filter(id => typeof id === "string" && id.length <= 100))] : [];
+  const until = Number.isSafeInteger(value.until) && value.until > 0 && value.until <= now + 31 * 60000
+    ? value.until : null;
+  return { round: value.round, votes, until };
+}
+
 function presenceFor(boardId, exceptId) {
   const now = Date.now();
   const peers = [];
@@ -238,6 +248,7 @@ function updatePresence(body, access, id, boardId, guestName) {
     view: body.view && typeof body.view === "object" ? body.view : previous?.view ?? null,
     sel: Array.isArray(body.sel) ? body.sel.slice(0, 200) : previous?.sel ?? [],
     editing: body.editing ?? null,
+    workshop: workshopPresence(body.workshop, Date.now()),
     at: Date.now(),
   };
   presence.set(id, peer);
