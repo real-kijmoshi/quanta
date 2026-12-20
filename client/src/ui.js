@@ -1355,6 +1355,12 @@ const COMMANDS = [
   { id: "theme", icon: "theme", title: "Switch theme: Paper / Studio", run: () => setTheme(activeTheme() === "studio" ? "paper" : "studio") },
   { id: "settings", icon: "settings", title: "Settings", keys: "Ctrl ,", run: () => emit("settings:open") },
   { id: "add-page", icon: "page", title: "Add a notebook page", run: () => addPage(pagePaper) },
+  { id: "outline-map", icon: "link", title: "Mind map from outline", run: async () => {
+    try {
+      const { openOutline } = await import("./outline.js");
+      openOutline();
+    } catch (error) { toast("Could not open mind map. " + error.message, "bad"); }
+  } },
   { id: "insert-image", icon: "image", title: "Insert image", run: () => $("#imageInput").click() },
   { id: "import-pdf", icon: "upload", title: "Import PDF to annotate", run: () => $("#pdfInput").click() },
   { id: "share", icon: "share", title: "Share this board", run: () => openShare() },

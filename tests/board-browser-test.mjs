@@ -353,6 +353,22 @@ async function studyAndExport(base) {
     await page.fill("#paletteInput", value);
     await page.keyboard.press("Enter");
   };
+  await command("Mind map from outline");
+  await page.getByText("Try example", { exact: true }).click();
+  await page.waitForSelector(".outline-preview svg");
+  const outline = page.getByLabel("Outline", { exact: true });
+  await outline.fill("Roots\n  Apples\n   Wrong");
+  assert(await page.getByText("Create mind map", { exact: true }).isDisabled());
+  await outline.fill("Roots\n  Apples\n    Gala\n  Pears");
+  await page.getByText("Create mind map", { exact: true }).click();
+  const map = await page.evaluate(async () => {
+    const { objectList, object } = await import("/src/doc.js");
+    const arrows = objectList().filter(o => o.type === "arrow");
+    return arrows.map(o => [object(o.props.from).text, object(o.props.to).text]);
+  });
+  assert.deepEqual(map, [["Roots", "Apples"], ["Apples", "Gala"], ["Roots", "Pears"]]);
+  await page.keyboard.press("Control+z");
+  assert.equal(await page.evaluate(async () => (await import("/src/doc.js")).objectList().length), 0);
   await command("Quiz from flashcards");
   await page.getByText("More flashcards needed").waitFor();
   await page.getByText("Paste flashcards", { exact: true }).click();

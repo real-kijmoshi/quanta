@@ -136,6 +136,21 @@ Select at least two unlocked cards and choose **Arrange** to align them or lay t
 - **On a phone**, drag the size slider above the tools. Tap the colour and settings button to choose a colour, pen style or drawing options.
 - **Palm rejection:** with a stylus, fingers pan and two fingers pinch-zoom. Turn on "Finger draws" to draw with a finger.
 
+### Turn an outline into a mind map
+
+Open **Mind map from outline** in the board menu or search for it with `Ctrl+K`. Paste up to 100 lines, using a tab or a consistent number of spaces for each level. For example,
+
+```text
+Field trip
+  Before
+    Pick a route
+    Check the weather
+  After
+    Share notes
+```
+
+Check the branch preview, then press **Create mind map**. Quanta places the map beside your existing work. Move any sticky note to reroute its connectors. One undo removes the whole import.
+
 ### Run a workshop
 
 Choose **Workshop timer & voting** from the board menu or search for it with `Ctrl+K`. Start a 1, 3, 5, 10 or 15 minute round. Participants can add sticky notes and text cards on the board, then click the timer to vote for up to three ideas. Click an idea again to withdraw a vote. The host can finish voting early and save the ranking as a text card. Anyone can copy the results.

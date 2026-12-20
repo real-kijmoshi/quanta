@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Turn an indented outline into a mind map with editable cards and connected arrows.
+- Download flashcards as a standalone HTML file with offline review, shuffle and keyboard navigation.
 - Run timed workshops with live voting and save the ranking on the board.
 - Paste flashcards from a spreadsheet, take a local multiple-choice quiz and retry missed questions.
 - Export notes as Markdown from the board menu or convert existing JSON exports offline with `quanta markdown`.

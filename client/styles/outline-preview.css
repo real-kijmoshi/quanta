@@ -1,0 +1,25 @@
+.outline-dialog.sheet-box { width: min(660px, calc(100vw - 24px)); }
+.outline-dialog textarea.folder-input {
+  width: 100%;
+  min-height: 7rem;
+  resize: vertical;
+  font: var(--text-md)/1.6 var(--mono);
+  tab-size: 2;
+}
+.outline-preview {
+  margin-top: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: radial-gradient(circle, var(--line) 0.8px, transparent 0.9px) 0 0 / 14px 14px, var(--chrome);
+}
+.outline-preview:empty { display: none; }
+.outline-preview svg { display: block; width: 100%; height: clamp(7rem, 26vh, 12rem); }
+.outline-preview-branches { fill: none; stroke: var(--line-strong); stroke-width: 1.5; stroke-linecap: round; }
+.outline-preview-topic rect { fill: var(--chrome); stroke: var(--blue); stroke-width: 0.8; }
+.outline-preview-root rect { fill: var(--blue); }
+.outline-preview-topic path, .outline-preview-root path { stroke-width: 1.5; stroke-linecap: round; }
+.outline-preview-topic path { stroke: var(--blue); }
+.outline-preview-root path { stroke: var(--chrome); }
+.outline-status { min-height: 1.5em; margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.outline-status[role="alert"] { color: var(--red); }
+.outline-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-3); }
