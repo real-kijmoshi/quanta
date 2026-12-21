@@ -7,7 +7,7 @@ const PEER_ID = /^[A-Za-z0-9_-]{4,64}$/;
 const CHUNK_OVER = 16 * 1024; // bytes of JSON before a message is split
 const CHUNK_PART = 8 * 1024; // characters per part: even escaped or multibyte, a frame stays far below 64 KiB
 const MAX_MESSAGE = 32 * 1024 * 1024;
-const MAX_PARTS = 1 << 16;
+const MAX_PARTS = 4096;
 const CHUNK_TTL = 30_000;
 const DEAD_AFTER = 20_000;
 const BACKOFF_MIN = 500;
@@ -37,15 +37,14 @@ export async function roomIdFor(secret) {
   return toBase64url(new Uint8Array(digest));
 }
 
-async function signalKey(secret) {
+async function signalKey(secret, info = "signal") {
   const ikm = await crypto.subtle.importKey("raw", utf8.encode(secret), "HKDF", false, ["deriveKey"]);
-  const params = { name: "HKDF", hash: "SHA-256", salt: utf8.encode("quanta-p2p"), info: utf8.encode("signal") };
+  const params = { name: "HKDF", hash: "SHA-256", salt: utf8.encode("quanta-p2p"), info: utf8.encode(info) };
   return crypto.subtle.deriveKey(params, ikm, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 
-async function encrypt(key, plain) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, utf8.encode(plain)));
+async function encrypt(key, plain, iv = crypto.getRandomValues(new Uint8Array(12)), additionalData = new Uint8Array()) {
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, key, utf8.encode(plain)));
   const out = new Uint8Array(iv.length + sealed.length);
   out.set(iv);
   out.set(sealed, iv.length);
@@ -53,11 +52,11 @@ async function encrypt(key, plain) {
 }
 
 /** The decrypted JSON, or null for anything that is not ours: AES-GCM rejects tampering. */
-async function decrypt(key, data) {
+async function decrypt(key, data, additionalData = new Uint8Array()) {
   try {
     const bytes = fromBase64url(data);
     if (bytes.length < 12 + 16) return null;
-    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.subarray(0, 12) }, key, bytes.subarray(12));
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.subarray(0, 12), additionalData }, key, bytes.subarray(12));
     return JSON.parse(new TextDecoder().decode(plain));
   } catch {
     return null;
@@ -93,6 +92,7 @@ function framesFor(encoded, id) {
     parts.push(encoded.slice(start, end));
     start = end;
   }
+  if (parts.length > MAX_PARTS) return null;
   return parts.map((d, i) => JSON.stringify({ $chunk: id, i, of: parts.length, d }));
 }
 
@@ -101,7 +101,7 @@ function framesFor(encoded, id) {
 /** A fresh peerId per join by default, so a reload never collides with its own stale connection. */
 export function joinRoom({ signalUrl, secret, peerId = randomId(), iceServers = DEFAULT_ICE }) {
   if (!PEER_ID.test(peerId ?? "")) throw new TypeError("peerId must match " + PEER_ID);
-  if (typeof secret !== "string" || !secret) throw new TypeError("secret is required");
+  if (!/^[A-Za-z0-9_-]{22}$/.test(secret) || toBase64url(fromBase64url(secret)) !== secret) throw new TypeError("secret is required");
 
   const handlers = new Map();
   const links = new Map(); // peerId -> the current connection to that peer
@@ -216,7 +216,7 @@ export function joinRoom({ signalUrl, secret, peerId = randomId(), iceServers = 
   function welcome(peers) {
     backoff = BACKOFF_MIN;
     members.clear();
-    for (const id of peers) if (id !== peerId && PEER_ID.test(id)) members.add(id);
+    for (const id of peers) if (members.size < 15 && id !== peerId && PEER_ID.test(id)) members.add(id);
     setStatus("online");
     // Open channels survive a relay outage. Anything half-negotiated may have lost
     // signals while we were away, so it starts over. A snapshot, because renew re-adds keys.
@@ -229,7 +229,7 @@ export function joinRoom({ signalUrl, secret, peerId = randomId(), iceServers = 
   }
 
   function joined(id) {
-    if (!PEER_ID.test(id ?? "")) return;
+    if (!PEER_ID.test(id ?? "") || (!members.has(id) && members.size >= 15)) return;
     members.add(id);
     const link = links.get(id);
     if (!link) createLink(id);
@@ -246,10 +246,30 @@ export function joinRoom({ signalUrl, secret, peerId = randomId(), iceServers = 
 
   // Each signal names the sending connection (sid) and the one it answers (rsid), so a peer
   // that reloads, or a connection we replaced, never mixes into the current negotiation.
+  // The room envelope hides the challenge exchange and the message kind.
+  // Only directional session keys protect SDP and ICE inside that envelope.
   function signal(link, body) {
-    const plain = JSON.stringify({ from: peerId, to: link.id, sid: link.sid, rsid: link.remoteSid, ...body });
-    pending.push({ to: link.id, plain });
+    if (links.get(link.id) !== link) return;
+    if (!body.hello && !link.remoteSid) {
+      if (link.waiting.length < 128) link.waiting.push(body);
+      return;
+    }
+    const header = { from: peerId, to: link.id, sid: link.sid, rsid: link.remoteSid };
+    if (body.hello) pending.push({ to: link.id, header, body });
+    else {
+      if (link.sent >= 2 ** 20) return renew(link.id);
+      const seq = ++link.sent;
+      pending.push({ to: link.id, header, body, seq });
+    }
     pump();
+  }
+
+  function direction({ from, to, sid, rsid }, seq, kind) {
+    const info = ["quanta-signal", 2, room.id, from, to, ...[sid, rsid].sort()];
+    const iv = new Uint8Array(12);
+    new DataView(iv.buffer).setBigUint64(4, BigInt(seq));
+    const aad = utf8.encode(JSON.stringify([...info, seq, kind]));
+    return { derived: signalKey(secret, JSON.stringify(info)), iv, aad };
   }
 
   /** Sends queued signals as fast as the token bucket allows. */
@@ -261,12 +281,18 @@ export function joinRoom({ signalUrl, secret, peerId = randomId(), iceServers = 
     refilled = now;
     while (pending.length && tokens >= 1) {
       tokens -= 1;
-      const { to, plain } = pending.shift();
+      const { to, header, body, seq } = pending.shift();
       outbox = outbox.then(async () => {
         const socket = ws;
         if (!socket || socket.readyState !== WebSocket.OPEN) return; // the welcome after reconnecting renews these links
-        const data = await encrypt(key, plain);
-        if (ws === socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "signal", to, data }));
+        let payload = body;
+        if (seq) {
+          const kind = body.description ? "description" : "candidates";
+          const { derived, iv, aad } = direction(header, seq, kind);
+          payload = { seq, kind, sealed: await encrypt(await derived, JSON.stringify(body), iv, aad) };
+        }
+        const data = await encrypt(key, JSON.stringify({ ...header, ...payload }));
+        if (links.get(to)?.sid === header.sid && ws === socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "signal", to, data }));
       }).catch(() => {});
     }
     if (pending.length) pumpTimer = setTimeout(pump, Math.ceil(((1 - tokens) / SIGNAL_RATE) * 1000));
@@ -295,6 +321,7 @@ export function joinRoom({ signalUrl, secret, peerId = randomId(), iceServers = 
 
   function onSignal(from, data) {
     if (typeof from !== "string" || from === peerId || typeof data !== "string") return;
+    if (!members.has(from)) return;
     const next = (inboxes.get(from) ?? Promise.resolve()).then(() => applySignal(from, data)).catch(() => {});
     inboxes.set(from, next);
   }
@@ -303,19 +330,34 @@ export function joinRoom({ signalUrl, secret, peerId = randomId(), iceServers = 
     const msg = await decrypt(key, data);
     // `from` and `to` are inside the ciphertext, so the relay cannot redirect a signal.
     if (left || !msg || msg.from !== from || msg.to !== peerId || typeof msg.sid !== "string") return;
-    let link = links.get(from);
-    if (msg.rsid && msg.rsid !== link?.sid) return; // answers a connection we already replaced
-    members.add(from);
-    if (!link) link = createLink(from, msg.sid);
-    else if (!link.remoteSid) link.remoteSid = msg.sid;
-    else if (msg.sid !== link.remoteSid) {
-      // They replaced theirs in answer to ours: follow it. They started over: so do we.
-      if (msg.rsid) link.remoteSid = msg.sid;
-      else link = renew(from, msg.sid);
+    const link = links.get(from);
+    if (!link || !/^[A-Za-z0-9_-]{22}$/.test(msg.sid)) return;
+    if (msg.hello) {
+      if (msg.rsid && msg.rsid !== link.sid) return;
+      if (link.remoteSid && link.remoteSid !== msg.sid) return;
+      if (link.remoteSid) return;
+      link.remoteSid = msg.sid;
+      if (link.polite) signal(link, { hello: true });
+      for (const body of link.waiting.splice(0)) signal(link, body);
+      return;
     }
-    if (msg.description) await describe(link, msg.description);
-    for (const candidate of Array.isArray(msg.candidates) ? msg.candidates : []) {
-      await link.pc.addIceCandidate(candidate).catch(() => {}); // one bad candidate must not block the rest
+    if (msg.rsid !== link.sid || msg.sid !== link.remoteSid) return;
+    if (!Number.isSafeInteger(msg.seq) || msg.seq <= link.received || msg.seq > 2 ** 20) return;
+    if (!["description", "candidates"].includes(msg.kind)) return;
+    const { derived, iv, aad } = direction(msg, msg.seq, msg.kind);
+    const bytes = fromBase64url(msg.sealed);
+    if (!iv.every((byte, i) => byte === bytes[i])) return;
+    const body = await decrypt(await derived, msg.sealed, aad);
+    if (!body || links.get(from) !== link || msg.seq <= link.received) return;
+    link.received = msg.seq;
+    if (msg.kind === "description" && body.description) {
+      link.iceCount = 0;
+      await describe(link, body.description);
+    } else if (Array.isArray(body.candidates)) {
+      for (const candidate of body.candidates) {
+        if (++link.iceCount > 128) return;
+        await link.pc.addIceCandidate(candidate).catch(() => {});
+      }
     }
   }
 
@@ -324,7 +366,7 @@ export function joinRoom({ signalUrl, secret, peerId = randomId(), iceServers = 
   function createLink(id, remoteSid = null) {
     const pc = new RTCPeerConnection({ iceServers });
     const link = {
-      id, pc, sid: randomId(), remoteSid, polite: peerId < id,
+      id, pc, sid: newSecret(), remoteSid, sent: 0, received: 0, waiting: [], iceCount: 0, polite: peerId < id,
       makingOffer: false, channel: null, open: false,
       queue: [], queued: 0, chunks: new Map(), deadTimer: 0, candidates: [], candidateTimer: 0,
     };
@@ -341,10 +383,9 @@ export function joinRoom({ signalUrl, secret, peerId = randomId(), iceServers = 
     };
     pc.onicecandidate = ({ candidate }) => queueCandidate(link, candidate);
     pc.onconnectionstatechange = () => watch(link);
-    pc.ondatachannel = ({ channel }) => { if (channel.label === "quanta") attach(link, channel); };
+    pc.ondatachannel = ({ channel }) => { if (channel.label === "quanta" && !link.channel) attach(link, channel); else channel.close(); };
     if (!link.polite) attach(link, pc.createDataChannel("quanta", { ordered: true }));
-    // The polite side makes no offer, so it says hello to tell the other side its sid.
-    else if (!remoteSid) signal(link, { hello: true });
+    if (!link.polite) signal(link, { hello: true });
     armDeadTimer(link);
     return link;
   }
@@ -431,7 +472,7 @@ export function joinRoom({ signalUrl, secret, peerId = randomId(), iceServers = 
   }
 
   function receive(link, data) {
-    if (typeof data !== "string") return;
+    if (typeof data !== "string" || data.length > 32768) return;
     let value;
     try { value = JSON.parse(data); } catch { return; }
     if (value && typeof value === "object" && "$chunk" in value) {
@@ -446,13 +487,17 @@ export function joinRoom({ signalUrl, secret, peerId = randomId(), iceServers = 
     if (!Number.isInteger(of) || of < 1 || of > MAX_PARTS || !Number.isInteger(i) || i < 0 || i >= of || typeof d !== "string") return;
     let entry = link.chunks.get(id);
     if (!entry) {
+      if (i !== 0 || link.chunks.size || [...links.values()].filter(item => item.chunks.size).length >= 2) return;
       entry = { parts: new Array(of), of, got: 0, size: 0, timer: setTimeout(() => link.chunks.delete(id), CHUNK_TTL) };
       link.chunks.set(id, entry);
     }
-    if (entry.of !== of || entry.parts[i] !== undefined) return;
+    if (entry.of !== of || i !== entry.got) return;
     entry.parts[i] = d;
     entry.got += 1;
-    entry.size += d.length;
+    entry.size += utf8.encode(d).length;
+    let total = 0;
+    for (const item of links.values()) for (const transfer of item.chunks.values()) total += transfer.size;
+    if (total > 48 * 1024 * 1024) entry.size = Infinity;
     if (entry.size > MAX_MESSAGE || entry.got === of) {
       clearTimeout(entry.timer);
       link.chunks.delete(id);
@@ -469,9 +514,11 @@ export function joinRoom({ signalUrl, secret, peerId = randomId(), iceServers = 
     if (!targets.length) return false;
     const frames = framesFor(encoded, ++chunkSeq);
     if (!frames) return false;
+    const queuedBytes = frames.reduce((sum, frame) => sum + utf8.encode(frame).length, 0);
+    if (targets.some(link => link.queued + queuedBytes > 48 * 1024 * 1024)) return false;
     for (const link of targets) {
       link.queue.push(...frames);
-      for (const frame of frames) link.queued += frame.length;
+      link.queued += queuedBytes;
       flush(link);
     }
     return true;
@@ -481,7 +528,7 @@ export function joinRoom({ signalUrl, secret, peerId = randomId(), iceServers = 
     const { channel } = link;
     while (link.queue.length && channel?.readyState === "open" && channel.bufferedAmount <= HIGH_WATER) {
       const frame = link.queue.shift();
-      link.queued -= frame.length;
+      link.queued -= utf8.encode(frame).length;
       try { channel.send(frame); } catch { return lost(link); }
     }
   }

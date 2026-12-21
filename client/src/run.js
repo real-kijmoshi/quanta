@@ -2,13 +2,40 @@
 // process on the server machine, or in the browser with Pyodide for everyone
 // else. Output (text, values, and figures) is stored on the card, so every
 // collaborator sees the same result.
-import { app, uid } from "./core.js";
+//
+// In the P2P edition a card's code can come from anyone holding the invite
+// link, so browser runs go through sandbox/sandbox.js (an opaque-origin frame
+// that cannot reach this origin's boards or storage), and on a shared board
+// code someone else wrote runs only after the person confirms it.
+import { app, el, identity, on, storageKey, uid } from "./core.js";
 import { state, updateObject, uploadAsset } from "./doc.js";
+import { closeModal, createDialog, openModal } from "./dialog.js";
+import { runIsolated } from "./sandbox/sandbox.js";
+import { createTrust } from "./sandbox/trust.js";
 
 const JS_TIMEOUT = 8000;
 const PY_TIMEOUT = 120000;
 
+// isolate: run browser code in the sandbox (default: the static P2P/demo app,
+// or a page opened from an invite link). confirm: ask before running untrusted
+// code on every board, not only on boards that have been shared.
+const policy = { isolate: null, confirm: false };
+
+/** Integration sets this for P2P mode: setCodeCardPolicy({ isolate: true }). */
+export function setCodeCardPolicy(patch) {
+  Object.assign(policy, patch);
+}
+
+const fromInvite = () => /[#&]p2p=/.test(globalThis.location?.hash ?? "");
+
+/** Whether browser runs go through the sandbox. */
+export function isolating() {
+  if (policy.isolate != null) return Boolean(policy.isolate);
+  return Boolean(globalThis.document?.querySelector?.('meta[name="quanta-demo"]')) || fromInvite();
+}
+
 export function runJavaScript(code) {
+  if (isolating()) return runIsolated("javascript", code, { timeoutMs: JS_TIMEOUT, timeoutError: `Stopped after ${JS_TIMEOUT / 1000} s (infinite loop?)` });
   return new Promise((resolve) => {
     let worker;
     try {
@@ -68,6 +95,7 @@ function pythonWorker() {
 }
 
 export function runPythonInBrowser(code, onStatus) {
+  if (isolating()) return runIsolated("python", code, { timeoutMs: PY_TIMEOUT, onStatus });
   return new Promise((resolve) => {
     const id = uid("py");
     const worker = pythonWorker();
@@ -127,12 +155,93 @@ async function storeImages(images = []) {
   return urls;
 }
 
+// ------------------------------------------------------------ trusted code
+
+let trust = null;
+const trustStore = () => (trust ??= createTrust(globalThis.localStorage, storageKey("code-trust")));
+
+/** A board other people write to (integration calls this when sharing starts). */
+export function markBoardShared(boardId) {
+  if (boardId) trustStore().markShared(boardId);
+}
+
+// Trust is earned only by what this person does here, never by a change event
+// alone: a remote merge that forgot its `remote` flag must not trust a peer's code.
+function watchCodeTrust() {
+  on("board:opened", (doc) => {
+    if (fromInvite()) markBoardShared(doc?.id);
+  });
+  // Only addObject emits this, so it is a card made on this device. A copy of
+  // someone else's card keeps their name and stays untrusted.
+  on("object:created", (obj) => {
+    if (obj?.type === "code" && state.board && (obj.author ?? identity().name) === identity().name) trustStore().trust(state.board.id, obj.id, obj.text);
+  });
+  on("doc:changed", ({ ids = [], remote = false } = {}) => {
+    const board = state.board;
+    if (!board) return;
+    if (remote) return markBoardShared(board.id);
+    // Typing in a card trusts what was typed: the editor is open on it here.
+    const obj = board.objects[app.editing];
+    if (obj?.type === "code" && ids.includes(obj.id)) trustStore().trust(board.id, obj.id, obj.text);
+  });
+}
+// Not in the trailer test's VM, which runs this file without a page.
+if (typeof window !== "undefined" && globalThis.document) watchCodeTrust();
+
+// One question at a time, even when several cards run together.
+let asking = Promise.resolve();
+
+function confirmRun(obj) {
+  const ask = () => new Promise((resolve) => {
+    const me = identity().name;
+    const author = obj.author && obj.author !== me ? obj.author : null;
+    const box = createDialog({ title: author ? `Run code from ${author}?` : "Run this code?", className: "narrow" });
+    let answer = false;
+    const preview = el("pre", { class: "code-preview", text: String(obj.text ?? "").split("\n").slice(0, 12).join("\n") });
+    // Through CSSOM, which a strict style-src still allows.
+    Object.assign(preview.style, { maxHeight: "14em", overflow: "auto", whiteSpace: "pre-wrap", fontFamily: "var(--font-mono, monospace)", fontSize: "var(--text-xs, 12px)" });
+    box.append(
+      el("p", { text: author
+        ? `${author} added this card to a shared board. It runs in a sandbox that cannot read your boards, but check the code before you run it.`
+        : "Someone else on this shared board may have changed this code. It runs in a sandbox that cannot read your boards, but check it before you run it." }),
+      el("p", { class: "hint", text: "The name is the one shown on the board; anyone in the room can set it." }),
+      preview,
+      el("div", { class: "sheet-actions" }, [
+        el("button", { class: "ghost-btn", type: "button", text: "Cancel", onclick: () => closeModal(box) }),
+        el("button", { class: "solid-btn", type: "button", text: "Run", onclick: () => { answer = true; closeModal(box); } }),
+      ]),
+    );
+    openModal(box, { focus: "button.ghost-btn", onClose: () => resolve(answer) });
+  });
+  const result = asking.then(ask, ask);
+  asking = result;
+  return result;
+}
+
+/** Whether this card may run now; asks once for code this person did not write. */
+async function allowRun(obj) {
+  if (!isolating()) return true;
+  const board = state.board;
+  if (!board || (!policy.confirm && !trustStore().isShared(board.id))) return true;
+  const text = obj.text ?? "";
+  if (trustStore().isShared(board.id)) return confirmRun(obj);
+  if (await trustStore().trusted(board.id, obj.id, text)) return true;
+  if (!(await confirmRun(obj))) return false;
+  // runCodeObject runs this same text, the one shown, even if the card changed since.
+  await trustStore().trust(board.id, obj.id, text);
+  return true;
+}
+
 /** Runs a code object and stores the output on the object itself. */
 export async function runCodeObject(id) {
   const obj = state.board?.objects[id];
   if (!obj || obj.type !== "code") return null;
+  if (isolating() && obj.props?.lang === "python") return null;
+  const board = state.board;
+  if (!(await allowRun(obj)) || state.board !== board || board.objects[id] !== obj) return null;
   const lang = obj.props?.lang || "javascript";
   const setOutput = (output) => {
+    if (state.board !== board) return;
     const current = state.board?.objects[id];
     if (current) updateObject(id, { props: { ...current.props, output } }, { history: false });
   };

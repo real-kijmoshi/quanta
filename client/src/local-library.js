@@ -12,7 +12,10 @@ const TRASH_MS = 30 * 24 * 60 * 60 * 1000;
 const BLOCKED_MS = 4000;
 const INDEX = 'board:';
 
+// Keep the storage revision out of board exports and wire messages.
+const revisions = new WeakMap();
 const MESSAGES = {
+  conflict: 'This board changed in another tab. Export your changes before reloading.',
   blocked: 'Close the other Quanta tabs so this device\'s board storage can be updated.',
   quota: 'This device is out of storage space. Export your boards, then free some space.',
   outdated: 'Your boards were saved by a newer Quanta. Reload the page.',
@@ -199,8 +202,8 @@ const row = ({ id, name, kind, updatedAt, bytes }) => ({ id, name, kind, updated
 const fingerprint = (doc) => JSON.stringify(doc, (_, value) =>
   isMap(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value);
 
-function write(transaction, doc) {
-  const entry = entryFor(doc);
+function write(transaction, doc, revision = crypto.randomUUID()) {
+  const entry = { ...entryFor(doc), revision };
   transaction.objectStore('boards').put(doc, doc.id);
   transaction.objectStore('meta').put(entry, INDEX + doc.id);
   return entry;
@@ -282,7 +285,8 @@ async function adoptFallbacks(db) {
       // Not a later state of the stored board (made while it could not be read):
       // keep what it is about to replace.
       if (stored && newest(stored, copy) === copy && wouldErase(stored, copy)) discard(transaction, stored, 'replaced');
-      await put(transaction, copy, { onlyNewer: true });
+      if (stored && newest(stored, copy) === stored) discard(transaction, copy, 'replaced');
+      else await put(transaction, copy, { onlyNewer: true });
     });
     dropFallback(id);
   }
@@ -294,12 +298,16 @@ async function adoptFallbacks(db) {
 // so a tab that still has it open neither revives it nor loses its edits.
 async function put(transaction, doc, { onlyNewer = false } = {}) {
   const known = await done(transaction.objectStore('meta').get(INDEX + doc.id));
+  if (known && revisions.has(doc) && revisions.get(doc) !== known.revision) {
+    return { conflict: true };
+  }
   if (!known) {
     const gone = (await trashed(transaction, doc.id)).find((item) => item.reason === 'deleted');
     if (gone) {
       if (stamp(doc) >= stamp(gone.board)) {
         const { key, ...value } = gone;
         transaction.objectStore('trash').put({ ...value, board: doc }, key);
+        return { trashed: true, kept: true };
       }
       return { trashed: true };
     }
@@ -307,7 +315,7 @@ async function put(transaction, doc, { onlyNewer = false } = {}) {
   if (onlyNewer && known && stamp(doc) < known.updatedAt) return { entry: known };
   const value = { ...doc };
   // A tab that loaded the board before a rename must not put the old name back.
-  if (known?.renamedAt > (doc.renamedAt ?? 0)) Object.assign(value, { name: known.name, renamedAt: known.renamedAt });
+  if (known && (known.renamedAt > (doc.renamedAt ?? 0) || (known.renamedAt && known.renamedAt === doc.renamedAt && known.name > doc.name))) Object.assign(value, { name: known.name, renamedAt: known.renamedAt });
   value.updatedAt = stamp(doc) || known?.updatedAt || Date.now();
   return { entry: write(transaction, value) };
 }
@@ -324,7 +332,14 @@ export async function loadBoard(id) {
   if (!id) return null;
   let stored;
   try {
-    stored = await transact(['boards'], 'readonly', (transaction) => done(transaction.objectStore('boards').get(id)));
+    stored = await transact(['boards', 'meta'], 'readonly', async transaction => {
+      const [doc, entry] = await Promise.all([
+        done(transaction.objectStore('boards').get(id)),
+        done(transaction.objectStore('meta').get(INDEX + id)),
+      ]);
+      if (doc) revisions.set(doc, entry?.revision);
+      return doc;
+    });
   } catch (error) {
     const fallback = readFallback(id);
     if (fallback) return fallback;
@@ -346,8 +361,10 @@ export async function saveBoard(doc) {
     // A new object: one failed open is shared by every caller waiting on it.
     throw Object.assign(failure(error.code, error.cause), { kept: writeFallback(doc) });
   }
+  if (result.conflict) throw failure('conflict');
+  if (result.trashed) throw Object.assign(failure('trashed'), { kept: Boolean(result.kept) });
+  revisions.set(doc, result.entry.revision);
   dropFallback(doc.id);
-  if (result.trashed) throw Object.assign(failure('trashed'), { kept: true });
   return row(result.entry);
 }
 
@@ -357,7 +374,8 @@ export async function renameBoard(id, name) {
     const doc = newest(stored, readFallback(id));
     if (!doc) throw failure('missing');
     const now = Date.now();
-    return write(transaction, { ...doc, name: String(name).trim() || 'Untitled board', renamedAt: now, updatedAt: now });
+    const entry = await done(transaction.objectStore('meta').get(INDEX + id));
+    return write(transaction, { ...doc, name: String(name).trim() || 'Untitled board', renamedAt: now, updatedAt: now }, entry?.revision);
   });
   dropFallback(id);
   return row(entry);
@@ -402,6 +420,7 @@ export async function restoreBoard(id, key) {
     const live = newest(await done(transaction.objectStore('boards').get(id)), readFallback(id));
     if (live) discard(transaction, live, 'replaced');
     transaction.objectStore('trash').delete(item.key);
+    transaction.objectStore("meta").delete("p2p:grant:" + id);
     write(transaction, item.board);
     return item.board;
   });
@@ -451,11 +470,13 @@ async function importOne(transaction, incoming) {
     for (const item of copies) {
       if (fingerprint(item.board) === print) transaction.objectStore('trash').delete(item.key);
     }
+    transaction.objectStore("meta").delete("p2p:grant:" + id);
     write(transaction, incoming);
     return 'added';
   }
   if (stamp(incoming) > stamp(local)) {
     discard(transaction, local, 'replaced');
+    transaction.objectStore("meta").delete("p2p:grant:" + id);
     write(transaction, incoming);
     return 'updated';
   }

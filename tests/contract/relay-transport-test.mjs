@@ -1,3 +1,4 @@
+import { readSignal } from "./signal-envelope.mjs";
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -18,7 +19,7 @@ async function checkSignals(secret, frames) {
     assert.match(data, /^[\w-]+$/);
     const bytes = Buffer.from(data, "base64url");
     const plain = await subtle.decrypt({ name: "AES-GCM", iv: bytes.subarray(0, 12) }, aes, bytes.subarray(12));
-    const message = JSON.parse(Buffer.from(plain).toString());
+    const message = await readSignal(secret, JSON.parse(Buffer.from(plain).toString()));
     assert.equal(message.from, from);
     assert.equal(message.to, from === "alpha" ? "bravo" : "alpha");
     assert(message.sid && "rsid" in message);
@@ -86,11 +87,16 @@ await contract("relay-transport", ["p2p"], async ({ page, signalUrl, upgrades })
   }, { signalUrl, expected });
   await first.waitForFunction(() => trace.frames.some(f => f.type === "leave" && f.peer === "brief"));
   assert.deepEqual(await first.evaluate(() => trace.earlyClose), []);
-  const replacement = await connect(await page(), "alpha");
-  await first.waitForFunction(() => trace.closes.includes(4000));
-  await replacement.waitForFunction(() => room.status === "online");
+  // Section 7.1 rejects a duplicate upgrade and preserves the original socket.
+  const refused = await second.evaluate(url => new Promise(resolve => {
+    const duplicate = new WebSocket(url);
+    duplicate.onerror = () => resolve(true);
+    duplicate.onopen = () => { duplicate.close(); resolve(false); };
+  }), signalUrl + "?room=" + expected + "&peer=alpha");
+  assert(refused);
+  assert.equal(await first.evaluate(() => room.status), "online");
   const ids = ["alpha", ...Array.from({ length: 15 }, (_, i) => "peer" + i)];
-  const pages = [replacement, ...await Promise.all(ids.slice(1).map(() => page()))];
+  const pages = [first, ...await Promise.all(ids.slice(1).map(() => page()))];
   await Promise.all(pages.slice(1).map((p, i) => connect(p, ids[i + 1])));
   const mesh = () => Promise.all(pages.map(p => p.waitForFunction(ids => ids.every(id =>
     id === room.self || (room.peers.get(id)?.open && trace.opens.includes(id))), ids, { timeout: 75_000 })));
@@ -107,7 +113,8 @@ await contract("relay-transport", ["p2p"], async ({ page, signalUrl, upgrades })
   // Observe several initial reconnect intervals for both terminal codes.
   await delay(3500);
   for (const p of [first, overflow]) assert.equal(await p.evaluate(() => trace.attempts), 1);
-  for (const p of [first, overflow]) assert.equal(await p.evaluate(() => room.status), "offline");
+  assert.equal(await overflow.evaluate(() => room.status), "offline");
+  assert.equal(await first.evaluate(() => room.status), "online");
   assert.deepEqual(await overflow.evaluate(() => trace.errors), [{ code: "room-full" }]);
   for (const p of pages) {
     const times = await p.evaluate(() => trace.times);

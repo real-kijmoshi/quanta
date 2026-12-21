@@ -1,6 +1,6 @@
 // Board objects: DOM rendering, text editing, selection, and the selection
 // toolbar. Geometry lives in the document; this module only reflects it.
-import { $, app, el, emit, on, peerStyle, relativeTime, toast } from "./core.js";
+import { $, demo, app, el, emit, on, peerStyle, relativeTime, toast } from "./core.js";
 import { icon } from "./icons.js";
 import {
   addObject,
@@ -243,7 +243,7 @@ function build(obj) {
         el("span", { class: "run-where" }),
         el("div", { class: "head-right" }, [
           el("span", { class: "run-meta" }),
-          el("button", { class: "run-btn", type: "button", title: "Run (Ctrl+Enter)", text: "▶ Run" }),
+          el("button", { class: "run-btn", type: "button", title: "Run (Ctrl+Enter)", text: demo ? "Run in sandbox" : "▶ Run", disabled: demo && obj.props?.lang === "python" }),
         ]),
       ]),
       el("div", { class: "code-wrap" }, [el("pre", { class: "code-hl", "aria-hidden": "true" }), textArea(obj, "obj-code")]),

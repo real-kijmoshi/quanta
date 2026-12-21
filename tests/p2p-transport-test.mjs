@@ -1,3 +1,4 @@
+import { readSignal } from "./contract/signal-envelope.mjs";
 // Browser test of the P2P transport (client/src/p2p.js) against a stub relay:
 // node tests/p2p-transport-test.mjs
 // Prints SKIP and exits 0 when Playwright or Chromium cannot be found.
@@ -180,7 +181,7 @@ async function assertCiphertextOnly(frames, secret) {
     const visible = JSON.stringify({ ...msg, data: "" }).toLowerCase();
     assert.ok(!visible.includes("sdp") && !visible.includes("candidate"), visible);
     const bytes = fromBase64url(msg.data);
-    const plain = JSON.parse(Buffer.from(await webcrypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.subarray(0, 12) }, key, bytes.subarray(12))).toString());
+    const plain = await readSignal(secret, JSON.parse(Buffer.from(await webcrypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.subarray(0, 12) }, key, bytes.subarray(12))).toString()));
     assert.equal(plain.to, msg.to);
     if (plain.description?.sdp) descriptions += 1;
     if (plain.candidates?.length) candidates += 1;

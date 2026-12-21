@@ -72,8 +72,11 @@ export function arrowSvg(obj, pad, paint = (color) => color) {
   const ay = a.y - obj.y + pad;
   const bx = b.x - obj.x + pad;
   const by = b.y - obj.y + pad;
-  const color = paint(obj.props?.color ?? "#3a3f45");
-  const width = obj.props?.width ?? 2;
+  // Both land in SVG markup, and a board's props come from other people: only a
+  // plain colour token and a bounded number may get there.
+  const raw = paint(obj.props?.color ?? "#3a3f45");
+  const color = typeof raw === "string" && /^(?:#[0-9a-f]{3,8}|[a-z]{1,20})$/i.test(raw) ? raw : "#3a3f45";
+  const width = Number.isFinite(obj.props?.width) ? Math.min(64, Math.max(0.5, obj.props.width)) : 2;
   const dash = obj.props?.dash ? `stroke-dasharray="${width * 4} ${width * 3}"` : "";
   const head = obj.props?.head ?? "end";
   const angle = Math.atan2(by - ay, bx - ax);

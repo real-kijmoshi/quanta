@@ -47,6 +47,7 @@ const doc = ((await readFile(new URL("../client/src/board-merge.js", import.meta
 const context = vm.createContext({
   documentKind,
   Date: class extends Date { static now() { return now; } },
+  demo: false,
   app: { selection: new Set(), peers: new Map(), online: true },
   identity: () => ({ id: "sam-tab", name: "Sam", color: "#123456" }),
   emit: (...args) => events.push(args), prefs: () => null, setPrefs() {}, uid: (prefix) => `${prefix}_test`,

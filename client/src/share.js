@@ -451,6 +451,7 @@ const readHealth = () => fetch("/health", { credentials: "same-origin" }).then((
 
 /** Share the open board, or (with a folder id) a folder. */
 export async function openShare({ folderId = null } = {}) {
+  if (demo && !folderId) return (await import("./p2p-session.js")).shareLocal();
   const folder = folderId ? folderById(folderId) : null;
   if (folderId && !owner()) return toast("The workspace owner manages invitations.");
   if (!folderId && !state.board) return;

@@ -321,7 +321,7 @@ function renderStatus(status) {
   node.dataset.kind = kind;
   node.title = text;
   const server = $("#serverState");
-  server.textContent = demo ? "Demo" : state.serverless ? "Server offline" : "";
+  server.textContent = demo ? "Local" : state.serverless ? "Server offline" : "";
   server.title = state.serverless
     ? "Running without the server: boards save to this browser only."
     : app.runtimes.python
@@ -946,7 +946,7 @@ export function confirmSheet(title, body, onConfirm, confirmLabel = "Delete") {
 // ------------------------------------------------------------------- commands
 
 async function openRecovery() {
-  if (state.serverless) return toast("Start the local server to recover deleted boards.", "warn");
+  if (!demo && state.serverless) return toast("Start the local server to recover deleted boards.", "warn");
   const dialog = createDialog({ title: "Recently deleted boards", className: "recovery-dialog" });
   const list = el("div", { class: "recovery-list", text: "Loading deleted boards…", role: "status" });
   dialog.append(el("p", { text: "Restore a deleted board with its cards and handwriting." }), list);
@@ -961,7 +961,7 @@ async function openRecovery() {
       restore.onclick = async () => {
         restore.disabled = true;
         try {
-          await restoreBoard(board.id);
+          await restoreBoard(board.id, board.key);
           closeModal(dialog);
           await switchBoard(board.id);
           toast("Board restored");
@@ -1031,6 +1031,29 @@ const COMMANDS = [
   { id: "select-all", icon: "select", title: "Select everything", keys: "Ctrl A", run: selectAll },
   { id: "rename-me", icon: "user", title: "Change my name", run: () => openNameSheet() },
   { id: "help", icon: "help", title: "Show shortcuts", keys: "?", run: () => toggleOverlay("helpOverlay") },
+  ...(demo ? [
+    { id: "backup-library", icon: "download", title: "Back up all local boards", run: async () => {
+      if (await flushSave() === false) return toast("Save failed. Export this board as JSON first.", "bad");
+      const library = await import("./local-library.js");
+      download("quanta-library.json", await library.exportLibrary());
+    } },
+    { id: "import-library", icon: "upload", title: "Import a local board backup", run: () => {
+      const file = el("input", { type: "file", accept: ".json" });
+      file.onchange = async () => {
+        if (!file.files.length) return;
+        try {
+          if (await flushSave() === false) throw new Error("Save this board before importing.");
+          const library = await import("./local-library.js");
+          const result = await library.importLibrary(file.files[0]);
+          state.workspace.boards = await library.listBoards();
+          setPrefs("cache:workspace", state.workspace);
+          toast("Imported " + (result.added + result.updated) + " boards. Reloading…");
+          location.reload();
+        } catch (error) { toast(error.message, "bad"); }
+      };
+      file.click();
+    } },
+  ] : []),
   { id: "export-json", icon: "download", title: "Export board as JSON", run: () => download(`${slug(state.board.name)}.quanta.json`, JSON.stringify(state.board, null, 2)) },
   {
     id: "copy-markdown",

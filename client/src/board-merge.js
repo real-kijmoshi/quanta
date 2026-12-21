@@ -27,6 +27,7 @@ export const stamp = (value) => Number(value?.updatedAt) || 0;
 export function compareVersions(a, b) {
   const age = stamp(a) - stamp(b);
   if (age) return age;
+  if ((a.by ?? "") !== (b.by ?? "")) return (a.by ?? "") > (b.by ?? "") ? 1 : -1;
   const left = JSON.stringify(a), right = JSON.stringify(b);
   return left < right ? -1 : left > right ? 1 : 0;
 }
@@ -47,7 +48,7 @@ export function mergeSettings(mine = {}, theirs = {}) {
 /** Would `value` for `id` replace what `local` holds? */
 export function valueWins(local, kind, id, value) {
   if (!value) return false;
-  if ((local.deleted[id] ?? 0) >= stamp(value)) return false;
+  if ((local.deleted[id] ?? -Infinity) >= stamp(value)) return false;
   const mine = local[kind][id];
   return !mine || compareVersions(value, mine) > 0;
 }
@@ -73,6 +74,7 @@ export function applyChanges(local, remote) {
     for (const [id, value] of Object.entries(remote[kind] ?? {})) {
       if (!valueWins(local, kind, id, value)) continue;
       local[kind][id] = value;
+      if ("updatedAt" in local) local.updatedAt = Math.max(stamp(local), stamp(value));
       delete local.deleted[id];
       if (kind === "objects") ids.push(id);
       else ink = true;
@@ -81,6 +83,7 @@ export function applyChanges(local, remote) {
   for (const [id, raw] of Object.entries(remote.deleted ?? {})) {
     const at = Number(raw) || 0;
     if (!tombstoneWins(local, id, at)) continue;
+    if ("updatedAt" in local) local.updatedAt = Math.max(stamp(local), at);
     local.deleted[id] = Math.max(at, local.deleted[id] ?? 0);
     if (local.objects[id]) {
       delete local.objects[id];
@@ -91,7 +94,10 @@ export function applyChanges(local, remote) {
       ink = true;
     }
   }
-  if (remote.settings) local.settings = mergeSettings(local.settings, remote.settings);
+  if (remote.settings) {
+    local.settings = mergeSettings(local.settings, remote.settings);
+    if ("updatedAt" in local) local.updatedAt = Math.max(stamp(local), stamp(local.settings));
+  }
   return { ids, ink };
 }
 

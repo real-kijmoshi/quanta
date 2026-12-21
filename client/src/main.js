@@ -1,4 +1,5 @@
 // Boot order: view and layers first, then chrome, then load the board.
+import { takeInvite } from "./p2p-fragment.js";
 import { demo, identity, on, prefs, setPrefs, toast, setIdentity } from "./core.js";
 import { api, createBoard, importBoard, loadWorkspace, openBoard, reconnectLive, state } from "./doc.js";
 import { fitRect, mountView, restoreView, shellRect } from "./view.js";
@@ -89,6 +90,7 @@ async function boot() {
   // The invitation may carry the guest's name: offer it, never overwrite a name they chose.
   if (access?.name && (hosted || (guest && access.name !== "Guest" && !prefs("identity:named")))) setIdentity({ name: access.name });
   const seeded = demo ? await seedDemo() : null;
+  if (demo && !state.workspace.boards.length) await createBoard("Local board");
   const requested = new URL(location.href).searchParams.get("board");
   const last = prefs("lastBoard");
   const fallback = () => (state.workspace.boards.some((b) => b.id === last) && last) || state.workspace.boards[0]?.id;
@@ -121,7 +123,9 @@ async function boot() {
   }
 
   if (demo) {
-    toast("You're trying Quanta in your browser. Boards stay on this device; install it for files, sharing, and AI");
+    const { registerApp, applyUpdate } = await import("./pwa.js");
+    void registerApp({ onUpdate() { if (confirm("Reload Quanta to apply an update?")) applyUpdate(); } });
+    (await import("./p2p-session.js")).initPeers(takeInvite());
   } else if (state.serverless) {
     toast("Local-only mode: run `quanta` in a terminal for board files, Python, and sharing", "warn");
   }

@@ -1,6 +1,6 @@
 {
   "name": "quanta-whiteboard",
-  "version": "0.14.0",
+  "version": "1.0.0-beta.1",
   "private": true,
   "license": "MIT",
   "author": "igor rypniewski",
@@ -23,6 +23,9 @@
   "type": "module",
   "description": "Collaborative whiteboard and notebook: handwriting, typeset math, plots, runnable code, live sync, MCP",
   "scripts": {
+    "p2p": "npm run build:site && node scripts/p2p.mjs",
+    "test:p2p": "npm run build:site && node tests/p2p/static-smoke.mjs && node tests/p2p-sync-test.mjs && node tests/contract/run-all.mjs",
+    "signal": "node signal/server.mjs",
     "build:site": "node scripts/build-site.mjs",
     "demo:bake": "node scripts/bake-demo.mjs",
     "start": "node server/index.mjs",

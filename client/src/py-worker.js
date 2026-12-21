@@ -11,7 +11,9 @@ function boot() {
   ready ??= (async () => {
     importScripts(`${PYODIDE}pyodide.js`);
     const pyodide = await loadPyodide({ indexURL: PYODIDE });
-    const harness = await fetch(new URL("../../shared/harness.py", self.location.href)).then((r) => r.text());
+    // The code sandbox (sandbox/sandbox.js) hands the harness in: from its
+    // opaque origin a relative fetch has nothing to resolve against.
+    const harness = self.quantaHarness ?? await fetch(new URL("../../shared/harness.py", self.location.href)).then((r) => r.text());
     pyodide.runPython(harness);
     return pyodide;
   })();

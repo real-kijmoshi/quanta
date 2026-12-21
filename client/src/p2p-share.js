@@ -154,7 +154,7 @@ function confirmReset(anchor, onConfirm) {
   return box;
 }
 
-function relaySection(controller) {
+function relaySection(controller, refresh) {
   const input = el("input", { class: "text-input", type: "url", inputmode: "url", spellcheck: "false", placeholder: "wss://relay.example.com/signal" });
   const id = `p2p-relay-${Math.random().toString(36).slice(2, 8)}`;
   input.id = id;
@@ -198,6 +198,7 @@ function relaySection(controller) {
     if (!result.ok) return input.focus();
     try {
       controller.setRelayUrl(result.value);
+      refresh();
       input.value = controller.relayUrl?.() ?? result.value;
       saved.dataset.kind = "done";
       saved.textContent = result.value ? "Relay saved. New connections use it." : "Using the default relay.";
@@ -292,7 +293,7 @@ export function openP2PShareDialog(controller, { boardName = controller.boardNam
         reset,
         el("p", { class: "hint", text: "Makes a new link. Old links stop working for new people." }),
       ]),
-      relaySection(controller),
+      relaySection(controller, () => loadLink(() => controller.inviteLink())),
     ]),
   );
 

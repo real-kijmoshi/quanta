@@ -19,7 +19,7 @@ const PROTOCOL = 1;
 const HIGH_WATER = 1024 * 1024; // section 5.2: coalesce above 1 MiB buffered
 const DRAIN_POLL = 50;
 const GUEST_WAIT = 30000;
-const TYPES = new Set(["hello", "ops", "presence", "rename", "bye"]);
+const TYPES = new Set(["hello", "ops", "presence", "rename", "bye", "ack", "resync"]);
 
 const emptyOps = () => ({ objects: {}, strokes: {}, deleted: {} });
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -31,6 +31,7 @@ export function createBoardSync({
   getBoard,
   applyRemote,
   onBoard = () => {},
+  onError = () => {},
   onPresence = () => {},
   onPeerLeft = () => {},
   onRename = () => {},
@@ -69,6 +70,19 @@ export function createBoardSync({
 
   function send(to, type, payload) {
     if (closed && type !== "bye") return false;
+    if (type === "ops" && to == null && peers.size) {
+      for (const [id, entry] of peers) {
+        const seq = entry.sent = (entry.sent ?? 0) + 1;
+        const accepted = room.send(id, { ...payload, type, boardId, seq });
+        if (!entry.repair) {
+          entry.repair = clock.setTimeout(() => {
+            entry.repair = null;
+            if (!closed && peers.get(id) === entry && entry.acked !== entry.sent) sendHello(id);
+          }, accepted ? 400 : 150);
+        }
+      }
+      return true;
+    }
     return room.send(to, { ...payload, type, boardId });
   }
 
@@ -83,7 +97,8 @@ export function createBoardSync({
     const board = wireBoard(local());
     if (board) greetedEmpty.delete(to);
     else greetedEmpty.add(to);
-    send(to, "hello", { name, color, board, version: PROTOCOL });
+    const payload = { name, color, board, version: PROTOCOL, seq: peer(to).sent ?? 0 };
+    if (!send(to, "hello", payload)) onError("Could not send this board. Check your connection and the 32 MiB transfer limit.");
   }
 
   // While a guest's board is being opened, keep folding updates into our copy.
@@ -133,10 +148,12 @@ export function createBoardSync({
     if (typeof message.color === "string") entry.color = message.color;
     entry.ready = true;
     if (message.version !== PROTOCOL || !record(message.board)) return;
+    if (message.board.renamedAt) receiveRename({ name: message.board.name, at: message.board.renamedAt });
     if (!getBoard() && !guestDoc) {
       // A guest opening an invite: this is the board, stored by whoever listens.
       guestDoc = normalize(structuredClone(message.board));
       guestDoc.id = boardId;
+      if (rename.at) Object.assign(guestDoc, { name: rename.name, renamedAt: rename.at });
       if (early) applyChanges(guestDoc, early);
       early = null;
       learn(guestDoc);
@@ -157,7 +174,7 @@ export function createBoardSync({
     // Newest wins; equal times fall back to the name, so both sides agree.
     if (at < rename.at || (at === rename.at && message.name <= (rename.name ?? ""))) return;
     rename = { name: message.name, at };
-    onRename(message.name);
+    onRename(message.name, at);
   }
 
   function left(id) {
@@ -170,6 +187,18 @@ export function createBoardSync({
     if (closed || from === room.self || !record(raw)) return;
     const message = validate(raw);
     if (!record(message) || message.boardId !== boardId || !TYPES.has(message.type)) return;
+    const entry = peer(from);
+    if (message.type === "ack") {
+      if (message.seq === entry.sent) entry.acked = message.seq;
+      return;
+    }
+    if (message.type === "resync") return sendHello(from);
+    if (message.type === "hello" && Number.isSafeInteger(message.seq)) entry.received = message.seq;
+    if (message.type === "ops" && Number.isSafeInteger(message.seq)) {
+      if (message.seq !== (entry.received ?? 0) + 1) return send(from, "resync", {});
+      entry.received = message.seq;
+      send(from, "ack", { seq: message.seq });
+    }
     if (message.type === "hello") receiveHello(from, message);
     else if (message.type === "ops") { if (record(message.ops)) merge(message.ops); }
     else if (message.type === "presence") {
@@ -217,7 +246,7 @@ export function createBoardSync({
     }
     if (record(ops.settings)) {
       // doc.js copies the previous stamp into new settings, so always step past it.
-      settingsAt = Math.max(clock.now(), settingsAt + 1);
+      settingsAt = Math.max(stamp(ops.settings), clock.now(), settingsAt + 1);
       out.settings = { ...ops.settings, updatedAt: settingsAt };
       bumped.settings = out.settings;
       moved = true;
@@ -239,9 +268,11 @@ export function createBoardSync({
     send(null, "ops", { ops });
   }
 
+  const stampedOps = new WeakMap();
   function sendOps(ops) {
     if (closed || !record(ops)) return;
-    const out = stampLocal(ops);
+    const out = stampedOps.get(ops) ?? stampLocal(ops);
+    stampedOps.set(ops, out);
     if (queue || room.bufferedAmount() > HIGH_WATER) {
       // Fold by the merge rules themselves: per id, only the newest survives.
       queue ??= emptyOps();
@@ -258,8 +289,9 @@ export function createBoardSync({
   }
 
   function sendRename(name) {
+    const at = getBoard()?.renamedAt || clock.now();
     if (closed || typeof name !== "string") return;
-    rename = { name, at: Math.max(clock.now(), rename.at + 1) };
+    rename = { name, at: Math.max(at, rename.at + 1) };
     send(null, "rename", { name, at: rename.at });
   }
 
@@ -267,6 +299,7 @@ export function createBoardSync({
   const initial = getBoard();
   if (initial) {
     learn(initial);
+    if (initial.renamedAt) rename = { name: initial.name, at: initial.renamedAt };
     // Unstamped settings merge key by key, which only converges with a server
     // deciding; stamping them (as 0, older than any real write) makes them one
     // register like everything else, and every copy ends up with the same shape.
@@ -288,7 +321,7 @@ export function createBoardSync({
     sendOps,
     sendPresence,
     sendRename,
-    peers: () => new Map([...peers].map(([id, entry]) => [id, { ...entry }])),
+    peers: () => new Map([...peers].map(([id, entry]) => [id, { name: entry.name, color: entry.color, ready: entry.ready }])),
     close() {
       if (closed) return;
       // Whatever is still queued goes out now; the local copy has it regardless.
@@ -298,6 +331,7 @@ export function createBoardSync({
       clock.clearTimeout(guestTimer);
       for (const off of unsubscribe) off?.();
       send(null, "bye", {});
+      for (const entry of peers.values()) clock.clearTimeout(entry.repair);
       peers.clear();
     },
   };

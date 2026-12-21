@@ -4,7 +4,10 @@ Quanta 1.0.0 beta runs in your browser, from the website. There is nothing to
 install and no account. Your boards are saved on your own device. To work
 together, you send a link, and the browsers connect to each other.
 
-**[Open the app](https://real-kijmoshi.github.io/quanta/app/)**
+For local testing, run `npm run p2p` and open the printed address. For a static
+host, run `npm run build:site` and serve `dist/site/` over HTTPS. Open `app/`
+and set the WebSocket relay in Share. The default is `/signal` on the same host.
+A static host needs a separate relay unless a proxy handles that path.
 
 This is a beta. Export the boards you care about.
 
@@ -28,7 +31,7 @@ A newcomer receives the board from someone who has it open. If nobody does, they
 wait. The relay has no copy to give them.
 
 After that, everyone keeps a full copy. Each person can carry on when the others
-are gone. When you meet again through the same link, the copies merge. For each
+are gone. Reopen your saved copy to rejoin. Opening an invitation again creates a separate copy. For each
 card or stroke, the newest change wins.
 
 An invite link is the key to the board. Anyone who has it can join, read, edit
@@ -43,6 +46,7 @@ when you clear browsing data, or when a private window closes. Safari can also
 remove data for sites you have not visited in a while. There is no copy on a
 server to restore from.
 
+- **Full backup.** Use “Back up all local boards” in the command palette. To restore a backup, choose “Import a local board backup”.
 - **Export.** Use **Export board as JSON** in the board menu, or **Export JSON**
   in a board's actions menu. You get a `.quanta.json` file. Export one for each
   board you want to keep, and repeat after important work.
@@ -59,15 +63,20 @@ server to restore from.
 - **16 people** at most in a room.
 - **Some networks block direct connections.** Strict NAT, company or school
   networks may need a TURN server. This beta does not provide one.
-- **No Python on a host.** There is no host. Python cards run in your own browser
-  through Pyodide, which is downloaded the first time you run one.
+- **Code cards.** Python is disabled in this beta. JavaScript runs in an isolated sandbox and shared cards ask for approval each time.
 - **No AI assistant and no MCP server.**
 - **No folders and no accounts.**
 - **No handwriting recognition, OCR or audio transcription.** The static site
   does not include the models.
-- **Large boards may not transfer.** A board is sent to a newcomer in one
-  message, with a limit of 32 MiB. Many images, PDF pages or recordings can go
-  over it.
+- **Sharing limits.** A board can contain up to 2,000 cards and 30 MiB of
+  encoded content. Text on one card is limited to 64 KiB. Large attachments
+  and external image links may not transfer. Export before splitting a board.
+- **Concurrent edits.** A card or stroke is saved as a whole. If two people
+  edit the same card offline, the winning version replaces the other one.
+  Keep a backup before reconciling important offline edits.
+- **Upgrades.** Close old tabs and export before upgrading. An older build
+  cannot read the upgraded IndexedDB library. Old snapshots missing from
+  the previous board list may reappear in the library after migration.
 - **Boards from a self-hosted server** can lose their images, PDF pages and
   recordings. The exported file points to those files on the server instead of
   containing them.
@@ -122,15 +131,13 @@ learn your IP address. WebRTC encrypts the data between browsers.
   addresses and how much data moves, not the board.
 - **The website host** sees ordinary web requests. It serves the app's code, so
   you are trusting it to serve that code unchanged.
-- **Google Fonts** serves the fonts. **jsDelivr** serves Pyodide when you run
-  Python. Both see your IP address.
+- **Google Fonts** serves fonts and sees your IP address.
 
 ### Code cards
 
-Code runs only when someone presses **Run**, in that person's browser. The worker
-that runs it is **not a security sandbox**. It can reach the network, and it may
-read this site's data on your device, including other boards. Read code from
-other people before you run it. Run it only if you trust them.
+JavaScript runs inside a sandboxed frame on an opaque origin. Shared cards
+require approval each time. Read the source before approving it. The resulting
+output becomes part of the shared board. Python is disabled in this edition.
 
 ## Run your own relay
 

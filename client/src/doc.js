@@ -33,9 +33,13 @@ const DEFAULT_SIZE = {
 
 export const board = () => state.board;
 export const object = (id) => state.board?.objects[id] ?? null;
+const drawOrder = (a, b) => (a.z ?? 0) - (b.z ?? 0) || (demo && a.id !== b.id ? (a.id < b.id ? -1 : 1) : 0);
 export const objectList = () =>
-  Object.values(state.board?.objects ?? {}).sort((a, b) => (a.z ?? 0) - (b.z ?? 0));
-export const strokeList = () => Object.values(state.board?.strokes ?? {});
+  Object.values(state.board?.objects ?? {}).sort(drawOrder);
+export const strokeList = () => {
+  const values = Object.values(state.board?.strokes ?? {});
+  return demo ? values.sort(drawOrder) : values;
+};
 export const defaultSize = (type) => DEFAULT_SIZE[type] ?? DEFAULT_SIZE.note;
 
 // ----------------------------------------------------------------- history
@@ -133,14 +137,34 @@ export const canRedo = () => redoStack.length > 0;
 
 const dirty = { objects: new Set(), strokes: new Set(), settings: false };
 
+// The board time persists the largest observed edit across reloads.
+function nextLocalTime() {
+  const doc = state.board;
+  const now = Date.now();
+  const last = doc.updatedAt || 0;
+  return doc.updatedAt = last > now + 300000 ? now : Math.max(now, last + 1);
+}
+
 function markDirty(kind, id) {
+  if (demo) {
+    const doc = state.board;
+    const at = nextLocalTime();
+    if (doc[kind][id]) {
+      doc[kind][id].updatedAt = at;
+      doc[kind][id].by = identity().id;
+    } else if (id in doc.deleted) doc.deleted[id] = at;
+  }
   renameRefused = false; // a new edit moves the status on from "Rename not saved"
   dirty[kind].add(id);
 }
 
 function touch(ids = [], { ink = false } = {}) {
   if (!state.board) return;
-  state.board.updatedAt = Date.now();
+  if (!demo) state.board.updatedAt = Date.now();
+  if (demo) {
+    const ops = takeOps(false);
+    if (ops && !queueChanges(state.board.id, ops)) void saveNow();
+  }
   emit("doc:changed", { ids, ink });
   scheduleSave();
 }
@@ -327,6 +351,11 @@ export const boardSettings = () => ({ background: "dots", ...(state.board?.setti
 export function setBoardSettings(patch) {
   if (!state.board) return;
   state.board.settings = { ...boardSettings(), ...patch };
+  if (demo) {
+    state.board.settings.updatedAt = nextLocalTime();
+    state.board.settings.by = identity().id;
+    if (!queueChanges(state.board.id, { settings: state.board.settings })) emit("cache:failed");
+  }
   dirty.settings = true;
   renameRefused = false;
   emit("settings", state.board.settings);
@@ -366,9 +395,54 @@ function setStatus(status) {
   emit("status", status);
 }
 
+export function receivePeerChanges(id, changes) {
+  if (state.board?.id !== id) return;
+  mergeRemote(changes);
+}
+
+export function receivePeerName(id, name, at) {
+  if (state.board?.id !== id) return;
+  state.board.renamedAt = at;
+  showName(id, name);
+  cacheLocally();
+}
+
 function mergeRemote(remote) {
   if (!state.board) return;
+  if (demo) {
+    // A newly created card can still be waiting for its first sync tick.
+    // Once an item has been edited, use normal version ordering.
+    if (remote.settings && !("updatedAt" in remote.settings)) {
+      remote = { ...remote, settings: { ...remote.settings, updatedAt: nextLocalTime() } };
+    }
+    for (const kind of ["objects", "strokes"]) {
+      for (const id of dirty[kind]) {
+        const at = Math.max(remote[kind]?.[id]?.updatedAt || 0, remote.deleted?.[id] || 0);
+        if (!at || !state.board[kind][id]?.createdAt || undoStack.at(-1)?.get(kind + ":" + id) !== null) continue;
+        state.board.updatedAt = Math.max(state.board.updatedAt || 0, at);
+        markDirty(kind, id);
+      }
+    }
+  }
   const { ids, ink } = applyChanges(state.board, remote);
+  if (demo) {
+    // An undo of a local edit must never replace a newer peer edit.
+    for (const kind of ["objects", "strokes"]) {
+      for (const id of [...Object.keys(remote[kind] ?? {}), ...Object.keys(remote.deleted ?? {})]) {
+        const value = state.board[kind][id];
+        if (value !== remote[kind]?.[id] && !(id in (remote.deleted ?? {}) && !value)) continue;
+        const key = kind + ":" + id;
+        for (const entry of [...undoStack, ...redoStack]) entry.delete(key);
+        pending?.delete(key);
+      }
+    }
+    const doc = state.board;
+    const journal = readOutbox(doc.id);
+    cacheBoard(doc).then(ok => {
+      if (!ok) emit("cache:failed");
+      else if (journal) acknowledgeChanges(doc.id, journal);
+    });
+  }
   if (remote.settings) emit("settings", state.board.settings);
   if (ids.length || ink) emit("doc:changed", { ids, ink, remote: true });
 }
@@ -446,6 +520,17 @@ async function performSave() {
   if (gesture > 0 && !app.liveSync) return; // finish the gesture first
   cacheLocally();
   if (state.serverless) {
+    if (demo) {
+      const ops = takeOps();
+      if (ops) emit("peer:edits", { id: state.board.id, ops });
+      const doc = state.board;
+      const kept = await cacheBoard(doc);
+      if (kept && ops) acknowledgeChanges(doc.id, ops);
+      if (doc !== state.board) return kept;
+      if (!kept) emit("cache:failed");
+      setStatus(kept ? "saved" : "unsaved");
+      return kept;
+    }
     const pending = takeOps(false);
     const kept = !pending || queueChanges(state.board.id, pending);
     if (!kept) emit("cache:failed");
@@ -562,8 +647,9 @@ export async function openBoard(id) {
       throw error;
     });
   }
-  if (cachedFallback) doc ??= await readCachedBoard(id);
+  if (cachedFallback && id) doc ??= demo ? await (await import("./local-library.js")).loadBoard(id) : await readCachedBoard(id);
   if (!doc && id) {
+    if (demo) return null;
     if (unreachable) throw new Error("Can't reach the server, and this board has no copy on this device.");
     // Never swap in, or create, a different board for a link that leads nowhere.
     if (!state.serverless || !state.workspace.boards.some((item) => item.id === id)) return null;
@@ -587,6 +673,14 @@ export async function openBoard(id) {
     }
   }
   state.board = normalize(doc);
+  if (demo) {
+    let latest = Math.max(doc.updatedAt || 0, doc.settings.updatedAt || 0);
+    for (const kind of ["objects", "strokes"]) {
+      for (const value of Object.values(doc[kind])) latest = Math.max(latest, value.updatedAt || 0);
+    }
+    for (const at of Object.values(doc.deleted)) latest = Math.max(latest, at);
+    doc.updatedAt = latest;
+  }
   confirmName(doc.id, doc.name);
   state.board.name = nameFor(doc.id, doc.name);
   const row = state.workspace.boards.find((item) => item.id === doc.id);
@@ -632,7 +726,7 @@ export async function createBoard(name = "Untitled board", folderId = null, cont
     const doc = normalize({ id: uid("b"), name, folderId, rev: 1, ...(contents ?? {}) });
     state.workspace.boards.unshift({ id: doc.id, name, kind: doc.kind, pages: Object.values(doc.objects).filter((o) => o.type === "frame" && o.props?.page).length, folderId, updatedAt: Date.now(), objects: Object.keys(doc.objects).length, strokes: Object.keys(doc.strokes).length });
     setPrefs("cache:workspace", state.workspace);
-    await cacheBoard(doc);
+    if (!await cacheBoard(doc)) throw new Error("Could not save this board on your device.");
     emit("workspace", state.workspace);
     return doc;
   }
@@ -686,6 +780,11 @@ export async function renameBoard(id, name) {
   // The website demo has no server to send this to, now or later.
   if (!demo && !queueRename(id, name)) emit("cache:failed");
   showName(id, name);
+  if (demo && state.board?.id === id) {
+    state.board.renamedAt = Math.max(Date.now(), (state.board.renamedAt ?? 0) + 1);
+    emit("peer:name", { id, name, at: state.board.renamedAt });
+    cacheLocally();
+  }
   if (state.serverless) return; // the next successful load sends it
   if (state.status !== "offline") setStatus("saving");
   await flushRenames();
@@ -758,16 +857,29 @@ export async function deleteBoard(id) {
     catch (error) { leaving.delete(id); throw error; }
     settleRename(id, readRenames()[id]);
   }
+  if (demo) {
+    await (await import("./local-library.js")).deleteBoard(id);
+    setPrefs("p2p:active:" + id, false);
+  }
   state.workspace.boards = state.workspace.boards.filter((b) => b.id !== id);
   setPrefs("cache:workspace", state.workspace);
   emit("workspace", state.workspace);
 }
 
 export async function deletedBoards() {
+  if (demo) return (await import("./local-library.js")).listTrash();
   return (await api("/api/trash")).boards;
 }
 
-export async function restoreBoard(id) {
+export async function restoreBoard(id, key) {
+  if (demo) {
+    const library = await import("./local-library.js");
+    const doc = await library.restoreBoard(id, key);
+    state.workspace.boards = await library.listBoards();
+    setPrefs("cache:workspace", state.workspace);
+    emit("workspace", state.workspace);
+    return doc;
+  }
   const restored = await api(`/api/boards/${id}/restore`, { method: "POST" });
   leaving.delete(id);
   await loadWorkspace();
@@ -1003,12 +1115,12 @@ let inkSent = { id: null, count: 0, version: 0 };
  * `inkStroke` is the live stroke object; only its new points go out each time.
  */
 export function sendPresence(patch = {}, { urgent = false } = {}) {
-  if (state.serverless || !state.board) return;
+  if ((state.serverless && !demo) || !state.board) return;
   presenceState = { ...presenceState, ...patch };
   // WebSocket frames are ordered. Coalesce under backpressure and retain all
   // unsent stroke points instead of growing the browser's output queue.
-  if (!source || source.readyState !== WebSocket.OPEN) return;
-  if (source.bufferedAmount > 64 * 1024) {
+  if (!demo && (!source || source.readyState !== WebSocket.OPEN)) return;
+  if (!demo && source.bufferedAmount > 64 * 1024) {
     if (!presenceTimer) presenceTimer = setTimeout(() => { presenceTimer = null; sendPresence(); }, 90);
     return;
   }
@@ -1048,7 +1160,8 @@ export function sendPresence(patch = {}, { urgent = false } = {}) {
     inkSent = { id: null, count: 0, version: 0 };
   }
   try {
-    source.send(JSON.stringify(body));
+    if (demo) emit("peer:presence", { id: state.board.id, body });
+    else source.send(JSON.stringify(body));
     if (inkStroke && inkSent.count < inkStroke.points.length && !presenceTimer) {
       presenceTimer = setTimeout(() => { presenceTimer = null; sendPresence(); }, 45);
     }

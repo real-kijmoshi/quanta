@@ -1,7 +1,7 @@
 // Assemble the static website with the same pen geometry used by the board,
 // plus the real app at app/ running as an in-browser demo (no server).
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEMO_VERSION, demoBoards } from './demo-boards.mjs';
@@ -26,11 +26,14 @@ for (const [to, from] of Object.entries(vendor)) {
   await cp(new URL(from, root), new URL(`vendor/${to}`, app), { recursive: true });
 }
 const html = await readFile(new URL('index.html', app), 'utf8');
-await writeFile(new URL('index.html', app), html.replace('<head>', '<head>\n  <meta name="quanta-demo" content="1" />\n  <meta name="robots" content="noindex" />'));
+await writeFile(new URL('index.html', app), html.replace('<head>', '<head>\n  <link rel="manifest" href="manifest.webmanifest" /><meta name="quanta-demo" content="1" />\n  <meta name="robots" content="noindex" />'));
 await mkdir(new URL('demo/', app), { recursive: true });
 await writeFile(new URL('demo/boards.json', app), JSON.stringify({ version: DEMO_VERSION, boards: demoBoards() }));
 // Figures produced by the demo's code cards (npm run demo:bake).
 await cp(new URL('scripts/demo-assets/', root), new URL('demo/', app), { recursive: true });
+if (process.env.QUANTA_P2P_TEST === '1') {
+  await appendFile(new URL('src/p2p-session.js', app), await readFile(new URL('tests/p2p/hooks.js', root)));
+}
 // The service worker's precache (client/sw.js): what the app may need offline.
 const precache = [];
 for (const dir of ['', '../shared/']) {
