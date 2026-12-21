@@ -27,16 +27,17 @@
   <link rel="stylesheet" href="styles/mobile.css" />
   <link rel="modulepreload" href="src/main.js" />
   <link rel="stylesheet" href="styles/p2p.css" />
+  <link rel="stylesheet" href="styles/boards.css" />
 </head>
 <body class="booting">
   <div class="app" id="app">
     <aside class="sidebar" id="sidebar" aria-label="Boards">
       <div class="side-head">
-        <span class="brand">Quanta</span>
+        <span class="brand">Boards</span>
         <button class="mobile-sidebar-close" id="mobileSidebarClose" type="button" aria-label="Close sidebar">×</button>
       </div>
       <div class="side-actions">
-        <button class="primary-btn" id="newBoardBtn" type="button" title="New board or notebook (Ctrl+Shift+N)">New board</button>
+        <button class="primary-btn" id="newBoardBtn" type="button" title="New board (Ctrl+Shift+N)">New board</button>
         <button class="ghost-btn" id="newFolderBtn" type="button">New folder</button>
       </div>
       <div class="side-search">
@@ -45,9 +46,16 @@
       <nav class="side-nav" aria-label="Filter boards">
         <button class="nav-item active" type="button" data-board-filter="all" aria-pressed="true">All <span class="count" id="workspaceBoardCount"></span></button>
         <button class="nav-item" type="button" data-board-filter="starred" aria-pressed="false">Starred</button>
-        <button class="nav-item" type="button" data-board-filter="notebooks" aria-pressed="false">Notebooks</button>
         <button class="nav-item" type="button" data-board-filter="shared" aria-pressed="false">Shared</button>
       </nav>
+      <div class="library-tools">
+        <label for="boardSort">Sort by</label>
+        <select id="boardSort" aria-label="Sort boards">
+          <option value="updated">Last edited</option>
+          <option value="name">Name A–Z</option>
+          <option value="reverse">Name Z–A</option>
+        </select>
+      </div>
       <div class="side-list" id="boardList">
         <div class="skeleton" role="status" aria-label="Loading boards"><i></i><i></i><i></i></div>
       </div>
@@ -102,7 +110,7 @@
             <div class="menu-label">Background</div>
             <div class="menu-row" id="bgChoices"></div>
             <hr />
-            <button type="button" data-command="add-page">Add a notebook page</button>
+            <button type="button" data-command="add-page">Add a page</button>
             <button type="button" data-command="import-pdf">Import PDF to annotate…</button>
             <button type="button" data-command="insert-image">Insert image…</button>
             <button type="button" data-command="print">Print / save pages as PDF</button>

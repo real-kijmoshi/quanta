@@ -115,7 +115,7 @@ function canvasSection() {
   const preview = el("div", { class: "dock-preview", dataset: { dock: prefs("toolbarDock", "bottom") }, "aria-hidden": "true" }, [el("i")]);
   return [
     el("p", { class: "settings-group", text: "Layout" }),
-    el("p", { class: "hint", text: "Create a Notebook from + New for pages and paper. Writing tools work in both notebooks and boards." }),
+    el("p", { class: "hint", text: "Write directly on any board with the pen or highlighter." }),
     el("p", { class: "settings-group", text: "Toolbar" }),
     row("Position", "Dock the tools along the top or bottom, or down one side. Pen options follow them.", el("div", { class: "dock-choice" }, [
       choice(DOCKS, prefs("toolbarDock", "bottom"), (dock) => { setPrefs("toolbarDock", dock); preview.dataset.dock = dock; applyToolbarLayout(); }, "Toolbar position"),

@@ -620,6 +620,10 @@ export async function loadWorkspace() {
     state.workspace = prefs("cache:workspace", { folders: [], boards: [] });
     setStatus("offline");
   }
+  if (demo) {
+    const { visibleBoards } = await import("./board-library.js");
+    state.workspace.boards = await visibleBoards(state.workspace.boards);
+  }
   overlayRenames(state.workspace);
   emit("workspace", state.workspace);
   return state.workspace;
@@ -684,6 +688,7 @@ export async function openBoard(id) {
   confirmName(doc.id, doc.name);
   state.board.name = nameFor(doc.id, doc.name);
   const row = state.workspace.boards.find((item) => item.id === doc.id);
+  if (demo && row) state.board.folderId = row.folderId ?? null;
   if (row && row.kind !== doc.kind) {
     row.kind = doc.kind;
     setPrefs("cache:workspace", state.workspace);
@@ -839,7 +844,20 @@ async function refuseRename(id, name, error) {
   if (reverted !== undefined) showName(id, reverted);
 }
 
+function saveLibrary() {
+  setPrefs("cache:workspace", state.workspace);
+  emit("workspace", state.workspace);
+}
+
 export async function moveBoard(id, folderId) {
+  if (demo) {
+    const row = state.workspace.boards.find(item => item.id === id);
+    if (!row) return;
+    row.folderId = folderId;
+    if (state.board?.id === id) state.board.folderId = folderId;
+    saveLibrary();
+    return;
+  }
   if (state.serverless) return;
   const doc = await api(`/api/boards/${id}`, { method: "PATCH", body: { folderId } });
   if (state.board?.id === id) state.board.folderId = doc.folderId;
@@ -875,7 +893,10 @@ export async function restoreBoard(id, key) {
   if (demo) {
     const library = await import("./local-library.js");
     const doc = await library.restoreBoard(id, key);
-    state.workspace.boards = await library.listBoards();
+    const { visibleBoards } = await import("./board-library.js");
+    const previous = new Map(state.workspace.boards.map(row => [row.id, row]));
+    state.workspace.boards = await visibleBoards((await library.listBoards()).map(row =>
+      ({ ...previous.get(row.id), ...row })));
     setPrefs("cache:workspace", state.workspace);
     emit("workspace", state.workspace);
     return doc;
@@ -887,18 +908,46 @@ export async function restoreBoard(id, key) {
 }
 
 export async function createFolder(name = "New folder", parentId = null) {
+  if (demo) {
+    const folder = { id: uid("f"), name, parentId };
+    state.workspace.folders.push(folder);
+    saveLibrary();
+    return folder;
+  }
   if (state.serverless) return null;
   const folder = await api("/api/folders", { method: "POST", body: { name, parentId } });
   await loadWorkspace();
   return folder;
 }
 
-export async function renameFolder(id, name) {
+export async function renameFolder(id, name, parentId) {
+  if (demo) {
+    const folders = state.workspace.folders;
+    const folder = folders.find(item => item.id === id);
+    if (!folder) return;
+    for (let cursor = parentId; cursor; cursor = folders.find(item => item.id === cursor)?.parentId) {
+      if (cursor === id) throw new Error("A folder cannot contain itself.");
+    }
+    if (name !== undefined) folder.name = name;
+    if (parentId !== undefined) folder.parentId = parentId;
+    saveLibrary();
+    return;
+  }
   if (state.serverless) return;
   await api(`/api/folders/${id}`, { method: "PATCH", body: { name } }).catch(() => {});
 }
 
 export async function deleteFolder(id) {
+  if (demo) {
+    const { folders, boards } = state.workspace;
+    const parentId = folders.find(item => item.id === id)?.parentId ?? null;
+    for (const folder of folders) if (folder.parentId === id) folder.parentId = parentId;
+    for (const board of boards) if (board.folderId === id) board.folderId = parentId;
+    if (state.board?.folderId === id) state.board.folderId = parentId;
+    state.workspace.folders = folders.filter(item => item.id !== id);
+    saveLibrary();
+    return;
+  }
   if (state.serverless) return;
   await api(`/api/folders/${id}`, { method: "DELETE" });
 }

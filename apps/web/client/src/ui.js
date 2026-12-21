@@ -66,7 +66,7 @@ import { startPresentation } from "./present.js";
 import { closeMenu, closeModal, createDialog, openModal, trapTab } from "./dialog.js";
 import { account } from "./account.js";
 import { icon } from "./icons.js";
-import { isNotebook } from "../../shared/document-kind.js";
+
 import { mountSidebar, switchBoard, toggleStar } from "./sidebar.js";
 import { copyBoardLink, openShare } from "./share.js";
 import { openDefaultBoard } from "./screens.js";
@@ -785,18 +785,16 @@ function mountTemplates() {
   });
 }
 
-export function openNewFile() {
+export async function openNewFile() {
+  stopEdit();
   closeMenus();
-  const box = createDialog({ title: "Create something new", className: "narrow new-file-dialog" });
-  const option = (name, glyph, detail, run) => el("button", { type: "button", class: "new-file-option", onclick: () => { closeModal(box); run(); } }, [
-    el("span", { class: "new-file-symbol" }, [icon(glyph)]),
-    el("span", {}, [el("strong", { text: name }), el("small", { text: detail })]),
-  ]);
-  box.append(
-    option("Board", "board", "An endless canvas for ideas, diagrams, maths and code. Start blank or from a template.", openTemplates),
-    option("Notebook", "notebook", "Pages with paper styles and PDF annotation.", () => emit("notebook:new")),
-  );
-  openModal(box, { focus: ".new-file-option" });
+  try {
+    const board = await createBoard("Untitled board");
+    if (await switchBoard(board.id)) {
+      $("#boardName").focus();
+      $("#boardName").select();
+    }
+  } catch (error) { toast(error.message, "bad"); }
 }
 
 function openTemplates() {
@@ -980,14 +978,13 @@ const viewCenter = () => {
 // Ordered by how often they are needed; `keys` shows the shortcut in the palette.
 const COMMANDS = [
   { id: "switch-board", icon: "switch", title: "Switch board", keys: "Ctrl B", run: () => emit("switcher:open") },
-  { id: "new-notebook", icon: "notebook", title: "New notebook file…", run: () => emit("notebook:new") },
-  { id: "new-board", icon: "plus", title: "New file…", keys: "Ctrl ⇧ N", run: () => openNewFile() },
+  { id: "new-board", icon: "plus", title: "New board", keys: "Ctrl ⇧ N", run: () => openNewFile() },
   { id: "add-portal", icon: "portal", title: "Add a portal to another board", keys: "O", run: () => createObjectAt("portal", viewCenter()) },
   { id: "add-window", icon: "window", title: "Add a window into another board", keys: "W", run: () => createObjectAt("window", viewCenter()) },
   { id: "customize-toolbar", icon: "sliders", title: "Customize toolbar", run: () => emit("settings:open", "canvas") },
   { id: "theme", icon: "theme", title: "Switch theme: Paper / Studio", run: () => setTheme(activeTheme() === "studio" ? "paper" : "studio") },
   { id: "settings", icon: "settings", title: "Settings", keys: "Ctrl ,", run: () => emit("settings:open") },
-  { id: "add-page", icon: "page", title: "Add a notebook page", run: () => addPage(pagePaper) },
+  { id: "add-page", icon: "page", title: "Add a page", run: () => addPage(pagePaper) },
   { id: "insert-image", icon: "image", title: "Insert image", run: () => $("#imageInput").click() },
   { id: "import-pdf", icon: "upload", title: "Import PDF to annotate", run: () => $("#pdfInput").click() },
   { id: "share", icon: "share", title: "Share this board", run: () => openShare() },
@@ -1146,7 +1143,7 @@ function mountPalette() {
       .filter((b) => b.id !== state.board?.id && has(b.name, words))
       .toSorted((a, b) => rank(a.id) - rank(b.id) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
       .slice(0, words.length ? 8 : 4)
-      .map((b) => ({ icon: isNotebook(b) ? "notebook" : "board", label: b.name, hint: relativeTime(b.updatedAt), run: () => switchBoard(b.id) }));
+      .map((b) => ({ icon: "board", label: b.name, hint: relativeTime(b.updatedAt), run: () => switchBoard(b.id) }));
     const commands = COMMANDS.filter((c) => has(c.title, words))
       .slice(0, words.length ? 12 : 10)
       .map((c) => ({ icon: c.icon, label: c.title, keys: c.keys, run: c.run }));

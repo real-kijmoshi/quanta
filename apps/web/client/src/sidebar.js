@@ -1,6 +1,6 @@
 // The sidebar: finding, opening, renaming, organising and deleting boards.
 
-import { isNotebook } from "../../shared/document-kind.js";
+
 import { $, download, el, emit, on, prefs, relativeTime, setPrefs, slug, toast } from "./core.js";
 import { deleteBoard, flushSave, importBoard, loadWorkspace, moveBoard, object, objectList, openBoard, readBoard, renameBoard, searchWorkspace, state } from "./doc.js";
 import { closeModal, createDialog, openMenu, openModal } from "./dialog.js";
@@ -15,7 +15,6 @@ import { confirmSheet, openNewFile, openPanel } from "./ui.js";
 
 // The same width at which styles/mobile.css turns the sidebar into a drawer.
 const drawer = globalThis.matchMedia?.("(max-width: 1100px)");
-const RECENT_FROM = 6;
 
 let boardFilter = "all";
 let renaming = false;
@@ -70,6 +69,12 @@ export async function switchBoard(id) {
 }
 
 export function mountSidebar() {
+  const sort = $("#boardSort");
+  sort.value = prefs("boardSort", "updated");
+  sort.onchange = () => {
+    setPrefs("boardSort", sort.value);
+    renderSidebar();
+  };
   $("#newBoardBtn").addEventListener("click", () => openNewFile());
   $("#newFolderBtn").addEventListener("click", () => editFolder());
   $("#sidebarToggle").addEventListener("click", () => {
@@ -127,25 +132,23 @@ export function mountSidebar() {
 // ---------------------------------------------------------------------- rows
 
 function boardMeta(row) {
-  const size = isNotebook(row)
-    ? plural(row.pages ?? 0, "page")
-    : row.objects ? plural(row.objects, "card") : row.strokes ? "handwriting" : "empty";
+  const size = row.objects ? plural(row.objects, "card") : row.strokes ? "handwriting" : "empty";
   return row.updatedAt ? `Edited ${relativeTime(row.updatedAt)} · ${size}` : size;
 }
 
 export function boardItem(row, scope = "") {
   const active = row.id === state.board?.id;
-  const notebook = isNotebook(row);
+
   const starred = prefs("starredBoards", []).includes(row.id);
   const open = el("button", {
     type: "button",
     class: "board-row",
-    dataset: { board: row.id, key: `${scope}board:${row.id}`, kind: notebook ? "notebook" : "board" },
+    dataset: { board: row.id, key: `${scope}board:${row.id}`, kind: "board" },
     "aria-current": active ? "page" : null,
-    title: `${row.name} (${notebook ? "notebook" : "board"})`,
+    title: `${row.name} (board)`,
     draggable: "true",
   }, [
-    icon(notebook ? "notebook" : "board"),
+    icon("board"),
     el("span", { class: "row-main" }, [el("strong", { text: row.name }), el("small", { text: boardMeta(row) })]),
     starred ? icon("star", "row-star") : null,
     starred ? el("span", { class: "sr-only", text: "Starred" }) : null,
@@ -185,7 +188,7 @@ function boardActions(row, open) {
     { label: "Share…", icon: "share", run: () => switchBoard(row.id).then((ok) => ok && openShare()).catch(report) },
     { label: "Copy link", icon: "link", run: () => copyBoardLink(row.id) },
     { label: "Duplicate", icon: "duplicate", run: () => duplicate(row).catch(report) },
-    !state.serverless && state.workspace.folders.length ? { label: "Move to…", icon: "move", run: () => moveDialog(row) } : null,
+    state.workspace.folders.length ? { label: "Move to…", icon: "move", run: () => moveDialog(row) } : null,
     { label: "Export JSON", icon: "download", run: () => exportBoard(row.id).catch(report) },
     { label: "Related boards", icon: "link", run: () => switchBoard(row.id).then((ok) => ok && openPanel("linksPanel")).catch(report) },
     owner() ? "-" : null,
@@ -289,7 +292,6 @@ function emptyState(text, action, run) {
 
 function emptyFor(filter) {
   if (filter === "starred") return emptyState("Nothing starred yet. Star a board from its title or its actions menu to keep it here.");
-  if (filter === "notebooks") return emptyState("No notebooks yet. A notebook has pages and paper.", "New notebook", () => emit("notebook:new"));
   if (filter === "shared") return emptyState("Nothing is shared yet. Share a board to work on it together.", "Share this board", () => openShare());
   return emptyState("No boards yet.", "New board", () => openNewFile());
 }
@@ -299,27 +301,26 @@ export function renderSidebar() {
   if (renaming || $("#searchInput").value.trim()) return;
   const focused = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
   const starred = new Set(prefs("starredBoards", []));
+  const sort = $("#boardSort").value;
+  const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
   const boards = state.workspace.boards
     .filter((row) => boardFilter !== "starred" || starred.has(row.id))
-    .filter((row) => boardFilter !== "notebooks" || isNotebook(row))
-    .toSorted((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
-  const folders = boardFilter === "starred" ? [] : state.workspace.folders;
+    .filter((row) => boardFilter !== "shared" || prefs("p2p:active:" + row.id, false))
+    .toSorted((a, b) => sort === "updated" ? (b.updatedAt ?? 0) - (a.updatedAt ?? 0)
+      : byName.compare(a.name, b.name) * (sort === "reverse" ? -1 : 1));
+  const folders = boardFilter !== "all" ? [] : state.workspace.folders;
   const children = [];
 
-  if (boardFilter === "all" && boards.length >= RECENT_FROM) {
-    const recent = prefs("recentBoards", []).map((id) => boards.find((row) => row.id === id)).filter(Boolean).slice(0, 3);
-    if (recent.length) children.push(label("Recent"), ...recent.map((row) => boardItem(row, "recent-")));
-  }
   // A filter with no matches explains itself instead of listing empty folders.
-  const none = !boards.length && (boardFilter === "starred" || boardFilter === "notebooks" || !folders.length);
+  const none = !boards.length && (boardFilter === "starred" || !folders.length);
   if (!none) {
     if (folders.length) {
-      const tree = folderTree(boards, boardItem, renderSidebar, boardFilter === "shared", boardFilter === "notebooks");
-      if (tree.length) children.push(label(boardFilter === "shared" ? "Shared folders" : "Folders"), ...tree);
+      const tree = folderTree(boards, boardItem, renderSidebar);
+      if (tree.length) children.push(label("Folders"), ...tree);
     }
     const loose = boards.filter((row) => !row.folderId || !folders.some((f) => f.id === row.folderId));
-    if (loose.length && boardFilter !== "shared") {
-      children.push(label(folders.length ? "Other boards" : "Boards"), ...loose.map((row) => boardItem(row)));
+    if (loose.length) {
+      children.push(label(folders.length ? "Outside folders" : "Boards"), ...loose.map((row) => boardItem(row)));
     }
   }
   if (!children.length) children.push(emptyFor(boardFilter));

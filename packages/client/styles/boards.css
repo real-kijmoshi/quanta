@@ -1,0 +1,25 @@
+/* Shared board explorer */
+#sidebar .side-nav {
+  margin: 0 12px;
+  padding: 3px;
+  border: 0;
+  background: var(--hover);
+  border-radius: 12px;
+  display: flex;
+  gap: 2px;
+}
+#sidebar .nav-item { flex: 1; justify-content: center; padding-inline: 5px; font-size: 12px; border-radius: 9px; }
+#sidebar .nav-item.active { background: var(--brand-wash); color: var(--brand-olive); font-weight: 700; }
+#sidebar .library-tools { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 12px 16px 0; color: var(--muted); font-size: 12px; }
+#boardSort { font: inherit; font-weight: 600; color: var(--ink); background: transparent; padding: 6px; border: 1px solid var(--line-soft); border-radius: 8px; cursor: pointer; }
+#boardSort option { background: Canvas; color: CanvasText; }
+#boardList { padding: 4px 10px 20px; }
+#boardList .side-label { margin: 12px 6px 6px; padding: 0; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; }
+#boardList .folder-row { background: var(--hover); border-radius: 9px; padding: 2px; margin-block: 4px; }
+#boardList .folder-children { margin-left: 15px; padding-left: 6px; border-left: 1px solid var(--line-soft); }
+#boardList .folder-open > .icon:not(.folder-toggle) { color: var(--brand-olive); }
+#boardList .board-item { margin-block: 3px; border-radius: 10px; }
+#boardList .board-item.active { background: var(--brand-wash); box-shadow: inset 3px 0 var(--brand-olive); }
+#boardList .board-row { min-height: 44px; }
+#boardList .board-item > .row-btn, #boardList .folder-count { opacity: .8; }
+#boardList .row-btn:hover { opacity: 1; }

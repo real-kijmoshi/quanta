@@ -681,13 +681,11 @@ async fn a_first_start_is_seeded_once() {
     assert_eq!(index.boards.len(), 1);
     assert_eq!(index.folders[0].name, "My boards");
     let board = store.board(&index.boards[0].id).await.unwrap().unwrap();
-    assert_eq!(board.name, "Welcome board");
+    assert_eq!(board.name, "Untitled board");
     assert_eq!(board.folder_id.as_deref(), Some("f_welcome"));
-    assert_eq!(board.objects.len(), 11);
+    assert!(board.objects.is_empty());
+    assert!(board.strokes.is_empty());
     assert!(board.extra.get("kind").is_none());
-    let markdown = quanta::store::board_to_markdown(&board);
-    assert!(markdown.starts_with("# Welcome board\n\n## Start here `"), "{markdown}");
-    assert!(markdown.contains("- **code (javascript)**") && markdown.contains("- **plot**"));
     store.close().await.unwrap();
     let store = open(dir.path()).await;
     assert_eq!(store.index().boards.len(), 1, "a second start does not seed again");

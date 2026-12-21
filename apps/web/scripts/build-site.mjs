@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { appendFile, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEMO_VERSION, demoBoards } from './demo-boards.mjs';
+import { sampleSignature } from "../client/src/sample-signature.js";
+import { demoBoards } from './demo-boards.mjs';
 
 const root = new URL('../', import.meta.url);
 const output = new URL('dist/site/', root);
@@ -22,6 +23,7 @@ await cp(new URL('client/', root), app, { recursive: true, filter: (src) => !src
 // Copy only the common modules used by both clients. Edition-specific files stay local.
 const common = [
   "client/favicon.svg",
+  "client/styles/boards.css",
   "client/src/account.js",
   "client/src/dialog.js",
   "client/src/grid.js",
@@ -50,7 +52,11 @@ for (const [to, from] of Object.entries(vendor)) {
 const html = await readFile(new URL('index.html', app), 'utf8');
 await writeFile(new URL('index.html', app), html.replace('<head>', '<head>\n  <link rel="manifest" href="manifest.webmanifest" /><meta name="quanta-demo" content="1" />\n  <meta name="robots" content="noindex" />'));
 await mkdir(new URL('demo/', app), { recursive: true });
-await writeFile(new URL('demo/boards.json', app), JSON.stringify({ version: DEMO_VERSION, boards: demoBoards() }));
+// Recognize old samples without shipping their contents or creating boards.
+const boards = await Promise.all(demoBoards().map(async board => ({
+  id: board.id, name: board.name, signature: await sampleSignature(board),
+})));
+await writeFile(new URL('demo/signatures.json', app), JSON.stringify({ boards }));
 // Figures produced by the demo's code cards (npm run demo:bake).
 await cp(new URL('../../scripts/demo-assets/', root), new URL('demo/', app), { recursive: true });
 if (process.env.QUANTA_P2P_TEST === '1') {

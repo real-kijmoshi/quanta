@@ -27,6 +27,7 @@ export async function registerApp({ onUpdate } = {}) {
     return null;
   }
 
+  if (!registration) return null;
   let reported = null;
   const report = () => {
     // With no active worker this is the first install, not an update.

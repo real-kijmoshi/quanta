@@ -131,34 +131,7 @@ pub fn empty_board(name: &str, folder_id: Option<String>) -> Board {
 
 /// The board a brand-new data folder starts with.
 pub fn seed_board() -> Board {
-    let mut board = empty_board("Welcome board", Some("f_welcome".into()));
-    let mut add = |input: Value| {
-        let object = make_object(&input);
-        if let Some(id) = object.get("id").and_then(Value::as_str) {
-            board.objects.insert(id.to_string(), std::sync::Arc::new(object));
-        }
-    };
-    add(json!({ "type": "frame", "x": 60, "y": 40, "w": 1720, "h": 900, "text": "Start here" }));
-    add(json!({ "type": "text", "x": 110, "y": 90, "w": 1100, "h": 110,
-        "text": "# Welcome to Quanta\nSketch a solution, check the math, then run the code." }));
-    let tips = [
-        ("yellow", "**Add a note**\n\nDouble-click any empty space. Drag a note to move it, drag a corner to resize it."),
-        ("pink", "**Draw and write**\n\n`P` pen, `M` marker, `E` eraser. Draw a shape and *hold* to snap it neat."),
-        ("blue", "**Share it**\n\nClick **Share**, then **Copy link** and send it. Friends join in their browser."),
-        ("green", "**Connect ideas**\n\nSelect a note and click a **+** beside it to add a connected card."),
-        ("purple", "**Find anything**\n\n`Ctrl K` runs any command. Press `?` to see every shortcut."),
-    ];
-    for (index, (color, text)) in tips.iter().enumerate() {
-        add(json!({ "type": "note", "x": 110 + index as i64 * 330, "y": 230, "w": 300, "h": 220, "props": { "color": color }, "text": text }));
-    }
-    add(json!({ "type": "text", "x": 110, "y": 490, "w": 1100, "h": 50, "text": "## Run, calculate and plot" }));
-    add(json!({ "type": "code", "x": 110, "y": 560, "w": 520, "h": 330, "props": { "lang": "javascript" },
-        "text": "// Ctrl+Enter runs this for real.\nconst squares = [1, 2, 3, 4, 5].map((n) => n ** 2);\nconsole.log('squares', squares);\nsquares.reduce((a, b) => a + b, 0);" }));
-    add(json!({ "type": "math", "x": 660, "y": 560, "w": 520, "h": 330,
-        "text": "# Sum of the first n squares\nn = 5\ntotal = n * (n + 1) * (2 * n + 1) / 6" }));
-    add(json!({ "type": "plot", "x": 1210, "y": 560, "w": 520, "h": 330,
-        "text": "a = 1\nf(x) = a x^2\nx: -6..6\ny: -2..30" }));
-    board
+    empty_board("Untitled board", Some("f_welcome".into()))
 }
 
 /// Everything about a card that search should look through.

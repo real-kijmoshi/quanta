@@ -1,5 +1,5 @@
-import { $, el, emit, on, prefs, setPrefs, toast } from "./core.js";
-import { api, createBoard, createFolder, deleteFolder, flushSave, loadWorkspace, moveBoard, openBoard, state } from "./doc.js";
+import { $, demo, el, emit, on, prefs, setPrefs, toast } from "./core.js";
+import { api, createBoard, createFolder, renameFolder, deleteFolder, flushSave, loadWorkspace, moveBoard, openBoard, state } from "./doc.js";
 import { restoreView } from "./view.js";
 import { confirmSheet, openPanel } from "./ui.js";
 import { closeModal, createDialog, openMenu, openModal } from "./dialog.js";
@@ -53,8 +53,7 @@ export function folderPicker({ field, select, input, onEnter }) {
   const option = (value, text) => el("option", { value, text });
   return {
     reset() {
-      // Without a server there are no folders; a guest stays inside the shared one.
-      field.hidden = Boolean(state.serverless);
+      field.hidden = state.serverless && !demo;
       select.replaceChildren(...[
         owner() ? option("", "No folder") : null,
         ...state.workspace.folders.map((folder) => option(folder.id, folderPath(folder.id))),
@@ -83,7 +82,7 @@ export function folderPicker({ field, select, input, onEnter }) {
 }
 
 export function editFolder(folder = null, parentId = null) {
-  if (state.serverless) return toast("Start the local server to organize folders.");
+  if (state.serverless && !demo) return toast("Start the local server to organize folders.");
   const box = createDialog({ title: folder ? "Edit folder" : "New folder", className: "narrow folder-dialog" });
   const name = el("input", { class: "folder-input", value: folder?.name ?? "", placeholder: "e.g. Product design", maxlength: 80, required: true, "aria-label": "Folder name" });
   const parent = el("select", { class: "folder-input", "aria-label": "Parent folder" }, [
@@ -93,7 +92,7 @@ export function editFolder(folder = null, parentId = null) {
   parent.value = folder?.parentId ?? parentId ?? "";
   const save = el("button", { class: "solid-btn", type: "submit", text: folder ? "Save folder" : "Create folder" });
   const form = el("form", { class: "folder-form" }, [el("label", { text: "Name" }), name, el("label", { text: "Location" }), parent,
-    folder ? el("p", { class: "hint", text: "Members of the parent folder also get access to everything inside it." }) : null,
+    folder && !demo ? el("p", { class: "hint", text: "Members of the parent folder also get access to everything inside it." }) : null,
     save,
   ]);
   form.addEventListener("submit", safe(async (event) => {
@@ -102,7 +101,8 @@ export function editFolder(folder = null, parentId = null) {
     save.disabled = true;
     try {
       if (folder) {
-        await api(`/api/folders/${folder.id}`, { method: "PATCH", body: { name: name.value.trim(), parentId: parent.value || null } });
+        if (demo) await renameFolder(folder.id, name.value.trim(), parent.value || null);
+        else await api(`/api/folders/${folder.id}`, { method: "PATCH", body: { name: name.value.trim(), parentId: parent.value || null } });
         await loadWorkspace();
       } else await createFolder(name.value.trim(), parent.value || null);
       closeModal(box);
@@ -124,12 +124,11 @@ async function newBoardIn(folder) {
 export function folderActions(folder, anchor) {
   openMenu(anchor, [
     { label: "New board here", icon: "plus", run: safe(() => newBoardIn(folder)) },
-    { label: "New notebook here", icon: "notebook", run: () => emit("notebook:new", folder.id) },
     owner() ? { label: "New subfolder", icon: "folder", run: () => editFolder(null, folder.id) } : null,
-    owner() ? { label: "Share folder…", icon: "share", run: safe(() => shareFolder(folder)) } : null,
+    owner() && !demo ? { label: "Share folder…", icon: "share", run: safe(() => shareFolder(folder)) } : null,
     owner() ? { label: "Rename or move…", icon: "edit", run: () => editFolder(folder) } : null,
     owner() ? "-" : null,
-    owner() ? { label: "Delete folder…", icon: "trash", danger: true, run: () => confirmSheet(`Delete “${folder.name}”?`, "Boards and subfolders move to the parent folder. Invitations to this folder are revoked.", async () => { await deleteFolder(folder.id); await loadWorkspace(); }, "Delete folder") } : null,
+    owner() ? { label: "Delete folder…", icon: "trash", danger: true, run: () => confirmSheet(`Delete “${folder.name}”?`, "Boards and subfolders move to the parent folder.", async () => { await deleteFolder(folder.id); await loadWorkspace(); }, "Delete folder") } : null,
   ], { label: `Actions for folder ${folder.name}` });
 }
 
@@ -163,6 +162,7 @@ export function folderTree(boards, boardRow, refresh, sharedOnly = false, filled
       event.preventDefault(); event.stopPropagation(); header.classList.remove("drop");
       const boardId = event.dataTransfer.getData("text/quanta-board"), folderId = event.dataTransfer.getData("text/quanta-folder");
       if (boardId) await moveBoard(boardId, folder.id);
+      else if (folderId && demo) await renameFolder(folderId, undefined, folder.id);
       else if (folderId) await api(`/api/folders/${folderId}`, { method: "PATCH", body: { parentId: folder.id } });
       setPrefs(`folderOpen:${folder.id}`, true);
       await loadWorkspace();

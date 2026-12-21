@@ -1,12 +1,10 @@
 // A writing desk for every file. These aids change the camera and local guides;
 // the existing ink pipeline still owns drawing, history, saves and collaboration.
 import { $, el, emit, on, prefs, setPrefs, toast } from "./core.js";
-import { objectList, state } from "./doc.js";
+import { state } from "./doc.js";
 import { setMode } from "./canvas.js";
 import { inkSettings, isDrawing, setInk } from "./ink.js";
 import { applyView, shellRect, view } from "./view.js";
-import { notebookPages } from "./notes-model.js";
-import { isNotebook } from "../../shared/document-kind.js";
 import { displayInk } from "./theme.js";
 import { nextWritingLine, writingCamera, writingOrigin } from "./writing-model.js";
 
@@ -15,13 +13,11 @@ let open = false, origin = null, returnView = null, followTimer = null;
 let guideKind = prefs("writingGuide", "lines"), spacing = prefs("writingSpacing", 32);
 const toggle = (node, active) => node.setAttribute("aria-pressed", String(active));
 const button = (text, label, action) => el("button", { type: "button", text, title: label, "aria-label": label, onclick: action });
-const pageAt = (point) => notebookPages(objectList()).find((p) => point && point.x >= p.x && point.x <= p.x + p.w && point.y >= p.y && point.y <= p.y + p.h);
 
 function startLine() {
   if (origin) return;
   const box = shellRect();
-  const center = { x: (box.width / 2 - view.x) / view.zoom, y: (box.height * .4 - view.y) / view.zoom };
-  origin = writingOrigin(view, box, isNotebook(state.board) ? pageAt(center) ?? notebookPages(objectList())[0] : null);
+  origin = writingOrigin(view, box, null);
 }
 
 function moveToLine() {
@@ -47,10 +43,7 @@ function setOpen(enabled) {
 function nextLine() {
   if (!state.board || isDrawing()) return;
   startLine();
-  const page = isNotebook(state.board) ? pageAt(origin) : null;
-  if (isNotebook(state.board) && !page) { emit("notes:continue", null); return; }
-  const { next, needsPage } = nextWritingLine(origin, spacing, page);
-  if (needsPage) { emit("notes:continue", page.id); return; }
+  const { next } = nextWritingLine(origin, spacing, null);
   origin = next;
   moveToLine();
   setMode("pen");

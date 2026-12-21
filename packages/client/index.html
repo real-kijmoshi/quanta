@@ -30,12 +30,13 @@
   <link rel="stylesheet" href="styles/study-quiz.css" />
   <link rel="stylesheet" href="styles/paper.css" />
   <link rel="modulepreload" href="src/main.js" />
+  <link rel="stylesheet" href="styles/boards.css" />
 </head>
 <body class="booting">
   <div class="app" id="app">
     <aside class="boards-panel" id="sidebar" aria-label="Boards" aria-hidden="true" inert>
       <div class="boards-head">
-        <span class="side-title">Quanta</span>
+        <span class="side-title">Boards</span>
         <div class="boards-head-actions">
           <button class="panel-close" id="sidebarPinBtn" type="button" title="Pin boards panel" aria-label="Pin boards panel" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v1H7v-1l3-3zM12 13v7"/></svg></button>
           <button class="panel-close" id="sidebarClose" type="button" title="Close boards panel" aria-label="Close boards panel">×</button>
@@ -53,6 +54,14 @@
         <button class="nav-item" type="button" data-board-filter="starred" aria-pressed="false">Starred</button>
         <button class="nav-item" type="button" data-board-filter="shared" aria-pressed="false">Shared</button>
       </nav>
+      <div class="library-tools">
+        <label for="boardSort">Sort by</label>
+        <select id="boardSort" aria-label="Sort boards">
+          <option value="updated">Last edited</option>
+          <option value="name">Name A–Z</option>
+          <option value="reverse">Name Z–A</option>
+        </select>
+      </div>
       <div class="side-list" id="boardList">
         <div class="skeleton" role="status" aria-label="Loading boards"><i></i><i></i><i></i></div>
       </div>

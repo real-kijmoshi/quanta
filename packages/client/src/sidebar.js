@@ -13,7 +13,6 @@ import { setMode } from "./canvas.js";
 import { centerOn, restoreView, view } from "./view.js";
 import { confirmSheet, openNewFile, openPanel } from "./ui.js";
 
-const RECENT_FROM = 12;
 
 let boardFilter = "all";
 let renaming = false;
@@ -92,6 +91,12 @@ export async function switchBoard(id) {
 }
 
 export function mountSidebar() {
+  const sort = $("#boardSort");
+  sort.value = prefs("boardSort", "updated");
+  sort.onchange = () => {
+    setPrefs("boardSort", sort.value);
+    renderSidebar();
+  };
   const panel = $("#sidebar");
   const toggle = $("#sidebarToggle");
   pinned = prefs("boardsPinned", false) === true;
@@ -323,16 +328,15 @@ export function renderSidebar() {
   if (renaming || $("#searchInput").value.trim()) return;
   const focused = list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
   const starred = new Set(prefs("starredBoards", []));
+  const sort = $("#boardSort").value;
+  const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
   const boards = state.workspace.boards
     .filter((row) => boardFilter !== "starred" || starred.has(row.id))
-    .toSorted((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+    .toSorted((a, b) => sort === "updated" ? (b.updatedAt ?? 0) - (a.updatedAt ?? 0)
+      : byName.compare(a.name, b.name) * (sort === "reverse" ? -1 : 1));
   const folders = boardFilter === "starred" ? [] : state.workspace.folders;
   const children = [];
 
-  if (boardFilter === "all" && boards.length >= RECENT_FROM) {
-    const recent = prefs("recentBoards", []).map((id) => boards.find((row) => row.id === id)).filter(Boolean).slice(0, 3);
-    if (recent.length) children.push(label("Recent"), ...recent.map((row) => boardItem(row, "recent-")));
-  }
   // A filter with no matches explains itself instead of listing empty folders.
   const none = !boards.length && (boardFilter === "starred" || !folders.length);
   if (!none) {
@@ -342,7 +346,7 @@ export function renderSidebar() {
     }
     const loose = boards.filter((row) => !row.folderId || !folders.some((f) => f.id === row.folderId));
     if (loose.length && boardFilter !== "shared") {
-      children.push(label(folders.length ? "Other boards" : "Boards"), ...loose.map((row) => boardItem(row)));
+      children.push(label(folders.length ? "Outside folders" : "Boards"), ...loose.map((row) => boardItem(row)));
     }
   }
   if (!children.length) children.push(emptyFor(boardFilter));
