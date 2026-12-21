@@ -15,16 +15,16 @@
 
 Quanta is a whiteboard for maths, physics, and code that you run yourself. Write by hand, typeset equations, plot functions, run code, and work together on an infinite canvas, with boards saved as plain JSON files on your disk.
 
-## 1.0.0-beta.4
+## 1.0.0
 
-**[Download beta 4](https://github.com/real-kijmoshi/quanta/releases/tag/1.0.0-beta.4)**
+**[Download Quanta 1.0.0](https://github.com/real-kijmoshi/quanta/releases/tag/v1.0.0)**
 
 | Edition | Storage | Start here |
 | --- | --- | --- |
 | Static P2P | Local to each browser | [Host the site and configure sharing](apps/web/README.md) |
 | Self-hosted | JSON files on your server | [Run the Rust binary](docs/SELF_HOSTING.md) |
 
-Install the beta on macOS or Linux x64
+Install Quanta on macOS or Linux x64
 
 ```sh
 curl -fsSL https://quanta.kijmoshi.xyz/install.sh | sh
@@ -38,7 +38,7 @@ irm https://quanta.kijmoshi.xyz/install.ps1 | iex
 
 Run `quanta` to open a local workspace.
 
-Build the self-hosted beta from the checkout with a current Rust toolchain. The download links below follow the stable channel. Back up your boards before trying the beta.
+Build from source with a current Rust toolchain. Back up your boards before upgrading.
 
 ```sh
 cargo build --locked --release
@@ -51,32 +51,6 @@ On Windows, run `target\release\quanta.exe`. The browser opens on the local boar
 - **Study** from the board menu. Paste one question and answer per line separated by a tab or `::`. Take a quiz, download an offline deck, or turn an indented outline into a mind map.
 - **Teach me** keeps the assistant’s hints in chat. Choose **Edit board** to allow changes.
 - **People** lets you jump to a peer once with **Join** or stay with their view using **Follow**.
-
-## Install the stable version
-
-Quanta is one executable with the web app inside it. The installer checks the SHA-256 checksum, installs the program, adds `quanta` to your PATH, and starts it.
-
-macOS and Linux:
-
-```sh
-curl -fsSL https://github.com/real-kijmoshi/quanta/releases/latest/download/install.sh | sh
-```
-
-Windows (PowerShell):
-
-```powershell
-irm https://github.com/real-kijmoshi/quanta/releases/latest/download/install.ps1 | iex
-```
-
-Open `http://localhost:4173`. Start it again with `quanta`, update with `quanta update`, and remove the app with `quanta uninstall`. Your boards, settings, and backups are kept.
-
-<details>
-<summary>Other ways to install</summary>
-
-- **Docker:** `ghcr.io/real-kijmoshi/quanta` runs in hosted accounts mode. See the [self-hosting guide](docs/SELF_HOSTING.md).
-- **From source:** `cargo build --release` builds `target/release/quanta`. See [Development](#development).
-
-</details>
 
 ## Share a board with someone far away
 
@@ -117,7 +91,7 @@ In hosted mode, invite people by email to a folder and choose whether they can e
 | `quanta -p N -d DIR --foreground --no-open` | Choose a port or data folder, run in this terminal, or skip opening a browser. |
 | `quanta stop` / `restart` / `status` / `open` / `logs [-f]` | Manage the background workspace. |
 | `quanta config [mode\|open\|port\|autoupdate]` | Show or change saved defaults. |
-| `quanta update [--check] [--force]` | Install the latest release and keep your boards. Plain `quanta` also checks on start unless autoupdate is off. |
+| `quanta update --check` | Check for updates. Rerun the platform installer to upgrade to 1.0.0. |
 | `quanta backup [dir]` / `backup --verify <dir>` | Save a verified copy of your boards, or check one. |
 | `quanta doctor` | Check the install, data folder, cloudflared, and optional tools: Node.js, Python, Claude CLI, Codex CLI, and Ollama. |
 | `quanta setup [--directory PATH] [--domain DOMAIN --email EMAIL --yes]` | Set up a Linux server with accounts and HTTPS. |
@@ -168,13 +142,7 @@ They can list, search, read, and create boards; add, change, move, connect, and 
 
 ## Always-on hosting
 
-Run this on a Debian or Ubuntu VPS with your domain pointing at it:
-
-```sh
-curl -fsSL https://github.com/real-kijmoshi/quanta/releases/latest/download/setup-server.sh | bash
-```
-
-The wizard asks for your domain and owner email, installs Docker if needed, pulls the published image, and starts your workspace with automatic HTTPS. No source checkout is needed. If Quanta is already installed, run `quanta setup` instead. Server administration may ask for your system password.
+Install the Linux x64 binary and configure hosted mode behind an HTTPS reverse proxy.
 
 Hosted mode adds personal accounts, persistent sessions, email-bound folder invitations with edit or view roles, and membership across folders. Invitations are copied and sent manually; the app does not send email. The [self-hosting guide](docs/SELF_HOSTING.md) covers setup, updates, backups, and password recovery.
 

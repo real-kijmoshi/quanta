@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0
+
+- Start with one blank board and organize boards in sortable folders across both editions.
+- Share browser boards peer to peer and keep working offline.
+- Install the native app on Windows x64, macOS or Linux x64. Static site and relay packages are available separately.
+
 ## 1.0.0-beta.4
 
 - Ship the same offline P2P app on GitHub Pages and in the static download.

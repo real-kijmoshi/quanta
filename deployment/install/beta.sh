@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
-version=1.0.0-beta.4
-base=https://github.com/real-kijmoshi/quanta/releases/download/$version
+version=1.0.0
+base=https://github.com/real-kijmoshi/quanta/releases/download/v$version
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) asset=Quanta-$version-Linux-x86_64.tar.gz ;;
   Darwin-arm64|Darwin-x86_64) asset=Quanta-$version-macOS.zip ;;

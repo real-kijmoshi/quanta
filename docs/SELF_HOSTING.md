@@ -6,19 +6,36 @@ from **one Quanta executable**, suitable for a small team. It is not a multi-ten
 service or a horizontally scaled cluster. Boards, accounts, and sessions use
 persistent JSON files; the workspace lock prevents two processes writing them.
 
-The executable embeds the web app. The Docker image contains that executable and
-the installed binary runs it directly, so the server host does not need Node.js.
+## Native 1.0.0 deployment
 
-## Deploy
+Install with `curl -fsSL https://quanta.kijmoshi.xyz/install.sh | sh` on Linux x64.
+Run `~/.local/bin/quanta --foreground --no-ui` under a dedicated service account. Set `QUANTA_DATA` to a
+persistent writable directory and keep the following settings in a private service
+environment file. Set `QUANTA_ADMIN_EMAIL` and `QUANTA_ADMIN_PASSWORD` for the
+first owner before starting the service.
 
-For beta 4, extract the self-hosted archive and run `./quanta` locally. For a server, use `./quanta setup` and review the plan before applying it. The download command below tracks the stable release.
+```ini
+HOST=127.0.0.1
+PORT=4173
+QUANTA_AUTH=1
+QUANTA_PUBLIC_URL=https://boards.example.com
+```
+
+Replace the example origin with your domain. Configure an HTTPS reverse proxy
+with WebSocket support to forward to 127.0.0.1:4173. Back up the data directory
+before upgrades. Stop the service, rerun the installer and restart the service.
+
+## Legacy Docker deployment
+
+The remaining Docker instructions use the separately published container image.
+The 1.0.0 release only ships native server binaries.
 
 On a Debian or Ubuntu VPS, point your domain's DNS A record at the server (and
 AAAA only if IPv6 works). Allow inbound TCP 80 and 443; UDP 443 is optional for
 HTTP/3. Then run:
 
 ```sh
-curl -fsSL https://github.com/real-kijmoshi/quanta/releases/latest/download/setup-server.sh | bash
+curl -fsSL https://raw.githubusercontent.com/real-kijmoshi/quanta/v1.0.0/deployment/server/install.sh | bash
 ```
 
 Already have the Quanta command installed? Run `quanta setup` on the server.

@@ -2,7 +2,7 @@
 # Package a native build without touching the user's existing installation.
 set -euo pipefail
 version=$(node -p "require('./package.json').version")
-[[ "$version" =~ ^1\.0\.0-beta\.[0-9]+$ ]]
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]
 os=${RUNNER_OS:-$(uname -s)}
 arch=${RUNNER_ARCH:-$(uname -m)}
 bin=${1:-target/release/quanta}
@@ -22,7 +22,7 @@ case "$os" in
 <key>CFBundleIdentifier</key><string>io.github.real-kijmoshi.quanta</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>${version%-*}</string>
-<key>CFBundleVersion</key><string>${version##*.}</string>
+<key>CFBundleVersion</key><string>${version%-*}</string>
 </dict></plist>
 PLIST
     plutil -lint "$app/Contents/Info.plist"

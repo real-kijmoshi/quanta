@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
-$version = '1.0.0-beta.4'
-$base = "https://github.com/real-kijmoshi/quanta/releases/download/$version"
+$version = '1.0.0'
+$base = "https://github.com/real-kijmoshi/quanta/releases/download/v$version"
 $bin = Join-Path $env:LOCALAPPDATA 'Quanta\bin'
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
 $temp = Join-Path $bin ("quanta-" + [guid]::NewGuid() + ".exe")

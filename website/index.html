@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quanta — Open-source whiteboard for maths, physics and code</title>
 <meta name="description" content="Quanta is an open-source collaborative whiteboard for maths, physics and code: handwriting, live math, plots, runnable Python and JavaScript, and real-time sharing. Runs on your own machine.">
-<meta name="keywords" content="whiteboard, online whiteboard, open source whiteboard, collaborative whiteboard, math whiteboard, physics notes, handwriting, notebook, self-hosted, GoodNotes alternative, Miro alternative">
+<meta name="keywords" content="whiteboard, online whiteboard, open source whiteboard, collaborative whiteboard, math whiteboard, physics notes, handwriting, boards, self-hosted, GoodNotes alternative, Miro alternative">
 <meta name="theme-color" content="#252824">
 <link rel="canonical" href="https://quanta.kijmoshi.xyz/">
 <meta name="twitter:card" content="summary_large_image">
@@ -229,7 +229,7 @@ h2 { font-size: clamp(32px, 4.4vw, 54px); line-height: 1.05; letter-spacing: -.0
 .team .note a { color: var(--olive); }
 .team .note code { color: var(--ink); }
 
-/* p2p beta callout */
+/* p2p callout */
 .team.p2p p:not(.kicker) { max-width: 44em; }
 .p2p .btn.primary { background: var(--ink); color: var(--citron); box-shadow: none; }
 .p2p .btn.primary:hover { background: #000; }
@@ -323,9 +323,9 @@ footer a:hover { color: var(--ink); text-decoration: underline; }
         <p class="lead"><strong>Sketch, solve and draw together.</strong> Keep boards in your browser and invite a friend over WebRTC. For shared storage, Python and tutoring, run Quanta on your own server.</p>
         <div class="cta">
           <a class="btn primary" href="app/"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.52.85l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 7 4.5Z"/></svg>Open a board</a>
-          <a class="btn ghost" href="https://github.com/real-kijmoshi/quanta/releases/tag/1.0.0-beta.4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>Get the self-hosted beta</a>
+          <a class="btn ghost" href="https://github.com/real-kijmoshi/quanta/releases/tag/v1.0.0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>Get the self-hosted app</a>
         </div>
-        <ul class="facts"><li>1.0.0-beta.4</li><li>Offline drawing</li><li>Export to JSON</li></ul>
+        <ul class="facts"><li>v1.0.0</li><li>Offline drawing</li><li>Export to JSON</li></ul>
       </div>
 
       <div class="stage" aria-label="Interactive preview of Quanta cards. Edit the maths, move the slider, run the code, or drag a card.">
@@ -384,14 +384,14 @@ np.trapz(x**<span class="n">2</span>, x)</pre>
 <main class="wrap">
   <section id="p2p">
     <div class="team p2p reveal">
-      <p class="kicker">Beta 4 · peer to peer</p>
+      <p class="kicker">Quanta 1.0 · peer to peer</p>
       <h3>Draw together, nothing to install</h3>
       <p>Open the app and start a board. It is saved on your device. Open Share and send an invite link to draw together. A small relay only introduces you; it never sees your board. Someone has to keep the board open so a newcomer can receive it.</p>
       <div class="cta">
         <a class="btn primary" href="app/">Open the app</a>
-        <a class="btn ghost" href="https://github.com/real-kijmoshi/quanta/blob/1.0.0-beta.4/apps/web/docs/P2P.md">Read the P2P guide</a>
+        <a class="btn ghost" href="https://github.com/real-kijmoshi/quanta/blob/v1.0.0/apps/web/docs/P2P.md">Read the P2P guide</a>
       </div>
-      <p class="note">A beta: up to 16 people, no host Python or AI, and some networks block direct connections. Browsers can remove stored data, so export boards you want to keep.</p>
+      <p class="note">Up to 16 people, no host Python or AI, and some networks block direct connections. Browsers can remove stored data, so export boards you want to keep.</p>
     </div>
   </section>
 
@@ -426,8 +426,8 @@ np.trapz(x**<span class="n">2</span>, x)</pre>
       </div>
       <div class="tile t-e reveal" style="--d:160ms">
         <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4zM18 7h1v13M9 9h5M9 13h5"/></svg></div>
-        <h3>Notebooks &amp; PDFs</h3>
-        <p>A4 pages in seven paper styles, PDF import you can write on, search, flashcards and printing.</p>
+        <h3>Boards &amp; folders</h3>
+        <p>Start with a blank board. Group boards into folders and sort them to find your work.</p>
       </div>
       <div class="tile t-f reveal">
         <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg></div>
@@ -448,29 +448,21 @@ np.trapz(x**<span class="n">2</span>, x)</pre>
     <div class="install reveal">
       <p class="kicker">Get started</p>
       <h2>Up and running in a minute</h2>
-      <p class="sub">Beta 4 runs as a single executable. The installers verify the download before installing it.</p>
+      <p class="sub">Quanta 1.0 runs as a single executable. The installers verify the download before installing it.</p>
       <div class="tabs" role="tablist" aria-label="Install method">
         <button role="tab" id="t-unix" aria-controls="unix" aria-selected="true" data-tab="unix">macOS / Linux</button>
         <button role="tab" id="t-win" aria-controls="win" aria-selected="false" tabindex="-1" data-tab="win">Windows</button>
-        <button role="tab" id="t-docker" aria-controls="docker" aria-selected="false" tabindex="-1" data-tab="docker">Docker</button>
-        <button role="tab" id="t-npm" aria-controls="npm" aria-selected="false" tabindex="-1" data-tab="npm">npm</button>
         <button role="tab" id="t-src" aria-controls="src" aria-selected="false" tabindex="-1" data-tab="src">From source</button>
       </div>
       <div class="panel" id="unix" role="tabpanel" aria-labelledby="t-unix"><div class="term"><div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div><div class="code" data-copy>curl -fsSL https://quanta.kijmoshi.xyz/install.sh | sh</div></div>
         <p class="note">macOS on Apple silicon or Intel, and Linux x64. Installs to <code>~/.local/bin/quanta</code>.</p></div>
       <div class="panel" id="win" role="tabpanel" aria-labelledby="t-win" hidden><div class="term"><div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div><div class="code" data-copy>irm https://quanta.kijmoshi.xyz/install.ps1 | iex</div></div>
         <p class="note">Windows x64. Run in PowerShell to install for your account.</p></div>
-      <div class="panel" id="docker" role="tabpanel" aria-labelledby="t-docker" hidden><div class="term"><div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div><div class="code" data-copy>docker run -d --name quanta -p 127.0.0.1:4173:4173 -v quanta-data:/data \
-  -e QUANTA_AUTH=1 -e QUANTA_PUBLIC_URL=http://localhost:4173 \
-  -e QUANTA_ADMIN_EMAIL=you@example.com -e QUANTA_ADMIN_PASSWORD=choose-a-long-password \
-  ghcr.io/real-kijmoshi/quanta:latest</div></div>
-        <p class="note">Containers run in account mode: open <code>http://localhost:4173</code> and sign in with that email and password. For an HTTPS team server on a real domain, see Run it for a team below.</p></div>
-      <div class="panel" id="npm" role="tabpanel" aria-labelledby="t-npm" hidden><div class="term"><div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div><div class="code" data-copy>npm install -g https://github.com/real-kijmoshi/quanta/releases/latest/download/quanta.tgz</div></div></div>
-      <div class="panel" id="src" role="tabpanel" aria-labelledby="t-src" hidden><div class="term"><div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div><div class="code plain" data-copy>git clone --branch 1.0.0-beta.4 https://github.com/real-kijmoshi/quanta.git
+      <div class="panel" id="src" role="tabpanel" aria-labelledby="t-src" hidden><div class="term"><div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div><div class="code plain" data-copy>git clone --branch v1.0.0 https://github.com/real-kijmoshi/quanta.git
 cd quanta
 cargo build --locked --release
 ./target/release/quanta</div></div></div>
-      <p class="note">Run <code>quanta</code> to open your workspace. Docker and npm commands use the stable channel.</p>
+      <p class="note">Run <code>quanta</code> to open your workspace.</p>
     </div>
   </section>
 
@@ -486,7 +478,7 @@ cargo build --locked --release
           <div class="cmd"><code>quanta --share</code><span>Let other devices on your network join (needs a folder invitation)</span></div>
           <div class="cmd"><code>quanta config mode tunnel</code><span>Make the tunnel the default for plain <code>quanta</code></span></div>
           <div class="cmd"><code>quanta status · stop · logs</code><span>See the links, stop it, or read its log</span></div>
-          <div class="cmd"><code>quanta update</code><span>Install the latest release; your boards are kept</span></div>
+          <div class="cmd"><code>quanta update --check</code><span>Check for updates. Rerun the installer to upgrade</span></div>
           <div class="cmd"><code>quanta backup</code><span>Save a verified copy of your boards</span></div>
           <div class="cmd"><code>quanta doctor</code><span>Check Node.js, data folder and optional tools</span></div>
           <div class="cmd"><code>quanta --port 8080 --data ~/boards</code><span>Choose the port and where boards are stored</span></div>
@@ -496,11 +488,7 @@ cargo build --locked --release
       <div class="team reveal" id="team" style="--d:100ms">
         <p class="kicker">Always on</p>
         <h3>Run it for a team</h3>
-        <p>On a Debian or Ubuntu server, the setup wizard installs Docker if needed and starts your workspace with HTTPS and an owner account. No Node.js installation or source checkout needed.</p>
-        <p class="note">First, point your domain’s DNS A record at the server and allow inbound TCP ports 80 and 443. Then run this command in a terminal on the server:</p>
-        <div class="term"><div class="code plain" data-copy>curl -fsSL https://github.com/real-kijmoshi/quanta/releases/latest/download/setup-server.sh | bash</div></div>
-        <p class="note" style="margin-top:14px">Already have the Quanta command installed on the server? Run <code>quanta setup</code> instead. Enter your domain and owner email, then confirm the deployment plan.</p>
-        <p class="note">Open the workspace URL printed by the wizard and sign in with the temporary password. Change it in Workspace settings, then invite teammates to a folder.</p>
+        <p>Install Quanta on a Linux x64 server. Enable hosted accounts and configure HTTPS before inviting teammates.</p>
         <p class="note">For backups, updates and password recovery, see the <a href="https://github.com/real-kijmoshi/quanta/blob/main/docs/SELF_HOSTING.md">self-hosting guide</a>.</p>
       </div>
     </div>
@@ -513,7 +501,7 @@ cargo build --locked --release
       <details><summary>Do I need an account or internet?</summary><p>No. Local mode has no accounts and works offline. Only cloud AI providers, the Cloudflare tunnel and on-demand Pyodide packages need a connection.</p></details>
       <details><summary>Where are my boards stored?</summary><p>As plain JSON in <code>~/.quanta/data</code>. Run <code>quanta backup</code> for a verified copy.</p></details>
       <details><summary>Is it safe to run other people's code?</summary><p>Guests run Python in their own browser via Pyodide, and JavaScript in a browser worker. Host Python, AI and MCP are owner-only.</p></details>
-      <details><summary>Does it work on an iPad?</summary><p>Yes. Pressure, barrel-button erase and palm rejection work where the browser exposes them, and the optional Notes beta is built for PC and iPad.</p></details>
+      <details><summary>Does it work on an iPad?</summary><p>Yes. Pressure, barrel-button erase and palm rejection work where the browser exposes them.</p></details>
     </div>
   </section>
 
@@ -579,7 +567,6 @@ tabs.forEach((tab, i) => {
 /* open the install tab that matches this device */
 const platform = (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent).toLowerCase();
 if (platform.includes('win')) select($('#t-win'));
-else if (/iphone|ipad|android/.test(navigator.userAgent.toLowerCase())) select($('#t-docker'));
 
 /* copy buttons: the async clipboard API is missing on http:// and file:// pages
    and can be denied, so fall back to a hidden textarea + execCommand */

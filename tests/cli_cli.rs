@@ -57,8 +57,8 @@ fn version_help_and_usage_errors() {
     let home = TempHome::new("usage");
     let version = run(&home, &["--version"], &[]);
     assert!(version.status.success());
-    assert_eq!(text(&version.stdout).trim(), "1.0.0-beta.4");
-    assert_eq!(text(&run(&home, &["-v"], &[]).stdout).trim(), "1.0.0-beta.4");
+    assert_eq!(text(&version.stdout).trim(), "1.0.0");
+    assert_eq!(text(&run(&home, &["-v"], &[]).stdout).trim(), "1.0.0");
 
     let help = text(&run(&home, &["--help"], &[]).stdout);
     assert!(help.contains("Usage: quanta"));
@@ -186,7 +186,7 @@ fn doctor_lists_checks() {
     let doctor = run(&home, &["doctor"], &[]);
     assert!(doctor.status.success());
     let out = text(&doctor.stdout);
-    assert!(out.contains("Quanta      1.0.0-beta.4"));
+    assert!(out.contains("Quanta      1.0.0"));
     assert!(out.contains("Node.js"));
     assert!(out.contains("Data"));
     assert!(out.contains("cloudflared"));

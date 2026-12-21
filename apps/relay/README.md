@@ -3,7 +3,7 @@
 Introduces the people in a peer-to-peer room to each other so their browsers can open WebRTC
 connections. It forwards only encrypted connection setup, keeps rooms in memory, writes nothing
 to disk and never sees a board. The wire protocol is section 2 of
-[`docs/P2P_PROTOCOL.md`](https://github.com/real-kijmoshi/quanta/blob/1.0.0-beta.4/apps/web/docs/P2P_PROTOCOL.md).
+[`docs/P2P_PROTOCOL.md`](https://github.com/real-kijmoshi/quanta/blob/v1.0.0/apps/web/docs/P2P_PROTOCOL.md).
 
 - WebSocket: `/signal?room=<roomId>&peer=<peerId>`
 - Health check: `GET /health` returns `{"ok":true,"rooms":0,"peers":0}`
