@@ -5,7 +5,7 @@ import { $, app, el, emit, on, prefs, setPrefs } from "./core.js";
 
 // Separators go where neighbouring tools belong to different groups.
 const GROUPS = { select: 0, hand: 0, pen: 1, highlighter: 1, eraser: 1, lasso: 1, note: 2, text: 2, shape: 2, arrow: 2, frame: 2, portal: 2, window: 2, math: 3, plot: 3, code: 3, comment: 4, lock: 5 };
-const DEFAULT_HIDDEN = ["portal", "window"];
+const DEFAULT_HIDDEN = ["portal", "window", "code", "plot", "frame", "comment", "lock"];
 // Phones keep their own layout: the everyday tools on the bar, the rest under More.
 const phone = globalThis.matchMedia?.("(max-width: 760px)");
 const PHONE_BAR = ["select", "hand", "pen", "highlighter", "eraser", "note", "text"];

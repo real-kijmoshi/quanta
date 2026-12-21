@@ -588,7 +588,7 @@ async function handleApi(req, res, url) {
     res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" });
     const write = (payload) => { if (!res.destroyed) res.write(`${JSON.stringify(payload)}\n`); };
     try {
-      await ai.chat({ boardId: body.boardId, messages: body.messages ?? [], provider: body.provider, model: body.model, ...assistantContext(req, access), signal: controller.signal, write });
+      await ai.chat({ tutor: body.tutor === true, boardId: body.boardId, messages: body.messages ?? [], provider: body.provider, model: body.model, ...assistantContext(req, access), signal: controller.signal, write });
     } catch (error) {
       write({ type: "error", error: error.message });
     }

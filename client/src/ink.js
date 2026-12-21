@@ -57,8 +57,37 @@ const DEFAULTS = {
 // Phones rarely have a stylus, so there a finger draws unless the person chose
 // otherwise; a stylus still turns finger drawing off once it is used.
 const phone = Boolean(globalThis.matchMedia?.("(pointer: coarse)").matches && globalThis.screen && Math.min(screen.width, screen.height) < 600);
-const saved = prefs("ink2", {});
-export const inkSettings = { ...DEFAULTS, ...saved, ...(saved.fingerDrawsChosen ? {} : { fingerDraws: phone }) };
+export const inkSettings = { ...DEFAULTS, fingerDraws: phone };
+let recentInks = [];
+export const recentInkKey = ({ tool, color, size, style }) =>
+  [tool, color, size, tool === "pen" ? style : ""].join(":");
+
+export function currentInkPreset(tool) {
+  return tool === "highlighter"
+    ? { tool, color: inkSettings.highlightColor, size: inkSettings.highlightSize }
+    : { tool, color: inkSettings.color, size: inkSettings.size, style: inkSettings.style };
+}
+
+export function recentInkPresets() {
+  const presets = [...recentInks, currentInkPreset("pen"), currentInkPreset("highlighter")];
+  return [...new Map(presets.map(preset => [recentInkKey(preset), preset])).values()].slice(0, 3);
+}
+
+export function applyInkPreset({ tool, color, size, style }) {
+  setInk(tool === "highlighter" ? { highlightColor: color, highlightSize: size } : { color, size, style });
+}
+
+function rememberInk({ tool, color, size, style }) {
+  const preset = tool === "highlighter" ? { tool, color, size } : { tool, color, size, style };
+  const key = recentInkKey(preset);
+  if (recentInks.length && recentInkKey(recentInks[0]) === key) return;
+  const previous = recentInks.findIndex(ink => recentInkKey(ink) === key);
+  if (previous >= 0) recentInks.splice(previous, 1);
+  recentInks.unshift(preset);
+  recentInks.length = Math.min(3, recentInks.length);
+  setPrefs("recent-ink", recentInks);
+  emit("ink:recent");
+}
 
 const layers = { hl: null, pen: null, live: null };
 const ctx = { hl: null, pen: null, live: null };
@@ -77,6 +106,10 @@ let hidden = new Set(); // strokes drawn on the live layer while being moved
 const peerInk = new Map(); // peerId -> { stroke, at }
 
 export function mountInk() {
+  const saved = prefs("ink2", {}) ?? {};
+  Object.assign(inkSettings, saved, saved.fingerDrawsChosen ? {} : { fingerDraws: phone });
+  const savedRecentInks = prefs("recent-ink", []);
+  if (Array.isArray(savedRecentInks)) recentInks = savedRecentInks;
   layers.hl = $("#inkHighlight");
   layers.pen = $("#inkCanvas");
   layers.live = $("#inkLive");
@@ -408,6 +441,7 @@ export function endStroke() {
     // Round coordinates so boards stay compact on disk and on the wire.
     stroke.points = stroke.points.map(([x, y, p]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round((p ?? 0.5) * 100) / 100]);
     addStroke(stroke);
+    rememberInk(stroke);
   }
   sendPresence({ inkStroke: null }, { urgent: true });
   scheduleRedraw();

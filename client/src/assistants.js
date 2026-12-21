@@ -76,7 +76,7 @@ export function assistantSettings() {
   function render(data) {
     root.replaceChildren(
       el("h3", { text: "Your assistants" }),
-      el("p", { class: "hint", text: "Use your own API key for the assistant panel. Keys are encrypted on the server and only used for your requests." }),
+      el("p", { class: "hint", text: "Use your own API key for Tutor and Board assistant. Keys are encrypted on the server and only used for your requests." }),
       ...data.providers.map((provider) => providerRow(data, provider)),
       ...tokenSection(data),
     );

@@ -1,0 +1,51 @@
+/* Paper's screen surfaces and guides. The board keeps its saved ink and fills. */
+@media screen {
+  :root:not([data-theme="studio"]) {
+    --board-sheet: #fffdf6;
+  }
+
+  :root:not([data-theme="studio"]) :is(.toolbar, .ink-bar, .zoom-bar, .obj-toolbar) {
+    border-color: var(--line-strong);
+  }
+
+  :root:not([data-theme="studio"]) .toolbar .tool.active {
+    background: var(--blue-wash);
+    color: var(--blue-dark);
+    box-shadow: inset 0 0 0 1px var(--blue);
+  }
+
+  :root:not([data-theme="studio"]) .canvas-shell:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: -2px;
+  }
+
+  :root:not([data-theme="studio"]) .notes-mode .canvas-shell {
+    background-color: var(--canvas-paper);
+  }
+
+  :root:not([data-theme="studio"]) .obj-frame.page {
+    background-color: var(--board-sheet);
+  }
+
+  :root:not([data-theme="studio"]) .marquee {
+    background: color-mix(in srgb, var(--blue) 10%, transparent);
+  }
+
+  :root:not([data-theme="studio"]) .writing-guides {
+    background-image: linear-gradient(var(--paper-grid) 1px, transparent 1px);
+  }
+
+  :root:not([data-theme="studio"]) .writing-guides[data-guide="grid"] {
+    background-image:
+      linear-gradient(var(--paper-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--paper-grid) 1px, transparent 1px);
+  }
+
+  :root:not([data-theme="studio"]) .writing-baseline {
+    background-color: var(--paper-grid-major);
+  }
+
+  :root:not([data-theme="studio"]) .writing-margin {
+    background-color: var(--paper-margin);
+  }
+}

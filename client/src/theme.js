@@ -13,7 +13,7 @@ export const THEMES = [
 
 // Read before first paint by the inline script in index.html; keep in step.
 const KEY = "quanta:theme";
-const META = { paper: "#f8f9f3", studio: "#232422" };
+const META = { paper: "#fcfaf4", studio: "#232422" };
 const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
 
 export function themeChoice() {

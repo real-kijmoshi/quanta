@@ -15,33 +15,33 @@
   --brand-ink: #252824;
   --brand-citron: #e4ed87;
   --brand-citron-hover: #d5e26c;
-  --brand-wash: #f0f3d9;
-  --brand-olive: #535c24;
+  --brand-wash: #ebefd9;
+  --brand-olive: #43531f;
 
   /* Text: all three pass 4.5:1 on every surface below. */
-  --ink: #202225;
-  --muted: #545a62;
-  --faint: #656b72;
+  --ink: #252b24;
+  --muted: #465147;
+  --faint: #566257;
 
   /* Surfaces */
-  --canvas-paper: #f2f2f2;
-  --paper: #f7f8fa;
-  --chrome: #fbfbf9;
-  --sidebar: #f7f8f2;
-  --white: #fff;
+  --canvas-paper: #eeeade;
+  --paper: #f8f5ec;
+  --chrome: #fcfaf4;
+  --sidebar: #f3f0e5;
+  --white: #fffdf7;
   --surface: var(--white);
-  --sunken: #f1f2ee;
-  --hover: #edeee9;
-  --line: #dfe1dc;
-  --line-soft: #ebece7;
-  --line-strong: #b9beb1;
-  --float: rgba(255, 255, 255, .985);
+  --sunken: #eeeadd;
+  --hover: #e9e5d8;
+  --line: #d2cdbd;
+  --line-soft: #e5e0d3;
+  --line-strong: #807e6b;
+  --float: #fffdf7;
   --scrim: rgba(22, 25, 32, .42);
 
   /* Selection and focus (matches the canvas) */
-  --blue: #5261d6;
-  --blue-dark: #3a46b8;
-  --blue-wash: #eef0fe;
+  --blue: #365e79;
+  --blue-dark: #25485f;
+  --blue-wash: #e3edf2;
 
   /* Actions */
   --primary: var(--brand-citron);
@@ -65,12 +65,12 @@
 
   --code-bg: #202225;
   --code-ink: #fff;
-  --scrollbar: #c4c7c0;
+  --scrollbar: #a7a291;
 
   /* Previews of paper and board backgrounds */
-  --preview-line: #d9dce3;
-  --preview-rule: #c8d6ee;
-  --preview-dot: #b9c0cc;
+  --preview-line: #c7d1d0;
+  --preview-rule: #b9c9d2;
+  --preview-dot: #aab9ba;
 
   /* Type */
   --font: Manrope, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -115,14 +115,14 @@
   --note-ink: #2f2a14;
   --shape-fill: #ffffff;
   --shape-stroke: #c9ccc6;
-  --grid-dot: #d3d3d3;
-  --grid-line: rgba(80, 92, 110, .08);
-  --grid-major: rgba(80, 92, 110, .15);
-  --grid-rule: rgba(70, 110, 180, .13);
-  --paper-rule: rgba(70, 120, 200, .22);
-  --paper-margin: rgba(220, 70, 70, .35);
-  --paper-grid: rgba(60, 90, 140, .12);
-  --paper-grid-major: rgba(60, 90, 140, .24);
+  --grid-dot: #c6c1b2;
+  --grid-line: rgba(83, 91, 83, .11);
+  --grid-major: rgba(83, 91, 83, .19);
+  --grid-rule: rgba(54, 94, 121, .16);
+  --paper-rule: rgba(54, 94, 121, .2);
+  --paper-margin: rgba(163, 72, 60, .28);
+  --paper-grid: rgba(54, 94, 121, .13);
+  --paper-grid-major: rgba(54, 94, 121, .25);
   --hl-keyword: #a626a4;
   --hl-string: #2f8a3b;
   --hl-number: #b45d00;

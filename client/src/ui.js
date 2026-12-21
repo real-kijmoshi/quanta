@@ -52,8 +52,10 @@ import {
   updateObject,
 } from "./doc.js";
 import {
+  applyInkPreset,
   clearAllInk,
   clearInkSelection,
+  currentInkPreset,
   deleteInkSelection,
   duplicateInkSelection,
   HIGHLIGHT_COLORS,
@@ -61,6 +63,8 @@ import {
   inkSelection,
   selectInk,
   inkSettings,
+  recentInkKey,
+  recentInkPresets,
   setInk,
 } from "./ink.js";
 import { canNavigateView, navigateView, rememberView, openSavedViews, savedViews, visitView } from "./saved-views.js";
@@ -82,7 +86,7 @@ import { openDefaultBoard } from "./screens.js";
 import { folderPicker } from "./folders.js";
 
 export { switchBoard };
-import { centerOn, contentBounds, viewportWorldRect, fitBoard, fitRect, screenToWorld, setZoom, shellRect, view, zoomBy } from "./view.js";
+import { centerOn, followView, contentBounds, viewportWorldRect, fitBoard, fitRect, screenToWorld, setZoom, shellRect, view, zoomBy } from "./view.js";
 
 const TOOL_KEYS = {
   v: "select",
@@ -172,6 +176,7 @@ export function mountUi() {
   on("ink:settings", () => {
     if (!updatingInkInput) renderInkBar();
   });
+  on("ink:recent", renderInkBar);
   document.addEventListener("pointerdown", event => {
     if ($("#inkBar").classList.contains("expanded") && !event.target.closest("#inkBar")) expandInkOptions(false);
   });
@@ -225,7 +230,7 @@ function mountTopbar() {
   $("#helpBtn").addEventListener("click", () => toggleOverlay("helpOverlay"));
   for (const button of $$("#moreMenu [data-command]")) {
     const command = COMMANDS.find(item => item.id === button.dataset.command);
-    if (command?.icon && !button.closest(".menu-fit")) button.prepend(icon(command.icon));
+    if (command?.icon) button.prepend(icon(command.icon));
   }
   const menuButtons = () => $$("#moreMenu button:not(:disabled)").filter(button => button.getClientRects().length);
   $("#moreBtn").addEventListener("click", (event) => {
@@ -401,7 +406,7 @@ export function toggleFollow(id) {
   emit("follow", app.following);
   const peer = app.peers.get(id);
   if (app.following && peer?.view) {
-    import("./view.js").then(({ followView }) => followView(peer.view));
+    followView(peer.view);
   }
 }
 
@@ -549,6 +554,33 @@ function segmented(options, current, onPick) {
 const inkName = (color) => ["Black", "Blue", "Red", "Green", "Purple", "Orange", "Teal", "Pink"][INK_COLORS.indexOf(color)] ?? "Custom";
 const highlightName = (color) => ["Yellow", "Green", "Blue", "Pink", "Orange"][HIGHLIGHT_COLORS.indexOf(color)] ?? "Custom";
 
+function inkQuickTools() {
+  const activeKey = recentInkKey(currentInkPreset(app.mode));
+  const buttons = recentInkPresets().map(preset => {
+    const marker = preset.tool === "highlighter";
+    const colorName = (marker ? highlightName : inkName)(preset.color);
+    const penName = { fountain: "fountain pen", brush: "brush" }[preset.style] ?? "pen";
+    const label = `${colorName} ${marker ? "highlighter" : penName}, ${preset.size} px`;
+    const key = recentInkKey(preset);
+    return el("button", {
+      class: "ink-quick", type: "button", title: label, "aria-label": label,
+      dataset: { quickInk: key },
+      "aria-pressed": String(app.mode === preset.tool && activeKey === key),
+      style: `--quick-ink:${marker ? preset.color : displayInk(preset.color)}`,
+      onclick: () => {
+        applyInkPreset(preset);
+        if (app.mode !== preset.tool) setMode(preset.tool);
+      },
+    }, [$(`#toolbar [data-tool="${marker ? "highlighter" : "pen"}"] svg`).cloneNode(true)]);
+  });
+  buttons.push(el("button", {
+    class: "ink-quick", type: "button", title: "Eraser (E)", "aria-label": "Eraser",
+    dataset: { quickInk: "eraser" }, "aria-pressed": String(app.mode === "eraser"),
+    onclick: () => setMode("eraser"),
+  }, [icon("eraser")]));
+  return el("div", { class: "ink-quick-tools", role: "group", "aria-label": "Quick drawing tools" }, buttons);
+}
+
 // Do not replace native sliders and colour pickers during their input event.
 let updatingInkInput = false;
 function updateInkInput(change, value) {
@@ -569,6 +601,7 @@ function renderInkBar() {
   const bar = $("#inkBar");
   if (bar.hidden) return;
   bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Drawing tools");
   const mode = app.mode;
   if (bar.dataset.mode !== mode) {
     bar.dataset.mode = mode;
@@ -651,12 +684,16 @@ function renderInkBar() {
       "aria-expanded": String(bar.classList.contains("expanded")),
       onclick: () => expandInkOptions(!bar.classList.contains("expanded")),
     }, [mode === "eraser" ? null : el("i", { style: `background:${color}` }), icon("sliders")]);
-    parts.unshift(trigger);
+    parts.unshift(inkQuickTools(), trigger);
   }
+  const quickInk = document.activeElement?.dataset.quickInk;
   const focused = bar.contains(document.activeElement)
     ? [...bar.querySelectorAll("button,input")].indexOf(document.activeElement) : -1;
   bar.replaceChildren(...parts);
-  if (focused >= 0) bar.querySelectorAll("button,input")[focused]?.focus({ preventScroll: true });
+  if (quickInk && focused >= 0) {
+    const matching = [...bar.querySelectorAll(".ink-quick")].find(button => button.dataset.quickInk === quickInk);
+    (matching ?? bar.querySelector(".ink-quick[aria-pressed='true']"))?.focus({ preventScroll: true });
+  } else if (focused >= 0) bar.querySelectorAll("button,input")[focused]?.focus({ preventScroll: true });
 }
 
 function customColor(value, onPick) {
@@ -1381,7 +1418,7 @@ const COMMANDS = [
   { id: "fit", icon: "fit", title: "Fit board to screen", keys: "⇧ 1", run: fitBoard },
   { id: "present", icon: "play", title: "Start presentation", keys: "⇧ P", run: () => startPresentation() },
   { id: "comments", icon: "comment", title: "Open comments", keys: "⇧ C", run: () => openPanel("commentsPanel") },
-  { id: "assistant", icon: "sparkle", title: "Open assistant", keys: "⇧ A", run: () => openPanel("aiPanel") },
+  { id: "assistant", icon: "sparkle", title: "Open AI tutor and board assistant", keys: "⇧ A", run: () => openPanel("aiPanel") },
   { id: "star-board", icon: "star", title: "Star or unstar this board", run: () => toggleStar(state.board.id) },
   { id: "print", icon: "print", title: "Print / save pages as PDF", keys: "Ctrl P", run: () => printPages() },
   { id: "python-card", icon: "code", title: "Add a Python card", run: () => createObjectAt("code", viewCenter(), { lang: "python", text: "# Python — Ctrl+Enter to run\nimport math\nmath.sqrt(2)" }) },

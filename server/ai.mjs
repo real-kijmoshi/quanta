@@ -159,18 +159,24 @@ async function runTool(name, input, boardId) {
  * Streams the assistant's reply as newline-delimited JSON through `write`.
  * Board edits go through the store, so the page sees them over WebSockets.
  */
-export async function chat({ boardId, messages, write, provider, model, local = true, credentials, signal }) {
+export async function chat({ tutor = false, boardId, messages, write, provider, model, local = true, credentials, signal }) {
   const selected = resolveProvider(provider, model, local, credentials);
   if (!Array.isArray(messages) || messages.length > 100 || messages.some((m) => !m || !["user", "assistant"].includes(m.role) || typeof m.content !== "string" || m.content.length > 40000)) throw new Error("Invalid conversation (maximum 100 messages)");
   const doc = await store.getBoard(boardId);
   if (!doc) throw new Error(`Board ${boardId} not found`);
 
+  const tools = tutor ? TOOLS.filter(tool => tool.name === "read_board") : TOOLS;
+  const execute = (name, input) => tutor && name !== "read_board"
+    ? { error: "Tutor mode is read-only. Explain the next step without editing the board." }
+    : runTool(name, input, boardId);
   const system = [
     {
       type: "text",
       text: [
         "You are the assistant inside Quanta, a technical whiteboard the user is looking at right now.",
+        tutor ? "You are a read-only study tutor. Respond in the learner’s language and use the board as context. Never claim to change the board." :
         "You can read the board and add, edit, or delete objects with the provided tools; every change appears on their canvas within a second.",
+        tutor ? "Check the learner’s reasoning, give one useful hint, and ask a short question. Give a worked solution only when explicitly requested." :
         "Be concrete and brief. Prefer making the change over describing it. One short paragraph of prose is usually enough.",
         "Board coordinates are pixels, x to the right and y down. Cards are roughly 220-520 px wide. Keep new objects clear of existing ones unless asked otherwise.",
         "Code cards run for real: javascript runs in the browser, python runs on this machine or in the browser (numpy, matplotlib figures appear in the card). Math cards evaluate and typeset one line at a time: variables, implicit multiplication (2 pi r), f(x) = ... definitions, vectors [1,2,3], integrate(f, a, b), deriv(f, x), solve(f, guess), and constants like g, c, G, h. Notes support Markdown and $LaTeX$.",
@@ -191,13 +197,13 @@ export async function chat({ boardId, messages, write, provider, model, local = 
       let calls;
       if (terminal) {
         write({ type: "status", text: `Waiting for ${selected.name}…` });
-        const result = await cliTurn({ provider: selected.id, model: selected.model, system: instruction, messages: history, tools: TOOLS, signal });
+        const result = await cliTurn({ provider: selected.id, model: selected.model, system: instruction, messages: history, tools, signal });
         if (result.reply) write({ type: "text", text: result.reply });
         history.push({ role: "assistant", content: JSON.stringify(result) });
         calls = result.actions.map((action, i) => ({ id: `call_${turn}_${i}`, function: { name: action.name, arguments: action.input } }));
       } else {
         write({ type: "status", text: `Waiting for ${selected.name}…` });
-        const result = await apiTurn({ provider: selected.id, model: selected.model, messages: history, tools: TOOLS, signal, key: selected.key });
+        const result = await apiTurn({ provider: selected.id, model: selected.model, messages: history, tools, signal, key: selected.key });
         if (result.content) write({ type: "text", text: result.content });
         history.push({ role: "assistant", ...result });
         calls = result.tool_calls;
@@ -209,7 +215,7 @@ export async function chat({ boardId, messages, write, provider, model, local = 
         let input, output;
         try { input = JSON.parse(call.function.arguments); }
         catch { output = { error: "Tool arguments must be valid JSON" }; }
-        output ??= await runTool(call.function.name, input, boardId);
+        output ??= await execute(call.function.name, input);
         write({ type: "tool", name: call.function.name, input, output });
         const content = JSON.stringify(output).slice(0, 12000);
         history.push(terminal ? { role: "user", content: `Result of ${call.function.name}: ${content}` } : { role: "tool", tool_call_id: call.id, tool_name: call.function.name, content });
@@ -228,7 +234,7 @@ export async function chat({ boardId, messages, write, provider, model, local = 
       model: selected.model,
       max_tokens: 8000,
       system,
-      tools: TOOLS,
+      tools,
       messages: convo,
     });
     const abort = () => stream.abort();
@@ -252,7 +258,7 @@ export async function chat({ boardId, messages, write, provider, model, local = 
     for (const block of final.content) {
       signal?.throwIfAborted();
       if (block.type !== "tool_use") continue;
-      const output = await runTool(block.name, block.input ?? {}, boardId);
+      const output = await execute(block.name, block.input ?? {});
       write({ type: "tool", name: block.name, input: block.input, output });
       results.push({
         type: "tool_result",

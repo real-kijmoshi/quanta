@@ -365,7 +365,7 @@ const inviteSectionOf = (box) => box.querySelector('.invite-form').parentElement
 {
   const read = (path) => readFileSync(new URL(`../client/${path}`, import.meta.url), 'utf8');
   const html = read('index.html');
-  for (const [id, label] of [['pagesBtn', 'Pages'], ['commentsBtn', 'Comments'], ['aiBtn', 'Assistant'], ['presentBtn', 'Present']]) {
+  for (const [id, label] of [['pagesBtn', 'Pages'], ['commentsBtn', 'Comments'], ['aiBtn', 'AI tutor'], ['presentBtn', 'Present']]) {
     const markup = new RegExp(`<button[^>]*id="${id}"[^>]*>[\\s\\S]*?</button>`).exec(html)[0];
     assert.match(markup, /aria-label="/, `${id} has an accessible name`);
     assert.match(markup, new RegExp(`<span>${label}</span>`), `${id} shows its label`);

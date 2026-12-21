@@ -81,6 +81,13 @@ try {
     assert.ok(events.some((e) => e.type === "tool" && e.output.added), provider);
     assert.equal(Object.keys((await store.getBoard(board.id)).objects).length, count + 1, provider);
   }
+  for (const provider of ["anthropic", "openrouter", "codex"]) {
+    const before = JSON.stringify(await store.getBoard(board.id));
+    const events = [];
+    await ai.chat({ tutor: true, boardId: board.id, provider, messages: [{ role: "user", content: "Check my work" }], write: e => events.push(e) });
+    assert.ok(events.some(e => e.type === "tool" && e.output.error?.includes("read-only")), provider);
+    assert.equal(JSON.stringify(await store.getBoard(board.id)), before, provider);
+  }
   const ollamaFollowup = requests.find((r) => String(r.url).endsWith("/api/chat") && r.messages.some((m) => m.role === "tool"));
   assert.equal(typeof ollamaFollowup.messages.find((m) => m.tool_calls?.length).tool_calls[0].function.arguments, "object", "Ollama followups use object arguments");
   const routerFollowup = requests.find((r) => String(r.url).includes("openrouter") && r.messages.some((m) => m.role === "tool"));

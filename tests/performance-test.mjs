@@ -328,6 +328,9 @@ console.log(`Low-zoom regressions passed: ${legacyGeometry.length} curve points 
 const inkFrames = new Map();
 let nextInkFrame = 0;
 const inkOrder = [], inkPaints = [], savedInk = [];
+live.setPrefs = () => {};
+live.emit = () => {};
+vm.runInContext(ink.slice(ink.indexOf("let recentInks"), ink.indexOf("const layers =")).replaceAll("export ", ""), live);
 Object.assign(live, {
   stabilizePoint,
   liveFrame: 0, holdTimer: null, holdAnchor: null,
@@ -368,6 +371,7 @@ for (const zoom of [.05, 1, 2]) {
       assert.equal(inkFrames.size, 0, 'local drawing never queues an additional display frame');
       assert.equal(inkPaints.at(-1).points.length, 4, 'the preview includes every coalesced sample and prediction');
       vm.runInContext('endStroke()', live);
+      assert.equal(vm.runInContext('recentInkPresets()[0].tool', live), tool);
       assert.equal(savedInk.at(-1).points.length, 3, 'only measured points are committed');
       assert.equal(savedInk.at(-1).predicted, undefined, 'predicted ink is never saved');
     }

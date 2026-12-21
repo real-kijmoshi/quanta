@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.99.0
+
+- Join a classmate’s view once or follow them continuously from the People panel.
+
+- Start with pen, notes, maths or a PDF. Find less frequent tools in More and extra commands in the palette.
+- Switch between recent pens and the eraser. Paper now uses warmer surfaces and higher contrast controls.
+- Ask the AI tutor for a hint, a reasoning check or a practice question. Tutor tools can read the board but cannot edit it. Switch to Board mode to request edits.
 
 - Turn an indented outline into a mind map with editable cards and connected arrows.
 - Download flashcards as a standalone HTML file with offline review, shuffle and keyboard navigation.

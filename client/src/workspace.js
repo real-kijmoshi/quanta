@@ -1,13 +1,14 @@
 // Workspace chrome stays off the pointer hot path. Document summaries are
 // coalesced; overview DOM is built only when its panel is visible.
 import { isNotebook } from "../../shared/document-kind.js";
-import { $, $$, app, el, emit, identity, initials, on, peerStyle, prefs } from "./core.js";
+import { $, $$, app, el, emit, identity, initials, on, peerStyle, prefs, toast } from "./core.js";
 import { account } from "./account.js";
 import { objectList, state } from "./doc.js";
 import { createObjectAt } from "./objects.js";
 import { setMode } from "./canvas.js";
-import { fitBoard, screenToWorld, shellRect } from "./view.js";
+import { fitBoard, followView, screenToWorld, shellRect } from "./view.js";
 import { jumpToCard, openTemplates, runCommand, toggleFollow, togglePanel } from "./ui.js";
+import { rememberView } from "./saved-views.js";
 import { toggleStar } from "./sidebar.js";
 import { mountOverviewMap } from "./overview-map.js";
 import { searchableObjectText } from "../../shared/content-search.js";
@@ -23,6 +24,7 @@ export function mountWorkspace() {
   $("#paletteList").after(shortcuts);
   $("#commandBtn").onclick = () => emit("palette:open");
   $("#mobileSidebarClose").onclick = $("#sidebarBackdrop").onclick = () => $("#sidebarToggle").click();
+  $("#quickPdf").onclick = () => runCommand("import-pdf");
   $("#emptyTemplates").onclick = openTemplates;
   $("#teamBtn").onclick = () => togglePanel("teamPanel");
   $("#overviewBtn").onclick = () => togglePanel("overviewPanel");
@@ -139,6 +141,20 @@ function renderTeam() {
   const person = (peer, self = false) => el("div", { class: "team-person" }, [
     el("span", { class: "team-avatar", style: peerStyle(peer.color), "aria-hidden": "true", text: initials(peer.name) }),
     el("div", { class: "team-person-name" }, [el("strong", { text: peer.name }), el("small", { text: self ? "You" : "Online" })]),
+    self ? null : el("button", {
+      type: "button", class: "ghost-btn small", text: "Join",
+      title: "Jump to this view once", "aria-label": `Join ${peer.name} at their current view`,
+      onclick: () => {
+        const remote = app.peers.get(peer.id)?.view;
+        if (!remote || ![remote.cx, remote.cy, remote.w, remote.h].every(Number.isFinite) || remote.w <= 0 || remote.h <= 0)
+          return toast("Waiting for their view. Try again in a moment.");
+        if (app.following) toggleFollow(app.following);
+        rememberView();
+        togglePanel("teamPanel");
+        followView(remote);
+        $("#canvasShell").focus({ preventScroll: true });
+      },
+    }),
     // A hosted account's name comes from the account, so there is nothing to change.
     self ? (account.enabled ? null : el("button", { class: "ghost-btn small", type: "button", text: "Change name", onclick: () => runCommand("rename-me") })) : el("button", { class: `ghost-btn small${app.following === peer.id ? " is-following" : ""}`, text: app.following === peer.id ? "Following" : "Follow", "aria-label": `${app.following === peer.id ? "Stop following" : "Follow"} ${peer.name}`, onclick: () => toggleFollow(peer.id) }),
   ]);

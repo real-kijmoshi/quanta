@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#f8f9f3" />
+  <meta name="theme-color" content="#fcfaf4" />
   <script>
     // Apply the saved theme before first paint (see src/theme.js).
     try {
@@ -28,6 +28,7 @@
   <link rel="stylesheet" href="styles/workshop.css" />
   <link rel="stylesheet" href="styles/outline-preview.css" />
   <link rel="stylesheet" href="styles/study-quiz.css" />
+  <link rel="stylesheet" href="styles/paper.css" />
   <link rel="modulepreload" href="src/main.js" />
 </head>
 <body class="booting">
@@ -81,7 +82,7 @@
         <div class="panel-toggles" role="group" aria-label="Board panels">
           <button class="top-action" id="pagesBtn" type="button" title="Pages and frames (Shift+G)" aria-label="Pages and frames"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M4 6v15h12"/></svg><span>Pages</span></button>
           <button class="top-action" id="commentsBtn" type="button" title="Comments (Shift+C)" aria-label="Comments (0)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4z"/></svg><span>Comments</span><b id="commentCount"></b></button>
-          <button class="top-action" id="aiBtn" type="button" title="Assistant (Shift+A)" aria-label="Assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg><span>Assistant</span></button>
+          <button class="top-action" id="aiBtn" type="button" title="AI tutor and board assistant (Shift+A)" aria-label="AI tutor and board assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg><span>AI tutor</span></button>
           <button class="top-action" id="presentBtn" type="button" title="Present frames (Shift+P)" aria-label="Present"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z"/></svg><span>Present</span></button>
         </div>
         <button class="pill-btn accent" id="shareBtn" type="button" title="Share this board">Share</button>
@@ -91,7 +92,7 @@
             <div class="menu-quick" aria-label="Board panels">
               <button type="button" data-proxy="pagesBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M4 6v15h12"/></svg>Pages</button>
               <button type="button" data-proxy="commentsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4z"/></svg>Comments</button>
-              <button type="button" data-proxy="aiBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg>Assistant</button>
+              <button type="button" data-proxy="aiBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg>AI tutor</button>
               <button type="button" data-proxy="presentBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z"/></svg>Present</button>
               <button type="button" data-proxy="overviewBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg>Overview</button>
               <button type="button" data-proxy="notesToolsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>Write</button>
@@ -107,31 +108,23 @@
               <button id="notesToolsBtn" type="button" aria-label="Writing tools" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>Writing tools</button>
               <hr />
             </div>
-            <div class="menu-label">View</div>
-            <div class="menu-fit">
-              <button type="button" data-command="fit">Fit board <kbd>Shift 1</kbd></button>
-              <button type="button" data-command="fit-selection">Fit selection <kbd>Shift 2</kbd></button>
-            </div>
+            <div class="menu-label">Study</div>
+            <button type="button" data-command="study-cards">Study flashcards</button>
             <button type="button" data-command="study-quiz">Quiz from flashcards</button>
-            <button type="button" data-command="workshop">Workshop timer &amp; voting</button>
-            <button type="button" data-command="saved-views">Saved views</button>
             <button type="button" data-command="canvas-focus">Focus mode <kbd>Shift F</kbd></button>
             <div class="menu-label">Background</div>
             <div class="menu-row" id="bgChoices" role="group" aria-label="Board background"></div>
             <hr />
             <div class="menu-label">Add &amp; import</div>
             <button type="button" data-command="add-page">Add a notebook page</button>
-            <button type="button" data-command="outline-map">Mind map from outline</button>
             <button type="button" data-command="insert-image">Insert image…</button>
             <button type="button" data-command="import-pdf">Import PDF to annotate…</button>
             <button type="button" data-command="import-json">Import a board file…</button>
             <hr />
             <div class="menu-label">Export</div>
             <button type="button" data-command="print">Print or save as PDF <kbd>Ctrl P</kbd></button>
-            <button type="button" data-command="study-deck">Download offline flashcards</button>
             <button type="button" data-command="export-markdown">Export notes as Markdown</button>
             <button type="button" data-command="export-json">Export board as JSON</button>
-            <button type="button" data-command="copy-markdown">Copy board as Markdown</button>
             <hr />
             <div class="menu-label">Manage</div>
             <button type="button" data-command="duplicate-board">Duplicate this board</button>
@@ -165,13 +158,13 @@
         <div class="follow-banner" id="followBanner" hidden></div>
         <div class="board-loading" id="boardLoading" role="status" hidden>Opening board…</div>
         <div class="empty-board" id="emptyBoard" hidden>
-          <h2>Start with an idea</h2>
-          <p>Pick a tool or drop a file anywhere on the board.</p>
+          <h2>What are you studying?</h2>
+          <p>Draw a diagram, work through an equation or mark up a PDF.</p>
           <div class="empty-actions">
             <button type="button" data-quick-add="note">Note <kbd>N</kbd></button>
             <button type="button" data-quick-add="pen">Draw <kbd>P</kbd></button>
             <button type="button" data-quick-add="math">Math <kbd>F</kbd></button>
-            <button type="button" data-quick-add="code">Code <kbd>C</kbd></button>
+            <button type="button" id="quickPdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8M8 17h5"/></svg>PDF </button>
           </div>
           <button class="ghost-btn" type="button" id="emptyTemplates"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 10h18M11 10v11"/></svg>New board from a template</button>
         </div>
@@ -303,15 +296,26 @@
     </div>
     <div class="ai-state" id="aiState" role="status"></div>
     <div class="ai-agent-status" id="webMcpState"></div>
-    <div class="panel-body" id="aiChat"></div>
+    <div class="panel-body" id="aiChat" role="log" aria-label="Assistant conversation"></div>
     <footer class="panel-foot">
+      <div class="ai-mode">
+        <label for="aiMode">Mode</label>
+        <select id="aiMode" aria-describedby="aiModeHint">
+          <option value="tutor" selected>Tutor</option>
+          <option value="board">Board assistant</option>
+        </select>
+      </div>
+      <p class="ai-mode-hint" id="aiModeHint"></p>
       <div class="ai-suggest" id="aiSuggest">
-        <button data-prompt="Summarise this board in a note">Summarise the board</button>
-        <button data-prompt="Check the math cards for mistakes and explain any you find">Check my math</button>
-        <button data-prompt="Plot the functions discussed on this board in a plot card">Plot it</button>
+        <button type="button" data-mode="tutor" data-prompt="Give me one hint for my next step.">Get a hint</button>
+        <button type="button" data-mode="tutor" data-prompt="Check my work. Tell me what is correct and where I should look again.">Check my work</button>
+        <button type="button" data-mode="tutor" data-prompt="Explain the idea I need to solve this problem, using a different example.">Explain the idea</button>
+        <button type="button" data-mode="tutor" data-prompt="Quiz me on this topic with one question at a time. Wait for my answer.">Quiz me</button>
+        <button type="button" data-mode="board" data-prompt="Summarise this board in a note." hidden>Summarise the board</button>
+        <button type="button" data-mode="board" data-prompt="Plot the functions discussed on this board in a plot card." hidden>Plot it</button>
       </div>
       <div class="ai-composer">
-        <textarea id="aiInput" rows="2" placeholder="Ask about this board, or tell the assistant what to add…"></textarea>
+        <textarea id="aiInput" rows="2" aria-label="Message to the assistant"></textarea>
         <button id="aiSend" title="Send (Enter)" aria-label="Send message">↑</button>
       </div>
     </footer>

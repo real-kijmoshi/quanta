@@ -160,6 +160,7 @@ function renderView() {
 
 /** Match a collaborator's viewport (centre and visible width). */
 export function followView(remote) {
+  if (!remote || ![remote.cx, remote.cy, remote.w, remote.h].every(Number.isFinite) || remote.w <= 0 || remote.h <= 0) return;
   const box = shellRect();
   const zoom = clamp(Math.min(box.width / remote.w, box.height / remote.h), MIN_ZOOM, MAX_ZOOM);
   view.zoom = zoom;

@@ -433,6 +433,15 @@ async function workshop(base) {
   const host = await board(base, { width: 1280, height: 800 });
   const id = new URL(host.url()).searchParams.get("board");
   const guest = await openBoard(base, id, { width: 320, height: 680 }, true);
+  await guest.evaluate(async () => (await import("/src/view.js")).centerOn(1234, 5678, 1));
+  await host.waitForFunction(async () => [...(await import("/src/core.js")).app.peers.values()].some(p => p.view?.cx === 1234));
+  await host.click("#teamBtn");
+  await host.getByRole("button", { name: /Join .* at their current view/ }).click();
+  const joined = await host.evaluate(async () => {
+    const rect = (await import("/src/view.js")).viewportWorldRect();
+    return [Math.round((rect.x + rect.r) / 2), Math.round((rect.y + rect.b) / 2), (await import("/src/core.js")).app.following];
+  });
+  assert.deepEqual(joined, [1234, 5678, null]);
   await host.evaluate(async () => {
     const { addObject, transact } = await import("/src/doc.js");
     transact(() => {

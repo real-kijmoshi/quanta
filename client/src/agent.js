@@ -7,6 +7,12 @@ import { centerOn, fitBoard, view } from "./view.js";
 import { createBrowserTools } from "./webmcp.js";
 
 const messages = [];
+const tutorInstructions = [
+  "Act as a learning tutor. Respond in chat and use only read-only board tools.",
+  "Use the student's existing work and the referenced cards. If the problem or attempt is unclear, ask a focused question.",
+  "Give one small hint or question at a time. When checking work, acknowledge correct reasoning, point to the earliest issue, and suggest how to check it.",
+  "Keep the full solution and final answer hidden unless the student explicitly asks to see them. If quizzing, ask one question and wait for the student's response before revealing its answer.",
+].join(" ");
 let busy = false;
 let requestController;
 let selectedProvider = prefs("aiProvider", "");
@@ -21,6 +27,8 @@ export async function mountAgent() {
     emit("runtimes", app.runtimes);
   }
   renderProviderChoices();
+  renderMode();
+  $("#aiMode").addEventListener("change", renderMode);
   $("#aiProvider").addEventListener("change", () => {
     selectedProvider = $("#aiProvider").value;
     setPrefs("aiProvider", selectedProvider);
@@ -37,7 +45,7 @@ export async function mountAgent() {
   $("#aiSend").addEventListener("click", send);
   $("#aiInput").addEventListener("keydown", (event) => {
     event.stopPropagation();
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !busy) {
       event.preventDefault();
       send();
     }
@@ -45,8 +53,11 @@ export async function mountAgent() {
   $("#aiSuggest").addEventListener("click", (event) => {
     const button = event.target.closest("[data-prompt]");
     if (!button) return;
-    $("#aiInput").value = button.dataset.prompt;
-    send();
+    const input = $("#aiInput");
+    const draft = input.value.trim();
+    input.value = draft ? `${draft}\n\n${button.dataset.prompt}` : button.dataset.prompt;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
   });
   on("panel:open", (id) => {
     if (id === "aiPanel") $("#aiInput").focus();
@@ -58,10 +69,21 @@ export async function mountAgent() {
     requestController?.abort();
     messages.length = 0;
     $("#aiChat").replaceChildren();
+    $("#aiInput").value = "";
   });
 }
 
 function currentProvider() { return app.ai.providers?.find((p) => p.id === selectedProvider); }
+
+function renderMode() {
+  const mode = $("#aiMode").value;
+  const tutor = mode === "tutor";
+  $("#aiModeHint").textContent = tutor
+    ? "Select relevant cards or describe your problem. Prompt starters fill in a draft you can edit."
+    : "Ask about the board or request changes to its cards.";
+  $("#aiInput").placeholder = tutor ? "What are you working on?" : "What should the assistant do on this board?";
+  for (const button of $("#aiSuggest").children) button.hidden = button.dataset.mode !== mode;
+}
 
 function renderProviderChoices() {
   const providers = app.ai.providers ?? [];
@@ -143,7 +165,12 @@ async function send() {
   if (!text) return;
   const requestBoard = state.board?.id;
   if (!requestBoard) return;
+  const tutor = $("#aiMode").value === "tutor";
+  const selectedIds = tutor ? [...app.selection].filter((id) => object(id)).slice(0, 20) : [];
+  const tutorContext = selectedIds.length ? `\nSelected board card IDs: ${JSON.stringify(selectedIds)}` : "";
+  const requestText = tutor ? `${tutorInstructions}${tutorContext}\n\nStudent's message:\n${text}` : text;
   input.value = "";
+  const history = [...messages.slice(-99), { role: "user", content: requestText }];
   messages.push({ role: "user", content: text });
   bubble("user", text);
   const reply = bubble("assistant", "…");
@@ -154,13 +181,13 @@ async function send() {
   $("#aiSend").textContent = "■";
   $("#aiSend").title = "Stop reply";
   $("#aiSend").setAttribute("aria-label", "Stop reply");
-  $("#aiProvider").disabled = $("#aiModel").disabled = true;
+  $("#aiMode").disabled = $("#aiProvider").disabled = $("#aiModel").disabled = true;
 
   try {
     const response = await fetch("/api/ai", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ boardId: requestBoard, messages: messages.slice(-100), provider: selectedProvider, model: $("#aiModel").value.trim() }),
+      body: JSON.stringify({ boardId: requestBoard, messages: history, provider: selectedProvider, model: $("#aiModel").value.trim(), tutor }),
       signal: requestController.signal,
     });
     if (!response.ok) {
@@ -211,7 +238,7 @@ async function send() {
     $("#aiSend").textContent = "↑";
     $("#aiSend").title = "Send (Enter)";
     $("#aiSend").setAttribute("aria-label", "Send message");
-    $("#aiProvider").disabled = $("#aiModel").disabled = false;
+    $("#aiMode").disabled = $("#aiProvider").disabled = $("#aiModel").disabled = false;
     renderAiState();
   }
 }
