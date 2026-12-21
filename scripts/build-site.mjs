@@ -1,6 +1,9 @@
 // Assemble the static website with the same pen geometry used by the board,
 // plus the real app at app/ running as an in-browser demo (no server).
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DEMO_VERSION, demoBoards } from './demo-boards.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -28,4 +31,24 @@ await mkdir(new URL('demo/', app), { recursive: true });
 await writeFile(new URL('demo/boards.json', app), JSON.stringify({ version: DEMO_VERSION, boards: demoBoards() }));
 // Figures produced by the demo's code cards (npm run demo:bake).
 await cp(new URL('scripts/demo-assets/', root), new URL('demo/', app), { recursive: true });
+// The service worker's precache (client/sw.js): what the app may need offline.
+const precache = [];
+for (const dir of ['', '../shared/']) {
+  const base = fileURLToPath(new URL(dir || './', app));
+  for (const entry of await readdir(base, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) precache.push(dir + relative(base, join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
+  }
+}
+// Of KaTeX, only what rich.js loads; browsers with service workers use woff2.
+const offline = precache.filter((file) => file !== 'sw.js'
+  && !/^vendor\/katex\/(?!katex\.min\.(js|css)$|fonts\/.*\.woff2$)/.test(file)).sort();
+// The version changes with any precached file or the worker itself, which is
+// how browsers notice an update. QUANTA_BUILD_ID forces a new one.
+const worker = await readFile(new URL('sw.js', app), 'utf8');
+const hash = createHash('sha256').update(process.env.QUANTA_BUILD_ID ?? '').update(worker);
+for (const file of offline) hash.update(file).update(await readFile(new URL(file, app)));
+const version = hash.digest('hex').slice(0, 16);
+await writeFile(new URL('sw.js', app), worker.replace('__QUANTA_BUILD__', version));
+// index.html is precached as the folder URL: some hosts redirect /index.html.
+await writeFile(new URL('sw-manifest.json', app), JSON.stringify({ version, files: offline.map((file) => (file === 'index.html' ? './' : file)) }));
 console.log('Website built in dist/site (demo app in dist/site/app)');
