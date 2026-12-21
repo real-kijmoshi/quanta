@@ -239,3 +239,93 @@ When the app URL has `p2ptest=1` in the query string, the app exposes `globalThi
 ```
 
 The static build is `node scripts/build-site.mjs` into `dist/site`. The P2P app is `dist/site/app/`.
+
+## 7. Hardening amendments (v2, binding; they override earlier sections where they differ)
+
+Source: the independent review in `docs/reviews/hardening-review.md` (Codex) and its tests in
+`tests/hardening/`. Each item names its owner.
+
+### 7.1 Relay admission (owner: relay hardening; changes section 2)
+
+- A peerId that is already connected in the room is **rejected before upgrade with HTTP 409**.
+  The connection already there keeps its place, limiter and routing; nobody gets `join` or
+  `leave`. (Section 2's replacement with close code 4000 is withdrawn.) Clients reconnect with
+  a fresh random peerId.
+- `maxConnections` (env `SIGNAL_MAX_CONNECTIONS`, default 256), counting sockets that are
+  still closing: over the limit, HTTP 503. Per source address: at most 32 sockets, 5 upgrades a
+  second (burst 20), and 2 new rooms a minute (burst 5): HTTP 429. `X-Forwarded-For` is
+  trusted only from `SIGNAL_TRUSTED_PROXIES`.
+- Byte buckets: 256 KiB/s per sender (burst 512 KiB) and 8 MiB/s per instance (burst 16 MiB).
+  Queued output is capped at 32 MiB in total and 4 MiB per socket, counting the pending send.
+  Ping, pong and repeated errors are rate limited. `/health` counters are kept incrementally.
+- All settings are checked at startup as bounded integers. `SIGNAL_ORIGINS` entries must
+  parse as `https://host[:port]` (or `http://localhost[:port]`). Credentials, paths, wildcards
+  and the literal `null` are refused.
+
+### 7.2 Signaling encryption v2 (owner: transport hardening; changes sections 1 and 3)
+
+- The secret is 16 bytes from `crypto.getRandomValues`, encoded as canonical unpadded base64url.
+  Parsing decodes and re-encodes it and rejects anything that does not round-trip. The roomId
+  and HKDF input stay as in section 1: the UTF-8 bytes of the 22-character string.
+- Each negotiation session starts by exchanging fresh random 128-bit challenges, one from each
+  side, inside an envelope encrypted with the room key. Per direction:
+  `key = HKDF(roomKey material, salt "quanta-p2p", info = JSON ["quanta-signal",2,roomId,sender,recipient,challengeA,challengeB])`
+  with the challenges in a fixed order, sorted.
+- The IV is 4 zero bytes followed by a 64-bit big-endian counter for each directional key. The
+  counter is allocated before any await and never reused. Keys are re-established on
+  reconnect or reload and rotate after 2^20 messages. The wire format is base64url(IV ||
+  ciphertext || 16-byte tag). The additional authenticated data is the info array plus the
+  sequence number and message kind.
+- The receiver checks the tag before touching replay state or WebRTC. It processes messages in
+  order and drops repeated or decreasing counters, retired sessions, the wrong direction, and
+  the wrong room or peer. ICE candidates are bound to their SDP generation, with at most 128 per
+  generation. An unauthenticated message never resets an established session. Pending
+  handshakes are bounded and time out after 20 s.
+- On HTTP 409 at connect, the client picks a new peerId and connects again.
+- Client-side mesh limits: at most 15 remote peers, and a data channel other than `quanta` is
+  refused. Reassembly: frames of at most 16 KiB encoded, at most 4,096 parts, contiguous
+  indices from 0 and a constant `of`. One transfer in progress per peer, at most 2 and 48 MiB
+  across the room, dropped on disconnect.
+
+### 7.3 Validation is mandatory (owner: security; changes sections 4, 5.2 and 5.5)
+
+- `createBoardSync` must be given a `validate`; it has no identity default. Every hello board,
+  ops entry, imported library and restored P2P board passes through `sanitizeBoard` or the
+  same field rules **before** it is merged, rendered or persisted. Results are fresh plain
+  objects built with null prototypes. Only the sanitized value is ever used. The projected
+  merged board is checked against the board budget before it is committed.
+- `LIMITS` takes the values in the review's section 5 table: board, fields and assets, sync
+  operations, presence and outbound backpressure. Timestamps are safe integers in
+  milliseconds. A write, delete or rename more than 5 minutes in the future is rejected.
+- Arrow, shape and peer colours must be six-digit hex. SVG is built with DOM methods, never by
+  interpolating text.
+- Images: only canonical base64 PNG, JPEG or WebP data URLs, at most 4 MiB and 8 megapixels.
+  No SVG, http(s), blob or relative URLs from peers. Portals are not previewed for boards that
+  came from peers.
+
+### 7.4 Code cards in P2P mode (owner: security)
+
+- In the beta, code cards on a shared or received board are **inert by default**: the source
+  is shown, Run is disabled, and a "Run in sandbox" action becomes available only once the
+  opaque-origin sandbox (an iframe with only `sandbox="allow-scripts"`, a deny-by-default CSP
+  with `connect-src 'none'`, a disposable worker, a one-use MessageChannel, and a strict output
+  schema) passes its browser tests. Each run needs an explicit local approval of the exact
+  source snapshot, and the approval is cleared when the card changes. Python is disabled in P2P
+  mode for the beta.
+
+### 7.5 Sharing consent and local grants (owner: integration)
+
+- A local grant `{ localId, wireBoardId, roomId }` in the library's `meta` store is recorded
+  when the owner starts sharing or a guest explicitly joins. An invite for an unfamiliar room
+  always gets a new `localId`, even when the `wireBoardId` matches a local board. A collision
+  offers an explicit choice (open separately, or merge into the existing board) and never
+  overwrites or sends an unrelated board.
+- A guest without a grant and a validated snapshot sends `hello` with `board: null`. Sync
+  callbacks are bound to a session generation and detached on switching board, resetting,
+  stopping or leaving. Late messages are ignored.
+- The `#p2p=` fragment is removed with `history.replaceState` before any other module runs.
+  Grants and secrets are never replicated, exported or sent as presence.
+- `?signal=` and `?ice=` from a link are used only after local approval. TURN credentials are
+  never put in invite links.
+- The section 6 hooks exist only in a test build (`QUANTA_P2P_TEST=1 node scripts/build-site.mjs`).
+  The public build never contains them.
