@@ -14,7 +14,7 @@ This file is the contract between the parts. Change it only together with every 
 - `secret`: 128 random bits, base64url without padding (22 characters).
 - `roomId = base64url(SHA-256("quanta-room:" + secret))`, 43 characters. Only the roomId
   goes to the signaling relay.
-- The signaling key is `HKDF-SHA-256(ikm = secret bytes (UTF-8), salt = "quanta-p2p",
+- The signaling key is `HKDF-SHA-256(ikm = the UTF-8 bytes of the 22-character secret string (not its decoded 16 bytes), salt = "quanta-p2p",
   info = "signal")`, an AES-GCM 256-bit key. Every signaling `data` value is
   `base64url(iv(12 bytes) || ciphertext)` of the JSON SDP or ICE message. The relay sees only
   ciphertext, so it cannot read or alter the connection setup.
@@ -80,8 +80,22 @@ Room:
      "peer:open"  (peerId)                 // data channel open and usable
      "peer:close" (peerId)
      "message"    ({ from, message })
+     "error"      ({ code })               // e.g. "room-full" (added in implementation)
   room.leave(): void
 ```
+
+Implementation rules added after the relay was built:
+
+- `peerId` defaults to a fresh random 12-character base64url id on every `joinRoom`, so a reload
+  never collides with its own stale connection.
+- No automatic reconnect after close code 4000 (replaced) or 4001 (room full). Status becomes
+  `offline`; 4001 also emits `error {code:"room-full"}`.
+- After a signaling reconnect, connections are reconciled against `welcome`. Open data channels
+  survive a relay outage. `peer:close` is only emitted for a peer that had `peer:open`.
+- ICE candidates are batched (50 ms) and outgoing signals pass through a 40/s token bucket
+  (burst 80); `rate-limited` pauses sending and is not fatal.
+- Each encrypted signal carries `from`, `to`, `sid` and `rsid`, so the relay cannot redirect a
+  signal and stale negotiations are ignored.
 
 - Full mesh, one `RTCPeerConnection` per remote peer, using the "perfect negotiation" pattern.
   The peer whose peerId sorts lower is *polite*.
