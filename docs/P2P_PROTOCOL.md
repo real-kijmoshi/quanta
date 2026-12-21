@@ -341,3 +341,66 @@ Source: the independent review in `docs/reviews/hardening-review.md` (Codex) and
   sides merge key by key.
 - 5.6 `stored`: the relay is a URL string; ICE servers are an `RTCIceServer[]` or its JSON
   string. Both come from prefs that the integration reads.
+
+### 7.7 Durability (binding; source: docs/reviews/sync-review.md)
+
+**Versions (owner: sync v2, in `client/src/board-clock.js` and `board-merge.js`).**
+- Every object, stroke, tombstone, `settings` and the board name carries
+  `updatedAt` (an integer of logical milliseconds) and `by` (the writer id: 12 base64url
+  characters, created once per device and stored in the library's meta).
+- Order is `(updatedAt, by)` compared lexicographically. This replaces comparing JSON text for
+  ties. A value with no `by` sorts below any value that has one.
+- `board-clock.js` exports:
+  - `createClock({ writer, load, save })` returning `{ stamp(), observe(updatedAt), writer }`;
+  - `stamp()` returns `max(Date.now(), last + 1)`; the clock is persisted per board, so a
+    reload never goes backwards;
+  - `observe()` raises `last` for every remote value seen, and ignores values more than 5
+    minutes ahead (the validator rejects those anyway).
+- **Stamping happens at mutation time, in doc.js**, never at send time. A retry resends the
+  same value with the same version.
+- An id is unique across objects and strokes. Reusing one across kinds is rejected on input.
+  Legacy values with no time or a time of 0 get `updatedAt = 1` and `by = "legacy"` when
+  loaded.
+- The board name travels as `{ name, nameAt, nameBy }` in `hello` and `rename`, under the same
+  ordering.
+
+**Delivery (owner: sync v2, in `p2p-sync.js`).**
+- Each sender numbers its `ops` messages per receiver with `seq`. A gap, a failed `send`, or a
+  reassembly that expired makes the receiver send `{type:"resync"}`; the sender replies with a
+  fresh `hello`.
+- Before a peer is marked ready, the encoded `hello` is checked against the 32 MiB cap. A
+  board that is too large fails with error code `too-large` for the UI. LIMITS caps a board at
+  30 MiB.
+- Incoming changes that delete more than 20 ids, or more than 25% of the live content, in one
+  hello or ops message first trigger `onCheckpoint(reason, fromPeer)`. The integration saves a
+  recovery copy and offers "Undo changes from <name>".
+
+**Library (owner: persistence v2, in `local-library.js`).**
+- `saveBoard(doc, { baseRev })`: each board record has an integer `rev`. The write
+  transaction compares `rev` with `baseRev`. When they match, it stores the board with
+  `rev + 1` and returns `{ rev }`. When they differ, it throws an Error with
+  `code: "conflict"` and the stored `current` board, and the caller merges and retries. When
+  `baseRev` is omitted, the write is refused with `conflict` if a newer `rev` exists.
+- Journal: `appendJournal(boardId, changes) -> seq` writes promptly (local and received
+  changes alike). `checkpoint(doc, { baseRev, throughSeq })` saves the board and drops the
+  covered journal entries in one transaction. `loadBoard` replays any journal entries left
+  over.
+- Single writer: `acquireBoard(id) -> { lease, readOnly }` uses a Web Lock named
+  `quanta-board:<id>`. A second tab gets `readOnly: true` and can call `lease.takeOver()`.
+  A BroadcastChannel named `quanta-library` carries
+  `{ type: "changed"|"imported"|"restored"|"deleted"|"takeover", id, rev }`.
+- Import and restore bump `rev` and broadcast. Open copies with an older `rev` must reload or
+  fork; they never autosave over the newer copy.
+- `exportLibrary()` includes pending journal entries. Statuses `blocked`, `outdated` (the
+  database is newer than this build) and `quota` are reported distinctly from "absent". A
+  failed read never creates an empty board. Boards from version 1 that are not in the index go
+  to a visible recovery group, not to the active list.
+
+**Editor (owner: editor durability, in `doc.js`, after integration).**
+- Each mutation stamps through the board clock, appends to the journal at once, and records
+  the version it produced. Remote changes are journaled too. A checkpoint is taken at least
+  every 2 s while edits continue, on switching board, and before export.
+- Undo and redo apply an inverse only while the current version is still the one recorded.
+  Otherwise they skip that id and say so.
+- In P2P mode the server outbox is not used. Drawing order and hit testing sort by
+  `(z, id)` so that every peer renders the same.
