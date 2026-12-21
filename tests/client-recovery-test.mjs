@@ -71,7 +71,8 @@ const environment = {
   },
 };
 const context = vm.createContext(environment);
-const source = (await readFile(new URL('../client/src/doc.js', import.meta.url), 'utf8')).replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
+// doc.js imports its merge rules, and the vm has no modules: inline them first.
+const source = ((await readFile(new URL('../client/src/board-merge.js', import.meta.url), 'utf8')) + (await readFile(new URL('../client/src/doc.js', import.meta.url), 'utf8'))).replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
 vm.runInContext(source, context);
 vm.runInContext(`state.board = ${JSON.stringify(board('a'))}; state.board.objects.n1 = ${JSON.stringify(entity('n1', 'before request', 1))}; dirty.objects.add('n1');`, context);
 const initialFlush = vm.runInContext('flushSave()', context);

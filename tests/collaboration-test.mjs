@@ -41,7 +41,8 @@ class BrowserSocket {
   close() { this.readyState = 3; this.onclose?.(); }
   message(data) { this.onmessage({ data: JSON.stringify(data) }); }
 }
-const doc = (await readFile(new URL("../client/src/doc.js", import.meta.url), "utf8"))
+// doc.js imports its merge rules, and the vm has no modules: inline them first.
+const doc = ((await readFile(new URL("../client/src/board-merge.js", import.meta.url), "utf8")) + (await readFile(new URL("../client/src/doc.js", import.meta.url), "utf8")))
   .replace(/^import .*;\r?\n/gm, "").replace(/^export /gm, "");
 const context = vm.createContext({
   documentKind,
