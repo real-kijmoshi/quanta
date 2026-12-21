@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>P2P sharing UI fixture</title>
+  <script>
+    // ?theme=studio draws the dark theme, as the app does.
+    const theme = new URLSearchParams(location.search).get("theme");
+    if (theme) document.documentElement.dataset.theme = theme;
+  </script>
+  <link rel="stylesheet" href="/client/styles/tokens.css" />
+  <link rel="stylesheet" href="/client/styles/styles.css" />
+  <link rel="stylesheet" href="/client/styles/chrome.css" />
+  <link rel="stylesheet" href="/client/styles/mobile.css" />
+  <link rel="stylesheet" href="/client/styles/p2p.css" />
+  <style>
+    body { background: var(--paper); }
+    .fixture-bar { position: static; }
+  </style>
+</head>
+<body>
+  <header class="topbar fixture-bar">
+    <input class="board-name" id="boardName" aria-label="Board name" value="Physics revision" />
+    <div class="top-spacer"></div>
+    <span id="pillSlot"></span>
+    <button class="pill-btn accent" id="shareBtn" type="button">Share</button>
+  </header>
+  <div id="toast" class="toast" popover="manual"></div>
+
+  <script type="module">
+    import * as share from "/client/src/p2p-share.js";
+
+    // A controller that does nothing on the network: the test sets its state.
+    const listeners = { status: new Set(), peers: new Set() };
+    const fake = {
+      state: { status: "off", peers: [{ id: "me", name: "Ada", color: "#5a67eb", you: true }], relay: "", secret: 1 },
+      calls: [],
+      linkDelay: 0,
+      linkError: null,
+      emit(event) { for (const fn of listeners[event]) fn(fake.controller[event]()); },
+      set(patch) {
+        Object.assign(fake.state, patch);
+        if ("status" in patch) fake.emit("status");
+        if ("peers" in patch) fake.emit("peers");
+      },
+      listenerCount: () => listeners.status.size + listeners.peers.size,
+    };
+    const link = () => `https://quanta.example/app/#p2p=secret${fake.state.secret}xxxxxxxxxxxxxx&board=b_physics`;
+    const wait = () => new Promise((resolve) => setTimeout(resolve, fake.linkDelay));
+    fake.controller = {
+      boardName: () => "Physics revision",
+      status: () => fake.state.status,
+      peers: () => fake.state.peers.map((peer) => ({ ...peer })),
+      async inviteLink() {
+        fake.calls.push("inviteLink");
+        await wait();
+        if (fake.linkError) throw new Error(fake.linkError);
+        return link();
+      },
+      async resetLink() {
+        fake.calls.push("resetLink");
+        await wait();
+        fake.state.secret += 1;
+        return link();
+      },
+      start() { fake.calls.push("start"); fake.set({ status: "connecting" }); },
+      stop() { fake.calls.push("stop"); fake.set({ status: "off" }); },
+      relayUrl: () => fake.state.relay,
+      setRelayUrl(url) { fake.calls.push(`setRelayUrl:${url}`); fake.state.relay = url; },
+      on(event, fn) {
+        listeners[event].add(fn);
+        return () => listeners[event].delete(fn);
+      },
+    };
+
+    const pill = share.createStatusPill(fake.controller);
+    document.getElementById("pillSlot").replaceWith(pill);
+    document.getElementById("shareBtn").addEventListener("click", () => share.openP2PShareDialog(fake.controller));
+    Object.assign(globalThis, { share, fake, pill });
+    document.documentElement.dataset.ready = "1";
+  </script>
+</body>
+</html>
