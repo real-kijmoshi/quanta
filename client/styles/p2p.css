@@ -1,0 +1,72 @@
+/* Peer-to-peer sharing: the top bar pill, the share dialog, and the screens a
+   guest sees while joining. Loaded after chrome.css; tokens only. */
+
+/* ---------------------------------------------------------- connection dot */
+
+/* The dot carries colour; the words beside it carry the meaning. */
+.p2p-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: var(--line-strong); }
+[data-state="online"] > .p2p-dot { background: var(--green); }
+[data-state="connecting"] > .p2p-dot { background: var(--amber); animation: pulse-fade 1.2s ease-in-out infinite; }
+[data-state="offline"] > .p2p-dot { background: var(--red); border-radius: 2px; }
+
+/* ------------------------------------------------------------- top bar pill */
+
+.p2p-pill-wrap { display: inline-flex; flex: 0 0 auto; }
+.p2p-pill-wrap[hidden] { display: none; }
+.p2p-pill { gap: 6px; padding: 0 var(--space-2); color: var(--muted); font-variant-numeric: tabular-nums; }
+.p2p-pill[data-state="online"] { color: var(--success); }
+.p2p-pill[data-state="offline"] { color: var(--red); background: var(--red-wash); }
+.p2p-pill[data-state="connecting"] { color: var(--warning); }
+
+/* ------------------------------------------------------------------ dialog */
+
+.p2p-state-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+.p2p-state { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-2) var(--space-3); background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius-full); font-size: var(--text-md); }
+.p2p-state[data-state="online"] { background: var(--success-wash); color: var(--success); }
+.p2p-state[data-state="connecting"] { background: var(--warning-wash); color: var(--warning); }
+.p2p-state[data-state="offline"] { background: var(--red-wash); color: var(--red); }
+.p2p-state-text { font-weight: 700; overflow-wrap: anywhere; }
+
+.p2p-dialog .share-section h3 { margin-top: 0; }
+.sheet.p2p-dialog p.p2p-explain { font-size: var(--text-sm); color: var(--muted); }
+.p2p-dialog .share-people:empty { display: none; }
+.p2p-dialog .person { max-width: 100%; }
+.p2p-dialog .person > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.p2p-reset { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.sheet .p2p-reset p.hint { margin: 0; flex: 1 1 200px; }
+
+.p2p-advanced { margin-top: var(--space-4); }
+.p2p-relay { margin-top: var(--space-2); }
+.p2p-relay .field-label { display: block; margin-bottom: var(--space-1); font-size: var(--text-sm); font-weight: 700; color: var(--ink); }
+.p2p-relay .share-link { margin-top: 0; }
+.p2p-relay .text-input { font-family: var(--mono); font-size: var(--text-sm); }
+.sheet p.p2p-warning { padding: var(--space-2) var(--space-3); background: var(--warning-wash); border-radius: var(--radius-sm); color: var(--warning); font-size: var(--text-sm); }
+.sheet p.p2p-warning[hidden] { display: none; }
+
+/* --------------------------------------------------------------- guest side */
+
+.p2p-wait { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius); }
+.sheet .p2p-wait p { margin: 0; }
+.sheet .p2p-wait p.p2p-wait-text { color: var(--ink); font-weight: 600; }
+.sheet .p2p-wait p.p2p-wait-hint { margin-top: var(--space-1); font-size: var(--text-sm); }
+.p2p-spinner { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 1px; border: 2px solid var(--line-strong); border-top-color: var(--ink); border-radius: 50%; animation: p2p-spin 1.1s linear infinite; }
+@keyframes p2p-spin { to { transform: rotate(360deg); } }
+
+.p2p-name .field-label { display: block; margin: var(--space-4) 0 var(--space-2); font-size: var(--text-sm); font-weight: 700; }
+
+/* Phones: the bar is full, so the pill keeps only its dot and count. */
+@media (max-width: 760px) {
+  .p2p-pill { min-width: 44px; }
+  .p2p-pill[data-state="connecting"] .p2p-pill-text, .p2p-pill[data-state="off"] .p2p-pill-text { display: none; }
+  .p2p-state-row { flex-wrap: wrap; }
+  .p2p-dialog .share-link { flex-wrap: wrap; }
+  .p2p-dialog .share-link input { flex-basis: 100%; }
+  .p2p-dialog .share-link button { flex: 1; }
+}
+
+/* Waiting still reads as waiting without movement: a calm, still ring. */
+@media (prefers-reduced-motion: reduce) {
+  .p2p-spinner, [data-state="connecting"] > .p2p-dot { animation: none; }
+  .p2p-spinner { border-top-color: var(--line-strong); border-style: dotted; }
+}
