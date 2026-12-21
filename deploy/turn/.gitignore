@@ -1,0 +1,3 @@
+# The TLS private key and the TURN secret.
+certs/
+.env
