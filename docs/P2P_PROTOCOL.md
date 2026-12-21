@@ -170,7 +170,7 @@ buffer drains. Replaying the same message twice changes nothing.
 listBoards() -> [{ id, name, kind, updatedAt, bytes }]
 loadBoard(id), saveBoard(doc), renameBoard(id, name)
 deleteBoard(id)              // moves it to trash, kept 30 days
-listTrash(), restoreBoard(id)
+listTrash(), restoreBoard(id, key?)   // rows carry key and deletedAt; key picks one trashed copy
 exportLibrary() -> Blob      // {"format":"quanta-library","version":1,"boards":[...]}
 importLibrary(file) -> { added, updated, skipped }   // same id: newer updatedAt wins; the other goes to trash
 requestPersistence() -> { persisted }
@@ -329,3 +329,15 @@ Source: the independent review in `docs/reviews/hardening-review.md` (Codex) and
   never put in invite links.
 - The section 6 hooks exist only in a test build (`QUANTA_P2P_TEST=1 node scripts/build-site.mjs`).
   The public build never contains them.
+
+### 7.6 Clarifications (answers to the contract-test review)
+
+- `hello` may carry `board: null` from a guest that is still waiting (sections 4, 5.2, 5.5).
+- Presence: the caller (`doc.js` `sendPresence`) throttles it and supplies `name` and `color`
+  through `me()`. p2p-sync takes the presence `id` from the channel, never from the message.
+- Timestamps (5.1, 5.2): p2p-sync stamps each local write just after the newest version it
+  has seen for that id. Equal `updatedAt` values go to the value whose JSON text sorts higher.
+  `settings` carries its own `updatedAt` and wins as one value; unstamped settings on both
+  sides merge key by key.
+- 5.6 `stored`: the relay is a URL string; ICE servers are an `RTCIceServer[]` or its JSON
+  string. Both come from prefs that the integration reads.
