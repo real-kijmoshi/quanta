@@ -113,3 +113,115 @@ in `deleted`.
 A guest who opens an invite for a board they do not have waits for the first `hello`. They
 store that board locally, then open it. From then on, every peer keeps a full copy and can
 continue when the others are gone.
+
+## 5. Module contracts (wave 1 builds these; integration wires them into the app)
+
+Wave 1 modules must not import `doc.js`, `ui.js`, `share.js` or `main.js`. Only integration
+edits those files. Exception: 5.1 below.
+
+### 5.1 `client/src/board-merge.js` (sync worker)
+
+`applyChanges(doc, changes) -> { ids, ink }` and `normalize(doc)`, moved unchanged from
+`doc.js`, which then imports them. That is the only edit to `doc.js` before integration.
+
+### 5.2 `client/src/p2p-sync.js` (sync worker)
+
+```js
+createBoardSync({
+  room,                        // a Room (section 3) or anything with the same shape
+  boardId,
+  me: () => ({ name, color }),
+  getBoard: () => doc | null,  // the local copy; null while a guest waits for it
+  applyRemote: (changes) => void,     // calls board-merge applyChanges and re-renders
+  onBoard: (doc) => void,             // first full board for a guest who lacks it
+  onPresence: (peerId, presence) => void,
+  onPeerLeft: (peerId) => void,
+  onRename: (name) => void,
+  validate: (message) => message | null,   // 5.5; identity when omitted
+}) -> {
+  sendOps(ops), sendPresence(body), sendRename(name),
+  peers(): Map<peerId, { name, color, ready: boolean }>,
+  close(),
+}
+```
+
+It implements section 4. It answers each `peer:open` with `hello`. It merges a `hello` board
+into the local copy, so both sides converge. It ignores messages for another `boardId`.
+When `room.bufferedAmount() > 1 MiB`, it combines queued ops per id (newest wins) until the
+buffer drains. Replaying the same message twice changes nothing.
+
+### 5.3 `client/src/local-library.js` (persistence worker)
+
+```js
+listBoards() -> [{ id, name, kind, updatedAt, bytes }]
+loadBoard(id), saveBoard(doc), renameBoard(id, name)
+deleteBoard(id)              // moves it to trash, kept 30 days
+listTrash(), restoreBoard(id)
+exportLibrary() -> Blob      // {"format":"quanta-library","version":1,"boards":[...]}
+importLibrary(file) -> { added, updated, skipped }   // same id: newer updatedAt wins; the other goes to trash
+requestPersistence() -> { persisted }
+storageEstimate() -> { usage, quota }
+```
+
+It keeps the IndexedDB database `quanta-local`. It upgrades to version 2 with `boards`,
+`trash` and `meta` stores. It must still read version 1 data, and the API of `local-cache.js`
+(`readCachedBoard`, `cacheBoard`) must keep working.
+
+### 5.4 `client/src/p2p-share.js` and `client/styles/p2p.css` (sharing UI worker)
+
+```js
+// controller is supplied by integration
+controller = {
+  status(): "off"|"connecting"|"online"|"offline",
+  peers(): [{ id, name, color }],
+  inviteLink(): Promise<string>,     // creates the room secret on first use
+  resetLink(): Promise<string>,      // new secret: old links stop working for new joins
+  start(), stop(),
+  relayUrl(): string, setRelayUrl(url),
+  on(event, fn) -> unsubscribe,      // "status", "peers"
+}
+openP2PShareDialog(controller)       // invite link, copy or share sheet, who is here, reset link, relay setting
+createStatusPill(controller) -> HTMLElement   // for the top bar
+showGuestWaiting({ boardName, onCancel }) -> { close() }   // a guest waits for the first hello
+askGuestName({ suggested }) -> Promise<string|null>
+```
+
+It uses `core.js` (`el`, `copyText`, `toast`) and `dialog.js` (`createDialog`, `openModal`,
+`closeModal`) only. Styles use the tokens in `client/styles/tokens.css`.
+
+### 5.5 `client/src/p2p-validate.js` (security worker)
+
+```js
+validateMessage(message, { boardId }) -> message | null   // section 4 types only; ids, sizes, finite numbers
+sanitizeBoard(doc) -> doc | null    // a board from a peer: allowed object types, safe URLs, count caps
+LIMITS                              // the caps it applies
+```
+
+### 5.6 `client/src/p2p-config.js` (network worker)
+
+```js
+relayUrl({ location, document, stored }) -> string
+  // order: ?signal= in the URL, then a saved setting, then <meta name="quanta-signal" content>,
+  // then wss://<same host>/signal
+iceServers({ location, document, stored }) -> RTCIceServer[]
+  // order: ?ice= (base64url JSON), then the saved setting, then <meta name="quanta-ice" content=JSON>, then section 3 defaults
+probeConnectivity(iceServers, { timeoutMs }) -> { kind: "host"|"srflx"|"relay"|"none" }
+watchNetwork(onChange) -> unsubscribe   // online/offline, the page becoming visible again, network changes
+```
+
+## 6. Test hooks (integration implements them; the end-to-end suite uses them)
+
+When the app URL has `p2ptest=1` in the query string, the app exposes `globalThis.__quantaP2P`:
+
+```js
+{
+  status(), peers(), boardId(), roomId(),
+  board(),                       // structuredClone of the open board
+  addObject(input), updateObject(id, patch), removeObjects(ids),   // the doc.js functions
+  addStroke(stroke),
+  inviteLink(): Promise<string>,
+  flush(): Promise<void>,        // the save and sync tick has been sent
+}
+```
+
+The static build is `node scripts/build-site.mjs` into `dist/site`. The P2P app is `dist/site/app/`.
