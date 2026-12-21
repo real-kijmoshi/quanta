@@ -1,6 +1,6 @@
 {
   "name": "quanta-whiteboard",
-  "version": "0.14.0",
+  "version": "1.0.0-beta.1",
   "private": true,
   "license": "MIT",
   "author": "igor rypniewski",
@@ -12,57 +12,44 @@
   "bugs": {
     "url": "https://github.com/real-kijmoshi/quanta/issues"
   },
-  "keywords": ["whiteboard", "notebook", "handwriting", "math", "collaboration", "mcp", "self-hosted"],
-  "bin": {
-    "quanta": "bin/quanta.mjs"
-  },
-  "files": ["bin", "client", "server", "shared", "scripts", "deploy", "docs", "README.md", "LICENSE", "npm-shrinkwrap.json"],
+  "keywords": ["whiteboard", "handwriting", "math", "collaboration", "mcp", "self-hosted"],
   "engines": {
     "node": ">=22"
   },
   "type": "module",
-  "description": "Collaborative whiteboard and notebook: handwriting, typeset math, plots, runnable code, live sync, MCP",
+  "description": "Collaborative whiteboard: handwriting, typeset math, plots, runnable code, live sync, MCP",
   "scripts": {
     "build:site": "node scripts/build-site.mjs",
     "demo:bake": "node scripts/bake-demo.mjs",
-    "start": "node server/index.mjs",
     "check": "node scripts/check.mjs",
-    "bench": "node tests/bench.mjs",
+    "test": "npm run check && npm run test:merge && npm run test:performance && npm run test:selection && npm run test:canvas && npm run test:session && npm run test:library && npm run test:share && npm run test:site && npm run test:trailer && npm run test:recovery && npm run test:collaboration && npm run test:shell && npm run test:legacy",
+    "test:server": "node tests/websocket-test.mjs && node tests/folders-test.mjs && node tests/hosted-test.mjs && node tests/connections-test.mjs && node tests/assistant-test.mjs && node tests/sharing-test.mjs && node tests/startup-test.mjs",
     "test:performance": "node tests/performance-test.mjs",
     "test:selection": "node tests/selection-test.mjs",
+    "test:canvas": "node tests/canvas-test.mjs",
+    "test:session": "node tests/session-test.mjs",
     "test:site": "node tests/site-ink-test.mjs",
     "test:demo": "node tests/demo-test.mjs",
-    "test:notes": "node tests/notes-test.mjs",
-    "test:writing": "node tests/writing-test.mjs",
     "test:trailer": "node tests/trailer-test.mjs",
-    "test:ai": "node tests/ai-test.mjs",
-    "test:cli": "node tests/cli-test.mjs",
     "test:startup": "node tests/startup-test.mjs",
-    "test:storage": "node tests/storage-test.mjs",
     "test:recovery": "node tests/client-recovery-test.mjs",
+    "test:merge": "node tests/merge-test.mjs",
     "test:collaboration": "node tests/collaboration-test.mjs",
     "test:websocket": "node tests/websocket-test.mjs",
     "test:folders": "node tests/folders-test.mjs",
     "test:sharing": "node tests/sharing-test.mjs",
+    "test:share": "node tests/share-ui-test.mjs",
     "test:hosted": "node tests/hosted-test.mjs",
     "test:connections": "node tests/connections-test.mjs",
-    "test:templates": "node tests/template-dialog-test.mjs",
+    "test:library": "node tests/library-test.mjs",
     "test:shell": "node tests/shell-test.mjs",
-    "backup": "node scripts/backup.mjs",
-    "backup:verify": "node scripts/backup.mjs --verify",
-    "test": "npm run check && npm run test:performance && npm run test:selection && npm run test:site && npm run test:notes && npm run test:writing && npm run test:trailer && npm run test:storage && npm run test:recovery && npm run test:collaboration && npm run test:websocket && npm run test:folders && npm run test:sharing && npm run test:hosted && npm run test:connections && npm run test:templates && npm run test:shell && npm run test:ai && npm run test:cli && npm run test:startup && npm run test:maintenance",
-    "share": "node server/index.mjs --share",
-    "tunnel": "node scripts/tunnel.mjs",
-    "test:maintenance": "node tests/maintenance-test.mjs"
+    "test:legacy": "node tests/legacy-test.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.6.0",
-    "@huggingface/transformers": "^4.3.2",
-    "@modelcontextprotocol/sdk": "^1.32.2",
     "katex": "^0.19.1",
-    "pdfjs-dist": "^4.10.38",
-    "tesseract.js": "^7.0.0",
-    "ws": "^8.22.1",
-    "zod": "^3.25.76"
+    "pdfjs-dist": "^4.10.38"
+  },
+  "devDependencies": {
+    "ws": "^8.22.1"
   }
 }

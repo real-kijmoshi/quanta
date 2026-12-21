@@ -2,7 +2,7 @@
 
 **Quanta. A space to think.**
 
-Quanta is a whiteboard and notebook for working things out: handwriting, maths,
+Quanta is a whiteboard for working things out: handwriting, maths,
 physics, and runnable code on one shared canvas. Lead with that purpose; explain
 hosting, AI providers, and protocols where they help someone use the product.
 

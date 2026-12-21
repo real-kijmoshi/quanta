@@ -13,7 +13,7 @@ export const THEMES = [
 
 // Read before first paint by the inline script in index.html; keep in step.
 const KEY = "quanta:theme";
-const META = { paper: "#f8f9f3", studio: "#232422" };
+const META = { paper: "#f4f4f6", studio: "#111218" };
 const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
 
 export function themeChoice() {
@@ -59,7 +59,7 @@ export function mountTheme() {
 // Studio draws the light-paper ink palette as its brighter counterpart, so
 // dark ink stays legible on the dark board. Unknown dark colours are lifted.
 const STUDIO_INK = {
-  "#1f2328": "#e4ed87",
+  "#1f2328": "#f0f0f5",
   "#2747d6": "#93a3ff",
   "#d93a2b": "#ff8b7c",
   "#16834f": "#74d6a4",
@@ -68,7 +68,7 @@ const STUDIO_INK = {
   "#0e8fa8": "#72d4e8",
   "#e8417d": "#ff92b8",
   "#3a3f45": "#c9ccc0",
-  "#111111": "#e4ed87",
+  "#111111": "#f0f0f5",
 };
 
 const lifted = new Map();

@@ -12,10 +12,11 @@ await cp(new URL('site/', root), output, { recursive: true });
 await cp(new URL('shared/', root), new URL('shared/', output), { recursive: true });
 
 const app = new URL('app/', output);
-await cp(new URL('client/', root), app, { recursive: true, filter: (src) => !src.includes('/diagnostics') });
-// Only the libraries the demo needs; handwriting recognition models stay out.
+await cp(new URL('client/', root), app, { recursive: true });
+// Only the libraries the demo needs.
 const vendor = {
   'katex/': 'node_modules/katex/dist/',
+  'fonts/': 'vendor/fonts/',
   'pdfjs/pdf.min.mjs': 'node_modules/pdfjs-dist/build/pdf.min.mjs',
   'pdfjs/pdf.worker.min.mjs': 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs',
 };

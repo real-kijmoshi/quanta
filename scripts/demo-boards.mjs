@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { handwriting, missingGlyphs } from "./demo-handwriting.mjs";
 
 /** Bump when the boards change so returning visitors get the new ones. */
-export const DEMO_VERSION = 2;
+export const DEMO_VERSION = 3;
 
 const outputsFile = new URL("./demo-outputs.json", import.meta.url);
 const OUTPUTS = existsSync(outputsFile) ? JSON.parse(readFileSync(outputsFile, "utf8")) : {};
@@ -153,10 +153,9 @@ function sketch(key) {
       return width;
     },
 
-    board: (name, { kind = "board", background = "dots" } = {}) => ({
+    board: (name, { background = "dots" } = {}) => ({
       id: boardId(key),
       name,
-      kind,
       settings: { background },
       objects: Object.fromEntries(objects.map((o) => [o.id, o])),
       strokes: Object.fromEntries(strokes.map((s) => [s.id, s])),
@@ -179,7 +178,7 @@ function start() {
   const grid = [
     ["ramp", "projectile", "taylor"],
     ["waves", "data", "plan"],
-    ["notebook", "slides", null],
+    ["lecture", "slides", null],
   ];
   const portals = {};
   grid.forEach((row, r) => row.forEach((key, c) => {
@@ -193,10 +192,10 @@ function start() {
   b.write("draw here!", 1720, 805, 30, { color: INK.green });
   b.pointer(1600, 1010, 1680, 935, { color: INK.green, size: 3 });
 
-  b.comment(portals.notebook.x + 10, portals.notebook.y + portals.notebook.h + 26, [
+  b.comment(portals.lecture.x + 10, portals.lecture.y + portals.lecture.h + 26, [
     [OLA, "Start with the ramp one, the sliders are fun", 95],
     [KUBA, "the Taylor board saved my calc exam honestly", 61],
-    [KUBA, "and the notebook has flashcards: open it, then More → Study flashcards", 30],
+    [KUBA, "the lecture board uses paper frames: ruled, grid, dots, and you can write right on them", 30],
   ]);
 
   b.code("hello", 110, 810, 640, 330, "javascript", "// Press ▶ (or Ctrl+Enter): this runs right here.\nconst primes = [];\nfor (let n = 2; primes.length < 12; n++)\n  if (primes.every((p) => n % p)) primes.push(n);\nprimes;");
@@ -357,7 +356,7 @@ function plan() {
   const practice = b.shape("rect", 430, 220, 270, 120, "Do 5 problems on a board", "yellow");
   const stuck = b.shape("diamond", 475, 430, 180, 160, "Stuck?", "pink");
   const ask = b.shape("rect", 780, 445, 270, 130, "Leave a comment pin for the others", "purple");
-  const cards = b.shape("rect", 425, 680, 280, 120, "Make flashcards", "green");
+  const cards = b.shape("rect", 425, 680, 280, 120, "Make a formula sheet", "green");
   const done = b.shape("ellipse", 800, 680, 240, 120, "Ready ✓", "green");
   b.arrow(read, practice);
   b.arrow(practice, stuck);
@@ -367,7 +366,7 @@ function plan() {
   b.arrow(cards, done);
 
   b.note(1130, 180, 300, 270, "**This week** 📅\n\n- [x] Kinematics recap\n- [x] Ramp problems\n- [ ] Projectiles with drag\n- [ ] Energy & momentum\n- [ ] Past paper 2025\n\nTick the boxes, they're real.");
-  b.note(1460, 180, 240, 270, "**Ola**\n\n- [x] ramp board\n- [ ] flashcards ch. 4\n\n**Kuba**\n\n- [x] drag simulation\n- [ ] Taylor summary", "pink");
+  b.note(1460, 180, 240, 270, "**Ola**\n\n- [x] ramp board\n- [ ] summary ch. 4\n\n**Kuba**\n\n- [x] drag simulation\n- [ ] Taylor summary", "pink");
   b.text(1130, 500, 570, 110, "Shapes, connectors and sticky notes are ordinary cards: move a shape and its arrows follow.");
   const exam = b.write("exam: 14 Nov!", 1180, 730, 34, { color: INK.red, pen: 3.2 });
   b.ellipse(1180 + exam / 2, 754, exam / 2 + 36, 50, { color: INK.red, size: 2.8 });
@@ -375,8 +374,8 @@ function plan() {
   return b.board("Study plan");
 }
 
-function notebook() {
-  const b = sketch("notebook");
+function lecture() {
+  const b = sketch("lecture");
   const W = 794;
   const H = 1123;
   const page = (i, title, paper) => b.frame(0, i * (H + 48), W, H, title, { page: true, paper }).y;
@@ -405,18 +404,7 @@ function notebook() {
   b.math(70, y + 720, 650, 230, "# a car engine, roughly\nT_hot = 900\nT_cold = 350\nη = 1 - T_cold / T_hot");
   b.write("real engines manage ~0.3: friction, heat loss", 70, y + 990, 18, { color: INK.purple });
 
-  y = page(2, "Flashcards", "dots");
-  b.write("Flashcards", 70, y + 66, 32, { color: INK.black, pen: 3 });
-  b.write("study them: More → Study flashcards", 70, y + 132, 18, { color: INK.purple });
-  const card = (i, q, a) => b.note(70 + (i % 2) * 340, y + 200 + Math.floor(i / 2) * 190, 310, 160, `**${q}**\n\n${a}`, "plain", { studyCard: { question: q, answer: a } });
-  card(0, "Ideal gas law?", "pV = nRT, with T in kelvin.");
-  card(1, "Carnot efficiency?", "η = 1 − Tc/Th, the upper limit for any heat engine.");
-  card(2, "What stays constant in an isothermal process?", "Temperature, so pV stays constant.");
-  card(3, "Value of R?", "8.314 J/(mol·K)");
-  card(4, "First law of thermodynamics?", "ΔU = Q − W: heat in, minus the work the gas does.");
-  card(5, "Absolute zero in °C?", "−273.15 °C, which is 0 K.");
-  b.comment(720, y + 210, [[OLA, "added the R card, we always forget it", 12]]);
-  return b.board("Notebook: thermodynamics", { kind: "notebook", background: "blank" });
+  return b.board("Lecture: thermodynamics", { background: "blank" });
 }
 
 function slides() {
@@ -447,7 +435,7 @@ function slides() {
   return b.board("Revision slides");
 }
 
-const MAKERS = [start, ramp, projectile, taylor, waves, data, plan, notebook, slides];
+const MAKERS = [start, ramp, projectile, taylor, waves, data, plan, lecture, slides];
 
 export function demoBoards() {
   const boards = MAKERS.map((make) => make());

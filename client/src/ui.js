@@ -27,6 +27,7 @@ import {
 import {
   addObject,
   boardSettings,
+  canEdit,
   canRedo,
   canUndo,
   createBoard,
@@ -39,10 +40,12 @@ import {
   object,
   objectList,
   redo,
+  refuseEdit,
   removeObjects,
   renameBoard,
   setBoardSettings,
   state,
+  transact,
   undo,
   updateObject,
 } from "./doc.js";
@@ -60,17 +63,18 @@ import {
 import { activeTheme, displayInk, setTheme } from "./theme.js";
 import { clearSelection, createObjectAt, moveSelection, PAPERS, select, selectAll, selectionBounds, startEdit, stopEdit, updateSelectionUI } from "./objects.js";
 import { setMode, toggleStickyTool } from "./canvas.js";
-import { addPage, goToPage, importPdf, insertImage, pages, printPages, TEMPLATES, templateDoc } from "./notebook.js";
+import { addFrame, frames, goToFrame, importPdf, insertImage, printFrames } from "./frames.js";
+import { DIRECT_COMMANDS } from "./direct.js";
+import { regroupCopies } from "./arrange.js";
 import { runCodeObject } from "./run.js";
 import { startPresentation } from "./present.js";
 import { closeMenu, closeModal, createDialog, openModal, trapTab } from "./dialog.js";
 import { account } from "./account.js";
 import { icon } from "./icons.js";
-import { isNotebook } from "../../shared/document-kind.js";
 import { mountSidebar, switchBoard, toggleStar } from "./sidebar.js";
 import { copyBoardLink, openShare } from "./share.js";
 import { openDefaultBoard } from "./screens.js";
-import { folderPicker } from "./folders.js";
+import { handleLibraryKeys } from "./library.js";
 
 export { switchBoard };
 import { centerOn, fitBoard, screenToWorld, setZoom, shellRect, view, zoomBy } from "./view.js";
@@ -93,6 +97,7 @@ const TOOL_KEYS = {
   k: "comment",
   o: "portal",
   w: "window",
+  z: "laser",
 };
 
 let clipboard = [];
@@ -111,8 +116,7 @@ export function mountUi() {
   mountTools();
   mountZoom();
   mountComments();
-  mountPages();
-  mountTemplates();
+  mountFrames();
   mountPalette();
   mountOverlays();
   mountKeys();
@@ -122,7 +126,7 @@ export function mountUi() {
   on("board:opened", () => {
     renderTopbar();
     renderComments();
-    renderPages();
+    renderFrames();
   });
   on("board:renamed", renderTopbar);
   on("status", renderStatus);
@@ -137,18 +141,20 @@ export function mountUi() {
     scheduleCursors();
   });
   on("history", renderHistoryButtons);
-  let pagesTimer = null;
+  let framesTimer = null;
   on("doc:changed", () => {
     renderHistoryButtons();
-    clearTimeout(pagesTimer);
-    pagesTimer = setTimeout(() => {
+    clearTimeout(framesTimer);
+    framesTimer = setTimeout(() => {
       renderComments();
-      if (!$("#pagesPanel").hidden) renderPages();
+      if (!$("#framesPanel").hidden) renderFrames();
     }, 200);
   });
   on("settings", renderBackgroundChoices);
+  on("workspace", renderAccess);
+  on("board:opened", renderAccess);
   on("mode", renderToolState);
-  on("ink:settings", renderInkBar);
+  on("ink:settings", () => { if (!adjustingWidth) renderInkBar(); });
   on("theme", renderInkBar);
   on("ink:snapped", (shape) => toast(`Snapped to ${shape}`));
   on("identity", renderMe);
@@ -171,11 +177,22 @@ export function mountUi() {
   renderBackgroundChoices();
 }
 
-/** First run: ask for a name once the workspace is actually on screen. */
+/** A view-only guest sees the board without the editing controls. */
+function renderAccess() {
+  const viewOnly = !canEdit();
+  document.body.classList.toggle("read-only", viewOnly);
+  $("#boardName").readOnly = viewOnly;
+}
+
+/** A name only matters once somebody else is here, so nobody is asked before that. */
 export function promptName() {
-  // Names only matter to collaborators, and the website demo has none. Invited
-  // guests are asked too (accounts already have a name).
-  if (!demo && !prefs("identity:named")) openNameSheet();
+  if (demo || prefs("identity:named")) return;
+  let told = false;
+  on("peers", () => {
+    if (told || !app.peers.size || prefs("identity:named")) return;
+    told = true;
+    toast(`Someone joined. They see you as ${identity().name}. Click your initial at the top right to add your name.`);
+  });
 }
 
 // --------------------------------------------------------------------- topbar
@@ -183,6 +200,7 @@ export function promptName() {
 function mountTopbar() {
   const name = $("#boardName");
   name.addEventListener("change", () => {
+    if (refuseEdit()) { name.value = state.board.name; return; }
     renameBoard(state.board.id, name.value.trim() || "Untitled board").catch((error) => toast(error.message, "bad"));
   });
   name.addEventListener("keydown", (event) => {
@@ -191,7 +209,7 @@ function mountTopbar() {
   });
 
   $("#commentsBtn").addEventListener("click", () => togglePanel("commentsPanel"));
-  $("#pagesBtn").addEventListener("click", () => togglePanel("pagesPanel"));
+  $("#framesBtn").addEventListener("click", () => togglePanel("framesPanel"));
   $("#aiBtn").addEventListener("click", () => togglePanel("aiPanel"));
   $("#presentBtn").addEventListener("click", () => startPresentation());
   $("#shareBtn").addEventListener("click", () => openShare());
@@ -219,19 +237,29 @@ function mountTopbar() {
       setBoardSettings({ background: bg.dataset.bg });
       return;
     }
-    // Phone layout: header buttons that don't fit are reached from here.
-    const proxy = event.target.closest("[data-proxy]")?.dataset.proxy;
-    if (proxy) {
+    const action = event.target.closest("[data-action]")?.dataset.action;
+    if (action) {
       closeMenus();
-      $(`#${proxy}`).click();
+      const run = {
+        comments: () => togglePanel("commentsPanel"),
+        ai: () => togglePanel("aiPanel"),
+        present: () => startPresentation(),
+        session: () => togglePanel("sessionPanel"),
+        team: () => togglePanel("teamPanel"),
+        star: () => state.board && toggleStar(state.board.id),
+      }[action];
+      run?.();
       return;
     }
-    // These open a panel themselves; the menu only needs to get out of the way.
-    if (event.target.closest("#overviewBtn, #boardLinksBtn, #notesToolsBtn")) return closeMenus();
     const command = event.target.closest("[data-command]")?.dataset.command;
-    if (!command) return;
-    closeMenus();
-    runCommand(command);
+    if (command) {
+      closeMenus();
+      runCommand(command);
+      return;
+    }
+    // Buttons with their own click handlers (Frames, Overview, Links) just
+    // close the menu after they run.
+    if (event.target.closest("button")) closeMenus();
   });
   document.addEventListener("pointerdown", (event) => {
     if (!event.target.closest(".menu, #moreBtn")) closeMenus();
@@ -465,10 +493,22 @@ function mountTools() {
   $("#toolbar").addEventListener("click", (event) => {
     const button = event.target.closest(".tool");
     if (!button) return;
+    if (button.id === "insertToolBtn") {
+      const panel = $("#insertPanel");
+      if (panel && !panel.hidden) {
+        panel.hidden = true;
+        panel.classList.remove("open");
+      } else emit("library:open");
+      return;
+    }
     if (button.id === "stickyToolBtn") {
       const locked = toggleStickyTool();
       toast(locked ? "Tool stays active after each use" : "Tool returns to Select after each use");
       renderToolState();
+      return;
+    }
+    if (button.dataset.tool === app.mode && ["pen", "highlighter"].includes(app.mode)) {
+      togglePalette();
       return;
     }
     setMode(button.dataset.tool);
@@ -477,7 +517,7 @@ function mountTools() {
 }
 
 function renderToolState() {
-  $$("#toolbar .tool:not(.more-tool)").forEach((button) => {
+  $$("#toolbar .tool[data-tool], #stickyToolBtn").forEach((button) => {
     const active = button.dataset.tool === app.mode;
     button.classList.toggle("active", active);
     button.setAttribute("aria-label", button.title);
@@ -503,13 +543,56 @@ function segmented(options, current, onPick) {
 const inkName = (color) => ["Black", "Blue", "Red", "Green", "Purple", "Orange", "Teal", "Pink"][INK_COLORS.indexOf(color)] ?? "Custom";
 const highlightName = (color) => ["Yellow", "Green", "Blue", "Pink", "Orange"][HIGHLIGHT_COLORS.indexOf(color)] ?? "Custom";
 
+// Steadies a shaky hand: points are pulled toward the pen's path, never rewritten later.
+function stabilizeSelect() {
+  const select = el("select", { class: "ink-select", "aria-label": "Pen stabilization", title: "Smooths small hand tremors while you draw" },
+    [[0, "Stabilize: off"], [0.35, "Stabilize: light"], [0.75, "Stabilize: strong"]].map(([value, text]) => el("option", { value, text })));
+  select.value = String(inkSettings.stabilization || 0);
+  select.onchange = () => setInk({ stabilization: Number(select.value) });
+  return select;
+}
+
+function inkToolSwitch(tool, label, key, svg) {
+  return el("button", { class: "ink-action", type: "button", title: `${label} (${key})`, onclick: () => setMode(tool) }, [
+    el("span", { class: "icon", html: svg }),
+    el("span", { text: label }),
+  ]);
+}
+
+function inkWidths(current, sizes, color, pick) {
+  return el("div", { class: "ink-widths", role: "group", "aria-label": "Quick widths" },
+    sizes.map(size => el("button", {
+      type: "button", title: `${size} px`, "aria-label": `${size} px`,
+      "aria-pressed": String(current === size), onclick: () => pick(size),
+      style: `--sample: ${size}px; --sample-color: ${color}`,
+    })));
+}
+
+let adjustingWidth = false;
+let penPage = "Ink";
+let compactPalette = false;
+
+function togglePalette() {
+  compactPalette = !compactPalette;
+  renderInkBar();
+  $("#inkBar .palette-toggle")?.focus({ preventScroll: true });
+}
+
 function renderInkBar() {
   const bar = $("#inkBar");
   if (bar.hidden) return;
   const mode = app.mode;
   const parts = [];
   if (mode === "pen") {
-    parts.push(
+    const pages = ["Ink", "Brush", "Options"];
+    const tabs = segmented(pages.map(page => [page, page]), penPage, page => {
+      penPage = page;
+      renderInkBar();
+      bar.querySelector(".pen-pages .on").focus({ preventScroll: true });
+    });
+    tabs.classList.add("pen-pages");
+    parts.push(tabs);
+    if (penPage === "Ink") parts.push(
       el(
         "div",
         { class: "ink-colors" },
@@ -519,20 +602,29 @@ function renderInkBar() {
       ),
       customColor(inkSettings.color, (color) => setInk({ color })),
       el("i", { class: "tool-sep" }),
+      inkWidths(inkSettings.size, [1.5, 3.5, 7], displayInk(inkSettings.color), size => setInk({ size })),
       sizeSlider(inkSettings.size, 0.6, 16, (size) => setInk({ size }), displayInk(inkSettings.color)),
-      el("i", { class: "tool-sep" }),
+    );
+    if (penPage === "Brush") parts.push(
       segmented(
         [
-          ["ballpoint", "Pen", "Even, smooth line — like Miro's pen"],
+          ["ballpoint", "Pen", "Even, smooth line"],
           ["fountain", "Fountain", "Tapered; varies with stylus pressure"],
           ["brush", "Brush", "Very expressive, varies with speed"],
         ],
         inkSettings.style,
         (style) => setInk({ style }),
       ),
-      el("i", { class: "tool-sep" }),
+      stabilizeSelect(),
+    );
+    if (penPage === "Options") parts.push(
+      el("div", { class: "ink-quick" }, [
+        inkToolSwitch("highlighter", "Marker", "M", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 9-9 4 4-9 9H5zM13 7l4 4M3 21h10"/></svg>'),
+        inkToolSwitch("lasso", "Lasso", "L", '<svg viewBox="0 0 24 24" aria-hidden="true" stroke-dasharray="3 2"><path d="M20 10c0 4-4 7-9 7s-8-2-8-6 4-7 9-7 8 2 8 6z"/><path d="M11 17c0 3 1 4 3 4 1.5 0 2.5-.7 2.5-1.8S15.5 17.5 14 18"/></svg>'),
+      ]),
       toggle("Snap shapes", inkSettings.snap, (snap) => setInk({ snap }), "Draw a shape and hold still to straighten it"),
-      toggle("Finger draws", inkSettings.fingerDraws, (fingerDraws) => setInk({ fingerDraws }), "Off: fingers pan and only a stylus draws (palm rejection)"),
+      toggle("Stylus only", !inkSettings.fingerDraws, (stylusOnly) => setInk({ fingerDraws: !stylusOnly }), "Fingers pan and only a stylus draws (palm rejection)"),
+      el("span", { class: "ink-hint", text: "Shift + drag for a straight line" }),
     );
   } else if (mode === "highlighter") {
     parts.push(
@@ -553,6 +645,7 @@ function renderInkBar() {
       ),
       customColor(inkSettings.highlightColor, (highlightColor) => setInk({ highlightColor })),
       el("i", { class: "tool-sep" }),
+      inkWidths(inkSettings.highlightSize, [3, 5, 10], inkSettings.highlightColor, highlightSize => setInk({ highlightSize })),
       sizeSlider(inkSettings.highlightSize, 2, 14, (highlightSize) => setInk({ highlightSize }), inkSettings.highlightColor),
       el("i", { class: "tool-sep" }),
       toggle("Snap lines", inkSettings.snap, (snap) => setInk({ snap }), "Hold at the end of a stroke to straighten it"),
@@ -575,7 +668,31 @@ function renderInkBar() {
   } else if (mode === "lasso") {
     parts.push(el("span", { class: "ink-hint", text: "Circle ink or cards · drag inside to move · corner to resize · Del deletes" }));
   }
+  const drawable = mode === "pen" || mode === "highlighter";
+  bar.classList.toggle("condensed", drawable && compactPalette);
+  if (drawable) {
+    const marker = mode === "highlighter";
+    const color = marker ? inkSettings.highlightColor : displayInk(inkSettings.color);
+    const size = marker ? inkSettings.highlightSize : inkSettings.size;
+    const label = compactPalette ? "Show drawing controls" : "Minimize drawing controls";
+    const button = el("button", {
+      type: "button", class: "palette-toggle", title: label, "aria-label": label,
+      "aria-expanded": String(!compactPalette), onclick: togglePalette,
+    }, [
+      compactPalette ? el("i", { style: `background:${color}` }) : null,
+      compactPalette ? el("span", { text: `${marker ? "Marker" : "Pen"} · ${size} px` }) : null,
+      el("span", { class: "icon", html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>' }),
+    ]);
+    if (compactPalette) parts.splice(0, parts.length, button);
+    else if (!marker) parts[0].append(button);
+    else parts.unshift(button);
+  }
+  const focused = bar.contains(document.activeElement)
+    ? [...bar.querySelectorAll("button,input,select")].indexOf(document.activeElement) : -1;
+  bar.dataset.mode = mode;
+  bar.dataset.page = penPage;
   bar.replaceChildren(...parts);
+  if (focused >= 0) bar.querySelectorAll("button,input,select")[focused]?.focus({ preventScroll: true });
 }
 
 function customColor(value, onPick) {
@@ -592,11 +709,17 @@ function sizeSlider(value, min, max, onChange, color) {
     preview.style.width = preview.style.height = `${px}px`;
   };
   setPreview(value);
-  const input = el("input", { type: "range", min: String(min), max: String(max), step: "0.2", value: String(value), title: "Stroke size", "aria-label": "Stroke size" });
+  const input = el("input", { type: "range", min: String(min), max: String(max), step: "0.1", value: String(value), title: "Stroke size", "aria-label": "Stroke size" });
   input.addEventListener("input", () => {
     setPreview(Number(input.value));
     readout.textContent = `${Number(input.value).toFixed(1)} px`;
-    onChange(Number(input.value));
+    // Replacing a captured range control interrupts the drag.
+    for (const button of $("#inkBar").querySelectorAll(".ink-widths button")) {
+      button.setAttribute("aria-pressed", String(parseFloat(button.title) === Number(input.value)));
+    }
+    adjustingWidth = true;
+    try { onChange(Number(input.value)); }
+    finally { adjustingWidth = false; }
   });
   return el("label", { class: "size-slider" }, [el("span", { class: "size-dot" }, [preview]), input, readout]);
 }
@@ -611,7 +734,7 @@ function mountZoom() {
   $("#zoomIn").addEventListener("click", () => zoomBy(1.2));
   $("#zoomOut").addEventListener("click", () => zoomBy(1 / 1.2));
   $("#zoomLabel").addEventListener("click", () => setZoom(1));
-  $("#fitBtn").addEventListener("click", fitBoard);
+  $("#fitBtn").addEventListener("click", () => fitBoard({ animate: true }));
   $("#undoBtn").addEventListener("click", () => undo());
   $("#redoBtn").addEventListener("click", () => redo());
 }
@@ -622,42 +745,42 @@ function renderHistoryButtons() {
   $("#redoBtn").setAttribute("aria-disabled", String(!canRedo()));
 }
 
-// --------------------------------------------------------------------- pages
+// -------------------------------------------------------------------- frames
 
-let pagePaper = prefs("pagePaper", "ruled");
+let framePaper = prefs("pagePaper", "ruled");
 
-function mountPages() {
-  $("#addPageBtn").addEventListener("click", () => {
-    const page = addPage(pagePaper);
-    renderPages();
-    select([page.id]);
+function mountFrames() {
+  $("#addFrameBtn").addEventListener("click", () => {
+    const frame = addFrame(framePaper);
+    renderFrames();
+    select([frame.id]);
   });
   $("#importPdfBtn").addEventListener("click", () => $("#pdfInput").click());
-  $("#pageList").addEventListener("click", (event) => {
+  $("#frameList").addEventListener("click", (event) => {
     const row = event.target.closest("[data-frame]");
     if (!row) return;
     const frame = object(row.dataset.frame);
-    if (frame) goToPage(frame);
+    if (frame) goToFrame(frame);
   });
   on("panel:open", (id) => {
-    if (id === "pagesPanel") renderPages();
+    if (id === "framesPanel") renderFrames();
   });
   renderPaperPicker();
 }
 
 function renderPaperPicker() {
   $("#paperPicker").replaceChildren(
-    el("span", { class: "hint", text: "New page paper" }),
+    el("span", { class: "hint", text: "New frame paper" }),
     el(
       "div",
       { class: "paper-options" },
       PAPERS.map(([value, label]) =>
         el("button", {
-          class: `paper-swatch${value === pagePaper ? " on" : ""}`,
+          class: `paper-swatch${value === framePaper ? " on" : ""}`,
           dataset: { paper: value },
           title: label,
           onclick: () => {
-            pagePaper = value;
+            framePaper = value;
             setPrefs("pagePaper", value);
             renderPaperPicker();
           },
@@ -667,146 +790,35 @@ function renderPaperPicker() {
   );
 }
 
-function renderPages() {
-  const list = $("#pageList");
+function renderFrames() {
+  const list = $("#frameList");
   if (!list || !state.board) return;
-  const frames = pages();
-  if (!frames.length) {
-    list.replaceChildren(el("p", { class: "side-empty", text: "No pages yet. Add a page for handwriting, or import a PDF to annotate it." }));
+  const all = frames();
+  if (!all.length) {
+    list.replaceChildren(el("p", { class: "side-empty", text: "No frames yet. Add a frame with paper for writing, or import a PDF to annotate it." }));
     return;
   }
   list.replaceChildren(
-    ...frames.map((frame, index) => {
+    ...all.map((frame, index) => {
       const inside = objectList().filter((o) => o.id !== frame.id && o.type !== "frame" && o.x >= frame.x && o.y >= frame.y && o.x <= frame.x + frame.w && o.y <= frame.y + frame.h);
       const pdf = inside.find((o) => o.type === "image" && o.props?.pdfPage);
       return el("button", { class: "page-row", dataset: { frame: frame.id } }, [
         el("span", { class: "page-thumb", dataset: { paper: frame.props?.paper ?? "none", kind: frame.props?.page ? "page" : "frame" } }, pdf ? [el("img", { src: pdf.props.src, alt: "", loading: "lazy" })] : []),
         el("span", { class: "row-main" }, [
           el("strong", { text: frame.text || `Frame ${index + 1}` }),
-          el("small", { text: `${frame.props?.page ? "Page" : "Frame"} · ${inside.length} card${inside.length === 1 ? "" : "s"}` }),
+          el("small", { text: `${frame.props?.page ? "Paper" : "Frame"} · ${inside.length} card${inside.length === 1 ? "" : "s"}` }),
         ]),
       ]);
     }),
   );
 }
 
-// ----------------------------------------------------------------- templates
-
-function mountTemplates() {
-  const dialog = $("#templateOverlay");
-  const close = $("#templateClose");
-  const status = $("#templateStatus");
-  const error = $("#templateError");
-  let pending = false;
-  let created = null;
-  let previousFocus = null;
-  let openedBoard = false;
-  const where = { select: $("#templateFolder"), input: $("#templateFolderName") };
-  const folder = folderPicker({ field: $("#templateFolderField"), ...where, onEnter: () => $("#templateGrid button").focus() });
-  const busy = (on) => {
-    close.disabled = where.select.disabled = where.input.disabled = on;
-    for (const button of $$("#templateGrid button")) button.disabled = on;
-  };
-  const dismiss = () => { if (!pending) dialog.close(); };
-  close.addEventListener("click", dismiss);
-  dialog.addEventListener("cancel", (event) => { if (pending) event.preventDefault(); });
-  dialog.addEventListener("close", () => {
-    if (!openedBoard && previousFocus?.isConnected) previousFocus.focus();
-  });
-  // Native modality makes the board inert; stop bubbling shortcuts and paste
-  // events as document handlers can otherwise still change the board.
-  dialog.addEventListener("keydown", (event) => {
-    event.stopPropagation();
-    trapTab(event, dialog);
-  });
-  dialog.addEventListener("paste", (event) => event.stopPropagation());
-  dialog.addEventListener("click", (event) => { if (event.target === dialog) dismiss(); });
-  dialog.addEventListener("template:open", () => {
-    previousFocus = document.activeElement;
-    openedBoard = false;
-    folder.reset();
-    error.hidden = true;
-    dialog.showModal();
-    $("#templateGrid button").focus();
-  });
-  $("#templateGrid").replaceChildren(
-    ...TEMPLATES.map((template) =>
-      el("button", { class: "template-card", dataset: { template: template.id } }, [
-        el("span", { class: "template-art", dataset: { template: template.id } }),
-        el("strong", { text: template.name }),
-        el("small", { text: template.hint }),
-      ]),
-    ),
-  );
-  $("#templateGrid").addEventListener("click", async (event) => {
-    const card = event.target.closest("[data-template]");
-    if (!card || pending) return;
-    const template = TEMPLATES.find((t) => t.id === card.dataset.template);
-    if (!template) return;
-    pending = true;
-    dialog.setAttribute("aria-busy", "true");
-    error.hidden = true;
-    status.textContent = "Creating and opening your board…";
-    let refocus = null;
-    try {
-      // The folder is read before the controls are disabled.
-      const choosing = folder.resolve();
-      busy(true);
-      dialog.focus();
-      const folderId = await choosing;
-      // If opening failed after creation, retry that board rather than creating
-      // a second copy when the same template is selected again.
-      if (created?.template !== template.id || created.folderId !== folderId) {
-        created = null;
-        const board = await createBoard(template.id === "blank" ? "Untitled board" : template.name, folderId, templateDoc(template.id));
-        created = { template: template.id, folderId, board };
-      }
-      await switchBoard(created.board.id);
-      if (state.board?.id !== created.board.id) throw new Error("The new board is not available yet.");
-      fitBoard();
-      created = null;
-      openedBoard = true;
-      dialog.close();
-      if (template.id === "blank") {
-        $("#boardName").focus();
-        $("#boardName").select();
-      }
-    } catch (cause) {
-      refocus = cause?.field ?? null;
-      error.textContent = refocus ? cause.message : `${created ? "Could not open the board. Select the same template to retry." : "Could not create the board. Select a template to retry."} ${cause?.message ?? "Please try again."}`;
-      error.hidden = false;
-    } finally {
-      pending = false;
-      dialog.removeAttribute("aria-busy");
-      status.textContent = "";
-      busy(false);
-      if (dialog.open) (refocus ?? card.closest("button"))?.focus();
-    }
-  });
-}
+// ----------------------------------------------------------------- new board
 
 export function openNewFile() {
-  closeMenus();
-  const box = createDialog({ title: "Create something new", className: "narrow new-file-dialog" });
-  const option = (name, glyph, detail, run) => el("button", { type: "button", class: "new-file-option", onclick: () => { closeModal(box); run(); } }, [
-    el("span", { class: "new-file-symbol" }, [icon(glyph)]),
-    el("span", {}, [el("strong", { text: name }), el("small", { text: detail })]),
-  ]);
-  box.append(
-    option("Board", "board", "An endless canvas for ideas, diagrams, maths and code. Start blank or from a template.", openTemplates),
-    option("Notebook", "notebook", "Pages with paper styles and PDF annotation.", () => emit("notebook:new")),
-  );
-  openModal(box, { focus: ".new-file-option" });
-}
-
-function openTemplates() {
-  const dialog = $("#templateOverlay");
-  if (dialog.open) return;
   stopEdit();
   closeMenus();
-  app.spacePan = false;
-  document.body.classList.remove("space-pan");
-  dialog.dispatchEvent(new Event("template:open"));
+  emit("library:new-board");
 }
 
 // ------------------------------------------------------------------- comments
@@ -843,7 +855,10 @@ function renderComments() {
   $("#commentsBtn").setAttribute("aria-label", `Comments (${open})`);
   const list = $("#commentList");
   // Don't rebuild while someone is typing a reply.
-  if (list.contains(document.activeElement) && document.activeElement.value) return;
+  const focused = list.contains(document.activeElement) ? document.activeElement : null;
+  if (focused?.value) return;
+  const thread = focused?.closest("[data-thread]")?.dataset.thread;
+  const control = focused?.dataset.act ? `[data-act="${focused.dataset.act}"]` : "textarea";
   if (!comments.length) {
     list.replaceChildren(el("p", { class: "side-empty", text: "No comments yet." }));
     return;
@@ -862,7 +877,7 @@ function renderComments() {
         ...thread.map((message) =>
           el("div", { class: "thread-message" }, [
             // The person's colour is a mark beside the name; as text it would not always be legible.
-            el("span", { class: "msg-author" }, [el("i", { style: message.color ? `--peer:${message.color}` : null }), message.author]),
+            el("span", { class: "msg-author" }, [el("i", { style: message.color ? peerStyle(message.color) : null }), message.author]),
             el("p", { text: message.text }),
           ]),
         ),
@@ -873,6 +888,7 @@ function renderComments() {
       ]);
     }),
   );
+  if (thread) list.querySelector(`[data-thread="${CSS.escape(thread)}"] ${control}`)?.focus({ preventScroll: true });
   for (const box of $$("#commentList textarea")) {
     box.addEventListener("keydown", (event) => {
       event.stopPropagation();
@@ -980,26 +996,27 @@ const viewCenter = () => {
 // Ordered by how often they are needed; `keys` shows the shortcut in the palette.
 const COMMANDS = [
   { id: "switch-board", icon: "switch", title: "Switch board", keys: "Ctrl B", run: () => emit("switcher:open") },
-  { id: "new-notebook", icon: "notebook", title: "New notebook file…", run: () => emit("notebook:new") },
-  { id: "new-board", icon: "plus", title: "New file…", keys: "Ctrl ⇧ N", run: () => openNewFile() },
+  { id: "new-board", icon: "plus", title: "New board", keys: "Ctrl ⇧ N", run: () => openNewFile() },
+  { id: "insert", icon: "plus", title: "Insert cards", keys: "I", run: () => emit("library:open") },
   { id: "add-portal", icon: "portal", title: "Add a portal to another board", keys: "O", run: () => createObjectAt("portal", viewCenter()) },
   { id: "add-window", icon: "window", title: "Add a window into another board", keys: "W", run: () => createObjectAt("window", viewCenter()) },
+  ...DIRECT_COMMANDS,
   { id: "customize-toolbar", icon: "sliders", title: "Customize toolbar", run: () => emit("settings:open", "canvas") },
   { id: "theme", icon: "theme", title: "Switch theme: Paper / Studio", run: () => setTheme(activeTheme() === "studio" ? "paper" : "studio") },
   { id: "settings", icon: "settings", title: "Settings", keys: "Ctrl ,", run: () => emit("settings:open") },
-  { id: "add-page", icon: "page", title: "Add a notebook page", run: () => addPage(pagePaper) },
+  { id: "add-frame", icon: "page", title: "Add a paper frame", run: () => addFrame(framePaper) },
   { id: "insert-image", icon: "image", title: "Insert image", run: () => $("#imageInput").click() },
   { id: "import-pdf", icon: "upload", title: "Import PDF to annotate", run: () => $("#pdfInput").click() },
   { id: "share", icon: "share", title: "Share this board", run: () => openShare() },
   { id: "copy-link", icon: "link", title: "Copy link to this board", run: () => copyBoardLink(state.board.id) },
-  { id: "pages", icon: "pages", title: "Show pages", keys: "⇧ G", run: () => openPanel("pagesPanel") },
+  { id: "frames", icon: "pages", title: "Show frames", keys: "⇧ G", run: () => openPanel("framesPanel") },
   { id: "overview", icon: "list", title: "Board overview: find a card or frame", run: () => togglePanel("overviewPanel") },
-  { id: "fit", icon: "fit", title: "Fit board to screen", keys: "⇧ 1", run: fitBoard },
+  { id: "fit", icon: "fit", title: "Fit board to screen", keys: "⇧ 1", run: () => fitBoard({ animate: true }) },
   { id: "present", icon: "play", title: "Start presentation", keys: "⇧ P", run: () => startPresentation() },
   { id: "comments", icon: "comment", title: "Open comments", keys: "⇧ C", run: () => openPanel("commentsPanel") },
   { id: "assistant", icon: "sparkle", title: "Open assistant", keys: "⇧ A", run: () => openPanel("aiPanel") },
   { id: "star-board", icon: "star", title: "Star or unstar this board", run: () => toggleStar(state.board.id) },
-  { id: "print", icon: "print", title: "Print / save pages as PDF", keys: "Ctrl P", run: () => printPages() },
+  { id: "print", icon: "print", title: "Print / save as PDF", keys: "Ctrl P", run: () => printFrames() },
   { id: "python-card", icon: "code", title: "Add a Python card", run: () => createObjectAt("code", viewCenter(), { lang: "python", text: "# Python — Ctrl+Enter to run\nimport math\nmath.sqrt(2)" }) },
   { id: "js-card", icon: "code", title: "Add a JavaScript card", run: () => createObjectAt("code", viewCenter(), { lang: "javascript" }) },
   {
@@ -1023,11 +1040,8 @@ const COMMANDS = [
       toast(ids.length ? `Running ${ids.length} card${ids.length === 1 ? "" : "s"}` : "No code cards here");
     },
   },
-  { id: "recognize-text", icon: "recognize", title: "Recognize handwriting or scan text (OCR)", run: () => emit("notes:recognize") },
-  { id: "board-audio", icon: "mic", title: "Audio recordings and transcripts", run: () => emit("notes:audio") },
-  { id: "study-cards", icon: "cards", title: "Study flashcards on this board", run: () => emit("notes:study") },
-  { id: "notes-tools", icon: "edit", title: "Writing & learning tools", run: () => emit("notes:tools") },
   { id: "team", icon: "users", title: "People: follow a collaborator", run: () => togglePanel("teamPanel") },
+  { id: "session", icon: "users", title: "Session tools: timer, voting, reactions, pointer", run: () => openPanel("sessionPanel") },
   { id: "select-all", icon: "select", title: "Select everything", keys: "Ctrl A", run: selectAll },
   { id: "rename-me", icon: "user", title: "Change my name", run: () => openNameSheet() },
   { id: "help", icon: "help", title: "Show shortcuts", keys: "?", run: () => toggleOverlay("helpOverlay") },
@@ -1079,6 +1093,14 @@ const COMMANDS = [
   ...["dots", "grid", "graph", "lines", "blank"].map((bg) => ({ id: `bg-${bg}`, icon: "background", title: `Background: ${bg}`, run: () => setBoardSettings({ background: bg }) })),
 ];
 
+// Commands that change a board are refused politely for a view-only guest.
+const EDIT_COMMANDS = new Set(["new-board", "add-portal", "add-window", "add-frame", "insert-image", "import-pdf", "python-card", "js-card", "run-selected", "run-all", "import-json", "duplicate-board", "clear-ink", "delete-board", "recover-board"]);
+for (const command of COMMANDS) {
+  if (!EDIT_COMMANDS.has(command.id) && !command.id.startsWith("bg-")) continue;
+  const run = command.run;
+  command.run = () => (refuseEdit() ? undefined : run());
+}
+
 export function runCommand(id) {
   const command = COMMANDS.find((c) => c.id === id);
   if (command) command.run();
@@ -1123,18 +1145,18 @@ function mountPalette() {
       .filter((b) => b.id !== state.board?.id && has(b.name, words))
       .toSorted((a, b) => rank(a.id) - rank(b.id) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
       .slice(0, words.length ? 8 : 4)
-      .map((b) => ({ icon: isNotebook(b) ? "notebook" : "board", label: b.name, hint: relativeTime(b.updatedAt), run: () => switchBoard(b.id) }));
+      .map((b) => ({ icon: "board", label: b.name, hint: relativeTime(b.updatedAt), run: () => switchBoard(b.id) }));
     const commands = COMMANDS.filter((c) => has(c.title, words))
       .slice(0, words.length ? 12 : 10)
       .map((c) => ({ icon: c.icon, label: c.title, keys: c.keys, run: c.run }));
-    const frames = words.length
-      ? pages().filter((f) => has(f.text || "", words)).slice(0, 6).map((f) => ({ icon: "page", label: f.text || "Frame", hint: f.props?.page ? "page" : "frame", run: () => goToPage(f) }))
+    const frameItems = words.length
+      ? frames().filter((f) => has(f.text || "", words)).slice(0, 6).map((f) => ({ icon: "page", label: f.text || "Frame", hint: "frame", run: () => goToFrame(f) }))
       : [];
     const tools = words.length
       ? Object.entries(TOOL_KEYS).filter(([, tool]) => has(`${tool} tool`, words)).map(([key, tool]) => ({ icon: "edit", label: `${tool[0].toUpperCase()}${tool.slice(1)} tool`, keys: key.toUpperCase(), run: () => setMode(tool) }))
       : [];
     const sections = words.length
-      ? [["Actions", commands], ["Boards", boards], ["Pages", frames], ["Tools", tools]]
+      ? [["Actions", commands], ["Boards", boards], ["Frames", frameItems], ["Tools", tools]]
       : [["Recent boards", boards], ["Actions", commands]];
     items = [];
     const children = [];
@@ -1194,6 +1216,9 @@ const SHORTCUTS = [
   ["N  T  R  A  G", "Note, text, shape, arrow, frame"],
   ["O  W", "Portal or window into another board · double-click to go"],
   ["F  Y  C  K", "Math, plot, code, comment"],
+  ["I", "Insert cards"],
+  ["Tab / Enter on a mind node", "Add a child / sibling · Shift+Enter collapses"],
+  ["Z", "Laser pointer"],
   ["Double-click", "Edit a card"],
   ["Enter / Esc", "Edit the selected card / stop editing"],
   ["Ctrl+Enter", "Run the selected code card"],
@@ -1202,11 +1227,17 @@ const SHORTCUTS = [
   ["Ctrl+D · Ctrl+C/X/V", "Duplicate · copy, cut, paste"],
   ["Delete", "Delete selection or lassoed ink"],
   ["Ctrl+Z / Ctrl+Shift+Z", "Undo / redo (only your own changes)"],
-  ["Shift+1 / 1", "Fit board / zoom to 100%"],
+  ["Shift+1 / 2 / 0", "Fit board / zoom to selection / zoom to 100%"],
+  ["Ctrl+G · Ctrl+Shift+G", "Group · ungroup"],
+  ["Ctrl+Arrow · Tab", "Add a connected card · add a sibling"],
+  ["Type on a card", "Start editing it"],
+  ["Alt+drag · Shift+drag", "Drag a copy · keep to one axis or proportion"],
+  ["Ctrl (while dragging)", "Switch off snapping"],
+  ["Right-click", "Actions for what is under the pointer"],
   ["Ctrl+K", "Command palette"],
   ["Ctrl+B", "Switch board · tap B again to cycle, release Ctrl to open"],
   ["Ctrl+,", "Settings"],
-  ["Shift+G / P / C / A", "Pages, present, comments, assistant"],
+  ["Shift+G / P / C / A", "Frames, present, comments, assistant"],
   ["Ctrl+Shift+N", "New board"],
   ["?", "This list"],
 ];
@@ -1240,6 +1271,7 @@ function mountClipboard() {
   document.addEventListener("paste", async (event) => {
     if (document.querySelector("dialog[open]")) return;
     if (event.target.matches("input, textarea")) return;
+    if (refuseEdit()) { event.preventDefault(); return; }
     const items = [...(event.clipboardData?.items ?? [])];
     const files = items.filter((item) => item.kind === "file").map((item) => item.getAsFile()).filter(Boolean);
     const at = pastePoint();
@@ -1261,7 +1293,9 @@ function mountClipboard() {
 }
 
 function pasteObjects() {
-  const copies = clipboard.map((source) => addObject({ ...structuredClone(source), id: uid(source.type.slice(0, 2)), x: source.x + 36, y: source.y + 36 }));
+  // Pasted cards that were grouped stay grouped with each other, never with the originals.
+  const sources = regroupCopies(clipboard.map((source) => structuredClone(source)), () => uid("g"));
+  const copies = transact(() => sources.map((source) => addObject({ ...source, id: uid(source.type.slice(0, 2)), x: source.x + 36, y: source.y + 36 })));
   clipboard = copies.map((c) => structuredClone(c));
   clipboard.text = copiedText(clipboard);
   select(copies.map((c) => c.id));
@@ -1271,6 +1305,7 @@ function pasteObjects() {
 const copiedText = (objects) => objects.map((o) => o.text).filter(Boolean).join("\n\n") || "(quanta cards)";
 
 async function addFiles(files, at) {
+  if (refuseEdit()) return;
   let offset = 0;
   for (const file of files) {
     const point = { x: at.x + offset, y: at.y + offset };
@@ -1312,6 +1347,7 @@ function mountDrop() {
 
 function mountKeys() {
   document.addEventListener("keydown", (event) => {
+    if (handleLibraryKeys(event)) return;
     if (document.querySelector("dialog[open]")) return;
     const typing = event.target.matches("input, textarea, select, [contenteditable='true']");
     const mod = event.ctrlKey || event.metaKey;
@@ -1379,7 +1415,7 @@ function mountKeys() {
     }
     if (mod && event.key.toLowerCase() === "p") {
       event.preventDefault();
-      printPages();
+      printFrames();
       return;
     }
     if (mod && event.key.toLowerCase() === "a") {
@@ -1431,7 +1467,7 @@ function mountKeys() {
       startEdit([...app.selection][0]);
       return;
     }
-    if (event.key.startsWith("Arrow") && app.selection.size) {
+    if (event.key.startsWith("Arrow") && app.selection.size && !mod) {
       event.preventDefault();
       const step = event.shiftKey ? 10 : 1;
       const dx = (event.key === "ArrowRight" ? step : 0) - (event.key === "ArrowLeft" ? step : 0);
@@ -1447,7 +1483,7 @@ function mountKeys() {
     if (event.shiftKey && event.key.toLowerCase() === "p") return startPresentation();
     if (event.shiftKey && event.key.toLowerCase() === "c") return togglePanel("commentsPanel");
     if (event.shiftKey && event.key.toLowerCase() === "a") return togglePanel("aiPanel");
-    if (event.shiftKey && event.key.toLowerCase() === "g") return togglePanel("pagesPanel");
+    if (event.shiftKey && event.key.toLowerCase() === "g") return togglePanel("framesPanel");
     if (event.key === "1" || event.key === "!") return event.shiftKey ? fitBoard() : setZoom(1);
     if (event.key === "0") return fitBoard();
     if (event.key === "[" || event.key === "]") {

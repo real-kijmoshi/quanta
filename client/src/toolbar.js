@@ -2,18 +2,22 @@
 // order. Tools taken off the bar stay one tap away in the "More" popover and
 // keep their keyboard shortcuts.
 import { $, app, el, emit, on, prefs, setPrefs } from "./core.js";
+import { canEdit } from "./doc.js";
+import { iconMarkup } from "./icons.js";
 
 // Separators go where neighbouring tools belong to different groups.
 const GROUPS = { select: 0, hand: 0, pen: 1, highlighter: 1, eraser: 1, lasso: 1, note: 2, text: 2, shape: 2, arrow: 2, frame: 2, portal: 2, window: 2, math: 3, plot: 3, code: 3, comment: 4, lock: 5 };
-const DEFAULT_HIDDEN = ["portal", "window"];
+const DEFAULT_HIDDEN = ["highlighter", "lasso", "portal", "window", "frame", "comment", "lock", "laser"];
+// Tools that change nothing: all a view-only guest gets (comments are read in their panel).
+const VIEW_ONLY_TOOLS = new Set(["select", "hand", "laser"]);
 // Phones keep their own layout: the everyday tools on the bar, the rest under More.
 const phone = globalThis.matchMedia?.("(max-width: 760px)");
-const PHONE_BAR = ["select", "hand", "pen", "highlighter", "eraser", "note", "text"];
+const PHONE_BAR = ["select", "pen", "eraser", "note", "text"];
 const layoutKey = () => (phone?.matches ? "toolbarLayoutPhone" : "toolbarLayout");
 const defaultHidden = () => (phone?.matches ? [...buttons.keys()].filter((id) => !PHONE_BAR.includes(id)) : DEFAULT_HIDDEN);
 
 const buttons = new Map(); // tool id -> its button in #toolbar
-let bar, more, popover;
+let bar, more, popover, insert;
 
 const idOf = (button) => (button.id === "stickyToolBtn" ? "lock" : button.dataset.tool);
 
@@ -42,9 +46,13 @@ export function resetToolbarLayout() {
 
 export function mountToolbar() {
   bar = $("#toolbar");
-  for (const button of bar.querySelectorAll(".tool")) buttons.set(idOf(button), button);
+  insert = bar.querySelector("#insertToolBtn");
+  for (const button of bar.querySelectorAll(".tool")) {
+    const id = idOf(button);
+    if (id) buttons.set(id, button);
+  }
   more = el("button", {
-    class: "tool more-tool", id: "moreToolsBtn", type: "button", title: "More tools", "aria-haspopup": "menu", "aria-expanded": "false",
+    class: "tool more-tool", id: "moreToolsBtn", type: "button", title: "More tools", "aria-label": "More tools", "aria-haspopup": "menu", "aria-expanded": "false",
     html: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg><span>More</span>',
   });
   // Handled here; the toolbar's own click handler would treat it as a tool.
@@ -76,6 +84,9 @@ export function mountToolbar() {
   const shell = bar.closest(".canvas-shell");
   if (shell) sized.observe(shell);
   on("mode", markMore);
+  // Access arrives with the workspace, and can change when a link is revoked.
+  on("workspace", applyLayout);
+  on("board:opened", applyLayout);
   phone?.addEventListener("change", applyLayout);
   applyLayout();
 }
@@ -87,27 +98,49 @@ function stackBars() {
   const tools = bar.getBoundingClientRect();
   const edge = (selector, side) => shell.querySelector(selector)?.getBoundingClientRect()[side];
   const zoomLeft = edge(".zoom-bar", "left");
-  const helpRight = edge(".help-hint", "right");
+  const historyRight = edge(".history-bar", "right");
   const crowded = (document.body.dataset.dock ?? "bottom") === "bottom"
-    && ((zoomLeft && tools.right > zoomLeft - 8) || (helpRight && tools.left < helpRight + 8));
+    && ((zoomLeft && tools.right > zoomLeft - 8) || (historyRight && tools.left < historyRight + 8));
   shell.classList.toggle("bars-stacked", Boolean(crowded));
 }
 
 function applyLayout() {
   const { order, hidden } = toolbarLayout();
+  const viewOnly = !canEdit();
+  const hiddenNow = new Set(hidden);
+  if (viewOnly) {
+    for (const id of order) {
+      if (VIEW_ONLY_TOOLS.has(id)) hiddenNow.delete(id);
+      else hiddenNow.add(id);
+    }
+  }
   const nodes = [];
   let group = null;
   for (const id of order) {
     const button = buttons.get(id);
-    button.hidden = hidden.has(id);
+    button.hidden = hiddenNow.has(id);
     if (!button.hidden) {
       if (group !== null && GROUPS[id] !== group) nodes.push(el("i", { class: "tool-sep" }));
       group = GROUPS[id];
     }
     nodes.push(button);
   }
-  more.hidden = hidden.size === 0;
-  bar.replaceChildren(...nodes, ...(more.hidden ? [] : [el("i", { class: "tool-sep" }), more]));
+  const tail = [];
+  if (!viewOnly && insert) {
+    insert.hidden = false;
+    tail.push(insert);
+  } else if (insert) {
+    insert.hidden = true;
+  }
+  const moreShown = !viewOnly && hiddenNow.size > 0;
+  if (nodes.length && (tail.length || moreShown)) nodes.push(el("i", { class: "tool-sep" }));
+  nodes.push(...tail);
+  if (moreShown) {
+    if (nodes.length) nodes.push(el("i", { class: "tool-sep" }));
+    nodes.push(more);
+  }
+  more.hidden = !moreShown;
+  bar.replaceChildren(...nodes);
   markMore();
   emit("toolbar:layout");
 }
@@ -117,6 +150,7 @@ function markMore() {
   const { hidden } = toolbarLayout();
   const active = hidden.has(app.mode) ? toolInfo(app.mode) : null;
   more.classList.toggle("active", Boolean(active));
+  more.setAttribute("aria-label", active ? `${active.label} tool, more tools` : "More tools");
   // Show the active hidden tool in place of the dots, so it is clear what is on.
   more.innerHTML = active ? `${active.svg}<span>${active.label}</span>` : '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg><span>More</span>';
   if (!popover.hidden) renderPopover();
@@ -132,7 +166,7 @@ function renderPopover() {
         el("span", { class: "more-icon", html: info.svg }), el("span", { class: "more-label", text: info.label }), info.key ? el("kbd", { text: info.key }) : null,
       ]);
     }),
-    el("button", { class: "more-item more-customize", type: "button", role: "menuitem", dataset: { more: "customize" } }, [el("span", { class: "more-icon", text: "⚙" }), el("span", { class: "more-label", text: "Customize toolbar…" })]),
+    el("button", { class: "more-item more-customize", type: "button", role: "menuitem", dataset: { more: "customize" } }, [el("span", { class: "more-icon", html: iconMarkup("sliders") }), el("span", { class: "more-label", text: "Customize toolbar" })]),
   );
 }
 

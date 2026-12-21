@@ -47,6 +47,7 @@ export function mountSwitcher() {
   input.addEventListener("input", () => { holdOpen = false; active = 0; render(); });
   input.addEventListener("keydown", (event) => {
     event.stopPropagation();
+    if (trapTab(event, overlay)) return;
     if (event.key === "Escape") close();
     else if (event.key === "Enter") { event.preventDefault(); commit(); }
     else if (event.key.toLowerCase() === "b" && (event.ctrlKey || event.metaKey)) {
@@ -77,7 +78,11 @@ export function mountSwitcher() {
   overlay.addEventListener("keydown", (event) => {
     event.stopPropagation();
     if (event.key === "Escape") close();
-    else trapTab(event, overlay);
+    else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      move(event.key === "ArrowUp" ? -1 : 1);
+      input.focus(); // Enter there opens the highlighted row
+    } else trapTab(event, overlay);
   });
 
   on("board:opened", (doc) => {

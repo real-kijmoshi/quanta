@@ -1,0 +1,22 @@
+{
+  "id": "b_nb014",
+  "name": "Physics lectures",
+  "kind": "notebook",
+  "folderId": null,
+  "rev": 7,
+  "createdAt": 1760000000000,
+  "updatedAt": 1760000900000,
+  "settings": { "background": "blank", "notesNotebook": true, "notesPaper": "ruled", "notesBookmarks": ["fr_page2"] },
+  "deleted": { "no_gone": 1760000500000 },
+  "objects": {
+    "fr_page2": { "id": "fr_page2", "type": "frame", "x": 0, "y": 1171, "w": 794, "h": 1123, "z": -999, "text": "Page 2", "props": { "page": true, "paper": "graph", "starred": true }, "author": "Ola", "createdAt": 1760000100000, "updatedAt": 1760000200000 },
+    "fr_page1": { "id": "fr_page1", "type": "frame", "x": 0, "y": 0, "w": 794, "h": 1123, "z": -1000, "text": "Page 1", "props": { "page": true, "paper": "ruled" }, "author": "Ola", "createdAt": 1760000000000, "updatedAt": 1760000000000 },
+    "im_pdf": { "id": "im_pdf", "type": "image", "x": 0, "y": 2342, "w": 794, "h": 1123, "z": -499, "text": "Slides page 1", "props": { "src": "assets/slides-1.jpg", "locked": true, "pdfPage": 1 }, "author": "Ola", "createdAt": 1760000300000, "updatedAt": 1760000300000 },
+    "fr_pdf": { "id": "fr_pdf", "type": "frame", "x": 0, "y": 2342, "w": 794, "h": 1123, "z": -998, "text": "Slides", "props": { "page": true, "paper": "none", "pdfText": "Ideal gases and the first law" }, "author": "Ola", "createdAt": 1760000300000, "updatedAt": 1760000300000 },
+    "no_card": { "id": "no_card", "type": "note", "x": 80, "y": 120, "w": 220, "h": 170, "z": 3, "text": "pV = nRT", "props": { "color": "yellow", "studyCard": { "question": "Ideal gas law?", "answer": "pV = nRT" }, "audioClips": [{ "id": "au1", "name": "Lecture", "transcript": "today we cover gases" }], "recognizedText": "pV = nRT", "futureField": { "keep": "me" } }, "author": "Kuba", "createdAt": 1760000400000, "updatedAt": 1760000400000 },
+    "ma_free": { "id": "ma_free", "type": "math", "x": 80, "y": 1400, "w": 420, "h": 190, "z": 4, "text": "n = 1\nT = 293", "props": {}, "author": "Ola", "createdAt": 1760000450000, "updatedAt": 1760000450000 }
+  },
+  "strokes": {
+    "st_a": { "id": "st_a", "tool": "pen", "color": "#1f2328", "size": 3, "style": "ballpoint", "points": [[100, 200, 0.5], [140, 210, 0.6], [180, 205, 0.4]], "createdAt": 1760000500000, "updatedAt": 1760000500000 }
+  }
+}

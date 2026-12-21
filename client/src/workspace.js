@@ -1,9 +1,8 @@
 // Workspace chrome stays off the pointer hot path. Document summaries are
 // coalesced; overview DOM is built only when its panel is visible.
-import { isNotebook } from "../../shared/document-kind.js";
 import { $, $$, app, el, emit, identity, initials, on, peerStyle, prefs } from "./core.js";
 import { account } from "./account.js";
-import { objectList, state } from "./doc.js";
+import { canEdit, objectList, state } from "./doc.js";
 import { createObjectAt, select } from "./objects.js";
 import { setMode } from "./canvas.js";
 import { centerOn, fitBoard, screenToWorld, shellRect, view } from "./view.js";
@@ -13,8 +12,6 @@ import { searchableObjectText } from "../../shared/content-search.js";
 
 export function mountWorkspace() {
   $("#commandBtn").onclick = () => emit("palette:open");
-  $("#mobileSidebarClose").onclick = $("#sidebarBackdrop").onclick = () => $("#sidebarToggle").click();
-  $("#emptyTemplates").onclick = () => runCommand("new-board");
   $("#teamBtn").onclick = () => togglePanel("teamPanel");
   $("#overviewBtn").onclick = () => togglePanel("overviewPanel");
   $("#overviewFit").onclick = fitBoard;
@@ -35,13 +32,23 @@ export function mountWorkspace() {
       emit("boards:filter", button.dataset.boardFilter);
     };
   });
-  $("[data-quick-add]").onclick = (event) => {
-    if (!state.board) return;
-    const box = shellRect();
-    const point = screenToWorld(box.left + box.width / 2, box.top + box.height / 2);
-    setMode("select");
-    createObjectAt(event.currentTarget.dataset.quickAdd, point);
-  };
+  for (const button of $$("[data-quick-add]")) {
+    const type = button.dataset.quickAdd;
+    const tool = type === "python" ? "code" : type;
+    const icon = $(`[data-tool="${tool}"] svg`)?.cloneNode(true);
+    if (icon) {
+      icon.setAttribute("aria-hidden", "true");
+      button.prepend(icon);
+    }
+    button.onclick = () => {
+      if (!state.board || !canEdit()) return;
+      if (type === "pen") return setMode("pen");
+      setMode("select");
+      if (type === "python") return runCommand("python-card");
+      const box = shellRect();
+      createObjectAt(type, screenToWorld(box.left + box.width / 2, box.top + box.height / 2));
+    };
+  }
   // Keep canvas gestures from starting through the empty-state buttons.
   $("#emptyBoard").addEventListener("pointerdown", (event) => {
     if (event.target.closest("button")) event.stopPropagation();
@@ -66,7 +73,7 @@ export function mountWorkspace() {
     if (id === "teamPanel") renderTeam();
     if (id === "overviewPanel") { renderOverview(); $("#overviewSearch").focus(); }
   });
-  for (const [buttonId, panelId] of [["boardLinksBtn", "linksPanel"], ["teamBtn", "teamPanel"], ["overviewBtn", "overviewPanel"], ["commentsBtn", "commentsPanel"], ["pagesBtn", "pagesPanel"], ["aiBtn", "aiPanel"]]) {
+  for (const [buttonId, panelId] of [["boardLinksBtn", "linksPanel"], ["teamBtn", "teamPanel"], ["overviewBtn", "overviewPanel"], ["commentsBtn", "commentsPanel"], ["framesBtn", "framesPanel"], ["aiBtn", "aiPanel"]]) {
     const panel = $(`#${panelId}`);
     const button = $(`#${buttonId}`);
     button.setAttribute("aria-controls", panelId);
@@ -89,10 +96,7 @@ function renderStar() {
 function renderSummary() {
   const cards = Object.keys(state.board?.objects ?? {}).length;
   const strokes = Object.keys(state.board?.strokes ?? {}).length;
-  const pages = isNotebook(state.board) ? objectList().filter((o) => o.type === "frame" && o.props?.page).length : 0;
-  $("#boardStats").textContent = isNotebook(state.board)
-    ? `${pages} ${pages === 1 ? "page" : "pages"} · ${strokes.toLocaleString()} ${strokes === 1 ? "stroke" : "strokes"} · Notebook`
-    : `${cards.toLocaleString()} ${cards === 1 ? "card" : "cards"} · ${strokes.toLocaleString()} ${strokes === 1 ? "stroke" : "strokes"} · Infinite canvas`;
+  $("#boardStats").textContent = `${cards.toLocaleString()} ${cards === 1 ? "card" : "cards"} · ${strokes.toLocaleString()} ${strokes === 1 ? "stroke" : "strokes"} · Infinite canvas`;
   $("#emptyBoard").hidden = !state.board || cards > 0 || strokes > 0;
   if (!$("#overviewPanel").hidden) renderOverview();
 }
@@ -100,9 +104,10 @@ function renderSummary() {
 function renderTeam() {
   const peers = [...app.peers.values()];
   const paused = !state.serverless && state.status === "offline";
-  $("#teamBtn").hidden = !peers.length;
-  $("#teamCount").textContent = peers.length ? `${peers.length + 1} online` : "Just you";
+  $("#teamCount").textContent = String(peers.length + 1);
+  $("#teamBtn").hidden = peers.length === 0;
   $("#teamBtn").setAttribute("aria-label", `People on this board (${peers.length + 1})`);
+  $("#teamBtn").title = `People on this board (${peers.length + 1})`;
   if ($("#teamPanel").hidden) return;
   const person = (peer, self = false) => el("div", { class: "team-person" }, [
     el("span", { class: "team-avatar", style: peerStyle(peer.color), "aria-hidden": "true", text: initials(peer.name) }),

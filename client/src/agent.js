@@ -1,16 +1,39 @@
-// The assistant panel plus the browser-agent surface (WebMCP + window.Quanta).
-import { $, app, el, emit, identity, on, prefs, setPrefs, toast } from "./core.js";
-import { addObject, health, object, objectList, state, updateObject, removeObjects, undo, redo } from "./doc.js";
-import { createObjectAt, select } from "./objects.js";
+// The assistant panel plus the window.Quanta console API.
+import { $, app, copyText, el, emit, identity, on, prefs, setPrefs, toast } from "./core.js";
+import { account } from "./account.js";
+import { PROVIDERS, saveKey } from "./assistants.js";
+import { addObject, adoptStep, health, object, objectList, state, strokeList, undoStep, updateObject, removeObjects, undo, redo } from "./doc.js";
+import { createObjectAt, select, selectionBounds } from "./objects.js";
+import { inkSelection } from "./ink.js";
+import { evaluateCard, formatNumber } from "./math.js";
+import { renderRich } from "./rich.js";
+import { boxesTouch } from "./stroke.js";
+import { boardPicture } from "./picture.js";
 import { runCodeObject } from "./run.js";
-import { centerOn, fitBoard, view } from "./view.js";
-import { createBrowserTools } from "./webmcp.js";
+import { centerOn, fitBoard, fitRect, glideTo, shellRect, usableRect, view, viewportWorldRect } from "./view.js";
 
-const messages = [];
+let messages = []; // { role, content, did }, kept per board on this device
 let busy = false;
 let requestController;
 let selectedProvider = prefs("aiProvider", "");
+let mode = prefs("aiMode", "teach");
 const modelChoices = prefs("aiModels", {});
+
+const SUGGESTIONS = {
+  teach: [
+    ["Give me a hint", "Give me a hint for the next step, without the answer."],
+    ["Check my work", "Check my work line by line. Tell me where the first mistake is, if there is one."],
+    ["Explain this", "Explain this in simple words, with one small example."],
+    ["Practice problem", "Give me one practice problem like this, without the answer. Put it on the board."],
+  ],
+  do: [
+    ["Summarise the board", "Summarise this board in a note."],
+    ["Plot it", "Plot the functions on this board in a plot card."],
+    ["Solve it step by step", "Solve this step by step and put the steps on the board."],
+    ["Tidy up", "Arrange the cards on this board neatly, without changing what they say."],
+    ["Fix mistakes", "Find mistakes on this board and fix them. Tell me what you changed."],
+  ],
+};
 
 export async function mountAgent() {
   const info = await health();
@@ -21,6 +44,7 @@ export async function mountAgent() {
     emit("runtimes", app.runtimes);
   }
   renderProviderChoices();
+  $("#aiSettings").open = !currentProvider()?.available;
   $("#aiProvider").addEventListener("change", () => {
     selectedProvider = $("#aiProvider").value;
     setPrefs("aiProvider", selectedProvider);
@@ -34,41 +58,94 @@ export async function mountAgent() {
   $("#aiRefresh").addEventListener("click", refreshConnections);
   document.addEventListener("quanta:assistants-changed", refreshConnections);
 
-  $("#aiSend").addEventListener("click", send);
+  $("#aiSend").addEventListener("click", () => send());
   $("#aiInput").addEventListener("keydown", (event) => {
     event.stopPropagation();
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
-      send();
+      if (!busy) send();
     }
   });
   $("#aiSuggest").addEventListener("click", (event) => {
     const button = event.target.closest("[data-prompt]");
-    if (!button) return;
-    $("#aiInput").value = button.dataset.prompt;
-    send();
+    if (button && !busy) send(button.dataset.prompt);
+  });
+  for (const button of document.querySelectorAll("#aiPanel [data-mode]")) {
+    button.addEventListener("click", () => {
+      mode = button.dataset.mode;
+      setPrefs("aiMode", mode);
+      renderMode();
+    });
+  }
+  $("#aiClear").addEventListener("click", () => {
+    requestController?.abort();
+    messages = [];
+    remember();
+    renderChat();
   });
   on("panel:open", (id) => {
-    if (id === "aiPanel") $("#aiInput").focus();
+    if (id !== "aiPanel") return;
+    renderScope();
+    $("#aiInput").focus();
+  });
+  for (const event of ["selection", "ink:selection"]) on(event, renderScope);
+  on("katex:ready", () => {
+    for (const node of document.querySelectorAll("#aiChat .ai-text")) node.innerHTML = rich(node.source ?? "");
   });
 
-  await registerWebMcp();
   exposeConsoleApi();
-  on("board:opened", () => {
-    requestController?.abort();
-    messages.length = 0;
-    $("#aiChat").replaceChildren();
-  });
+  renderMode();
+  on("board:opened", openChat);
+  if (state.board) openChat();
 }
+
+// ------------------------------------------------------------- connection
 
 function currentProvider() { return app.ai.providers?.find((p) => p.id === selectedProvider); }
 
 function renderProviderChoices() {
   const providers = app.ai.providers ?? [];
   if (!providers.some((p) => p.id === selectedProvider)) selectedProvider = app.ai.provider ?? providers[0]?.id ?? "";
+  // Somebody who never chose, and can use nothing yet, starts where pasting a key is enough.
+  if (!app.ai.available && !prefs("aiProvider") && providers.some((p) => p.id === "anthropic")) selectedProvider = "anthropic";
   $("#aiProvider").replaceChildren(...providers.map((p) => el("option", { value: p.id, text: `${p.name}${p.available ? "" : " · setup needed"}` })));
   $("#aiProvider").value = selectedProvider;
   renderModelChoices();
+}
+
+const onThisComputer = () => /^(localhost|.+\.localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(location.hostname);
+
+function renderKey() {
+  const provider = currentProvider();
+  const meta = PROVIDERS[provider?.id];
+  const box = $("#aiKey");
+  box.hidden = !meta || !(account.enabled || onThisComputer()) || (provider.available && !provider.own);
+  if (box.hidden) return;
+  const input = el("input", { type: "password", autocomplete: "off", spellcheck: "false", maxlength: 400, placeholder: provider.own ? "Connected · paste a new key to replace it" : meta.placeholder, "aria-label": `${meta.name} API key` });
+  const button = el("button", { class: "ghost-btn small", type: "submit", text: provider.own ? "Replace" : "Connect" });
+  const form = el("form", {}, [input, button]);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!input.value.trim()) return;
+    button.disabled = true;
+    button.textContent = "Checking…";
+    try {
+      await saveKey(provider.id, input.value);
+      setPrefs("aiProvider", (selectedProvider = provider.id));
+      await refreshConnections();
+      $("#aiSettings").open = false;
+      toast(`${meta.name} connected`);
+      $("#aiInput").focus();
+    } catch (error) {
+      toast(error.message, "bad");
+      button.disabled = false;
+      button.textContent = "Connect";
+    }
+  });
+  const remove = provider.own ? el("button", { class: "mini danger", type: "button", text: "Disconnect", onclick: async () => {
+    try { await saveKey(provider.id, null); await refreshConnections(); } catch (error) { toast(error.message, "bad"); }
+  } }) : null;
+  box.replaceChildren(form, el("p", {}, [`${meta.note} It is stored encrypted${account.enabled ? " on the server" : " on this computer"}. `, el("a", { href: meta.url, target: "_blank", rel: "noopener noreferrer", text: "Get a key" })]), ...(remove ? [remove] : []));
 }
 
 function renderModelChoices() {
@@ -77,95 +154,309 @@ function renderModelChoices() {
   $("#aiModel").value = modelChoices[selectedProvider] ?? provider?.model ?? "";
   $("#aiModel").placeholder = terminal ? "Default from your CLI login" : "Enter or choose a model ID";
   $("#aiModels").replaceChildren(...(provider?.models ?? []).map((m) => el("option", { value: m.id, text: m.name })));
-  $("#aiModelHint").textContent = terminal ? "Uses your terminal login. Optional model override." : provider?.discoveryError ?? ((provider?.models?.length ?? 0) ? `${provider.models.length} models discovered · type to search` : "Enter a model ID with board tool support.");
+  $("#aiModelHint").textContent = terminal ? "Uses your terminal login. Optional model override." : provider?.discoveryError ?? ((provider?.models?.length ?? 0) ? `${provider.models.length} models · clear the field to see them all` : "Enter the ID of a model that can use tools.");
+  renderKey();
   renderAiState();
 }
 
 async function refreshConnections() {
   const button = $("#aiRefresh");
   button.disabled = true;
-  button.textContent = "Refreshing…";
+  button.textContent = "Checking…";
   try {
     const response = await fetch("/api/ai/providers?refresh=1");
-    if (!response.ok) throw new Error("Could not refresh connections");
+    if (!response.ok) throw new Error("Could not check the connections");
     app.ai = await response.json();
     renderProviderChoices();
   } catch (error) { toast(error.message); }
-  finally { button.disabled = false; button.textContent = "Refresh"; }
+  finally { button.disabled = false; button.textContent = "Check again"; }
 }
 
 function renderAiState() {
   const node = $("#aiState");
   const provider = currentProvider();
   const available = Boolean(provider?.available);
+  const model = provider?.models?.find((m) => m.id === $("#aiModel").value)?.name ?? $("#aiModel").value;
   node.className = `ai-state ${available ? "on" : "off"}`;
   node.replaceChildren(
     el("span", { class: "dot" }),
-    available
-      ? el("span", { text: `${provider.name} · reads and edits this board` })
-      : el("span", {
-          text: provider?.hint ?? "Start the Quanta server to connect an assistant.",
-        }),
+    el("span", { text: available ? [provider.name, model].filter(Boolean).join(" · ") : !$("#aiKey").hidden ? "Not connected yet" : provider?.hint ?? "Start the Quanta server to connect an assistant." }),
   );
   $("#aiInput").disabled = !available;
   $("#aiSend").disabled = !available && !busy;
   for (const button of $("#aiSuggest").children) button.disabled = !available;
+  if (!messages.length && !busy) renderChat();
 }
 
-function bubble(role, text = "") {
-  const node = el("div", { class: `ai-msg ${role}` }, [el("p", { text })]);
-  $("#aiChat").append(node);
-  $("#aiChat").scrollTop = $("#aiChat").scrollHeight;
-  return node;
+// ------------------------------------------------------------------- chat
+
+const CHATS = 12; // boards to keep a chat for, so that this never fills the browser's storage
+
+function remember() {
+  const id = state.board?.id;
+  if (!id) return;
+  const chats = prefs("aiChats", []).filter((chat) => chat.id !== id);
+  let letters = 0;
+  const recent = messages.slice(-60).reverse().filter((message) => (letters += message.content.length) < 40_000).reverse();
+  if (recent.length) chats.unshift({ id, messages: recent });
+  setPrefs("aiChats", chats.slice(0, CHATS));
+  $("#aiClear").hidden = !messages.length;
 }
 
-function toolLine(payload) {
-  const label =
-    payload.name === "add_object"
-      ? `added ${payload.input?.type ?? "object"}`
-      : payload.name === "update_object"
-        ? `edited ${payload.input?.objectId ?? "object"}`
-        : payload.name === "delete_object"
-          ? `deleted ${payload.input?.objectId ?? "object"}`
-          : "read the board";
-  const node = el("div", { class: `ai-tool${payload.output?.error ? " bad" : ""}` }, [
-    el("span", { text: payload.output?.error ? `${label} — ${payload.output.error}` : label }),
+function openChat() {
+  requestController?.abort();
+  messages = prefs("aiChats", []).find((chat) => chat.id === state.board?.id)?.messages ?? [];
+  renderChat();
+  renderScope();
+}
+
+function renderChat() {
+  $("#aiClear").hidden = !messages.length;
+  $("#aiChat").replaceChildren();
+  if (!messages.length) return $("#aiChat").append(welcome());
+  for (const message of messages) {
+    if (message.role === "user") userBubble(message.content);
+    else {
+      const reply = replyBubble();
+      reply.text(message.content);
+      for (const label of message.did ?? []) reply.did(label);
+      reply.finish(message.content);
+    }
+  }
+  scrollDown();
+}
+
+function welcome() {
+  if (currentProvider()?.available) {
+    return el("div", { class: "ai-setup" }, [
+      el("p", {}, [el("strong", { text: mode === "teach" ? "Stuck on something? " : "What should be on the board? " }), mode === "teach" ? "Select your work, handwriting too, and ask. You get hints first, so that you solve it yourself." : "The assistant makes the change right away. You can undo a whole answer in one click."]),
+    ]);
+  }
+  return el("div", { class: "ai-setup" }, [
+    el("p", {}, [el("strong", { text: "Connect a tutor. " }), "It reads this board, checks your work and gives hints."]),
+    el("p", { text: "Choose a provider above and paste an API key. The provider charges you for what you use, usually a few cents per question." }),
+    onThisComputer() ? el("p", { text: "Without paying per question: install Ollama, which runs a model on this computer, or sign in to Claude Code or Codex here with a subscription you already have. Then press “Check again”." }) : null,
   ]);
-  $("#aiChat").append(node);
-  $("#aiChat").scrollTop = $("#aiChat").scrollHeight;
 }
 
-async function send() {
+// On a phone held sideways the panel scrolls instead of the chat.
+const scrollDown = () => { for (const box of [$("#aiChat"), $("#aiPanel")]) box.scrollTop = box.scrollHeight; };
+
+function userBubble(text) {
+  $("#aiChat").append(el("div", { class: "ai-msg user" }, [el("p", { text })]));
+}
+
+/** Models also write formulas as \( … \) and \[ … \]. */
+const rich = (text) => renderRich(text.replace(/\\\[([\s\S]+?)\\\]/g, (_, tex) => `$$${tex.trim()}$$`).replace(/\\\((.+?)\\\)/g, (_, tex) => `$${tex.trim()}$`));
+
+function replyBubble(join = null) {
+  const body = el("div", { class: "ai-text" });
+  const wait = el("p", { class: "ai-wait", text: "…" });
+  const done = el("div", { class: "ai-done" });
+  const acts = el("div", { class: "ai-acts" });
+  const node = el("div", { class: "ai-msg assistant" }, [body, wait, done, acts]);
+  $("#aiChat").append(node);
+  let frame = 0;
+  const draw = () => {
+    frame = 0;
+    body.innerHTML = rich(body.source ?? "");
+    scrollDown();
+  };
+  const act = (text, title, run) => el("button", { class: "mini", type: "button", text, title, onclick: run });
+  return {
+    node,
+    wait: (text) => { wait.textContent = text; wait.hidden = !text; scrollDown(); },
+    text: (text) => { body.source = text; wait.hidden = true; frame ||= requestAnimationFrame(draw); },
+    did: (label, bad = false) => { done.append(el("span", { class: `ai-tool${bad ? " bad" : ""}`, text: label })); scrollDown(); },
+    note: (text) => acts.before(el("p", { class: "ai-note", text })),
+    finish(answer, { added = [], changed = false } = {}) {
+      wait.hidden = true;
+      if (frame) { cancelAnimationFrame(frame); draw(); }
+      acts.replaceChildren(
+        ...[
+          changed ? act("Undo changes", "Take back everything this answer changed", (event) => { if (undoStep(join)) event.target.remove(); else toast("These changes were already undone"); }) : null,
+          added.length ? act("Show on board", "Go to the new cards", () => showCards(added)) : null,
+          answer ? act("Copy", "Copy this answer", async () => toast((await copyText(answer)) ? "Copied" : "Copy failed")) : null,
+          answer && !added.length ? act("Add as note", "Put this answer on the board", () => addAsNote(answer)) : null,
+        ].filter(Boolean),
+      );
+      scrollDown();
+    },
+    fail(text, retry) {
+      wait.hidden = true;
+      acts.before(el("p", { class: "ai-error", role: "alert", text }));
+      if (retry) acts.prepend(act("Try again", "Ask the same question again", retry));
+      scrollDown();
+    },
+  };
+}
+
+function addAsNote(text) {
+  const area = viewportWorldRect();
+  const w = text.length > 400 ? 420 : 320;
+  const lines = text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil((line.length * 7.4) / (w - 32))), 0);
+  const note = createObjectAt("note", { x: area.x + (area.r - area.x) / 2, y: area.y + (area.b - area.y) / 3 }, { text, w, h: Math.min(900, lines * 22 + 60), edit: false });
+  if (note) select([note.id]);
+}
+
+// -------------------------------------------------------- what it looks at
+
+const union = (boxes) => boxes.filter(Boolean).reduce((a, b) => (a ? { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), r: Math.max(a.r, b.r), b: Math.max(a.b, b.b) } : b), null);
+const asRect = (box) => box && { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.r - box.x), h: Math.round(box.b - box.y) };
+
+function looking() {
+  const ink = inkSelection();
+  const ids = [...new Set([...app.selection, ...(ink?.objectIds ?? [])])].filter(object);
+  return { ids, strokes: ink?.strokeIds?.length ?? 0, focus: union([app.selection.size ? selectionBounds() : null, ink?.bounds]) };
+}
+
+/** What math cards show next to each line; only the browser works that out. */
+function mathResults(ids) {
+  const results = {};
+  const wanted = new Set(ids);
+  const cards = objectList().filter((o) => o.type === "math").sort((a, b) => wanted.has(b.id) - wanted.has(a.id)).slice(0, 100);
+  for (const card of cards) {
+    const lines = evaluateCard(card.text).flatMap((line) => {
+      if (line.kind === "error") return [`${line.text ?? ""} → error: ${line.error}`];
+      if (line.value === undefined) return [];
+      return [`${line.text ?? line.name ?? ""} → ${formatNumber(line.value)}`];
+    });
+    if (lines.length) results[card.id] = lines.join("\n");
+  }
+  return results;
+}
+
+async function look() {
+  const { ids, focus } = looking();
+  const area = viewportWorldRect();
+  let picture = null;
+  // With some room around a selection: people write next to what they select.
+  const around = focus && { x: focus.x - 160, y: focus.y - 160, r: focus.r + 160, b: focus.b + 160 };
+  try { picture = await boardPicture(around ?? area); } catch { /* the text of the board is still there */ }
+  return { teach: mode === "teach", selection: ids, focus: asRect(focus), view: asRect(area), results: mathResults(ids), picture };
+}
+
+function renderScope() {
+  const { ids, strokes } = looking();
+  const parts = [ids.length ? `${ids.length} card${ids.length === 1 ? "" : "s"}` : "", strokes ? "your handwriting" : ""].filter(Boolean);
+  $("#aiScope").textContent = parts.length ? `About what you selected: ${parts.join(" and ")}.` : strokeList().length ? "Tip: select your work first, handwriting too, to ask about just that." : "";
+}
+
+function renderMode() {
+  for (const button of document.querySelectorAll("#aiPanel [data-mode]")) button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+  $("#aiSuggest").replaceChildren(...SUGGESTIONS[mode].map(([label, prompt]) => el("button", { type: "button", text: label, title: prompt, dataset: { prompt } })));
+  $("#aiInput").placeholder = mode === "teach" ? "Ask about your work…" : "Tell the assistant what to add or change…";
+  renderAiState();
+}
+
+// ---------------------------------------------------------------- answers
+
+const NAMES = { note: "note", text: "text", code: "code card", math: "math card", plot: "plot", shape: "shape", frame: "frame", kanban: "kanban board", table: "table" };
+
+/** What a tool call did, in words for the person. Reading the board is not worth a line. */
+function toolLabel({ name, input = {} }) {
+  const type = NAMES[input?.type] ?? "card";
+  const labels = {
+    add_object: `Added a ${type}`,
+    add_cards: `Added ${input?.cards?.length ?? "several"} cards`,
+    update_object: input?.text === undefined && input?.color === undefined ? "Moved a card" : "Changed a card",
+    update_objects: `Changed ${input?.updates?.length ?? "several"} cards`,
+    arrange_cards: `Arranged ${input?.objectIds?.length ?? "several"} cards`,
+    delete_object: "Deleted a card",
+    connect_cards: "Connected two cards",
+    set_color: "Changed a colour",
+  };
+  return labels[name] ?? null;
+}
+
+function showCards(ids) {
+  const cards = ids.map(object).filter(Boolean);
+  const box = union(cards.map((o) => ({ x: o.x, y: o.y, r: o.x + o.w, b: o.y + o.h })));
+  if (!box) return;
+  const area = visibleArea();
+  const fits = (box.r - box.x) * view.zoom < area.r - area.x && (box.b - box.y) * view.zoom < area.b - area.y;
+  // The panel covers part of the board; aim for the middle of what is left.
+  const shift = (usableRect().cx - (area.x + area.r) / 2) / view.zoom;
+  if (fits) glideTo({ zoom: view.zoom, centre: { x: (box.x + box.r) / 2 + shift, y: (box.y + box.b) / 2 } }, 260);
+  else fitRect(box, 120, view.zoom, { animate: true });
+}
+
+/** The part of the board area, in screen pixels, that bars and this panel leave free. */
+function visibleArea() {
+  const area = usableRect();
+  const left = $("#aiPanel").getBoundingClientRect().left - shellRect().left;
+  const covered = !$("#aiPanel").hidden && left > area.left + 200 && left < area.right;
+  return { x: area.left, y: area.top, r: covered ? left - 12 : area.right, b: area.bottom };
+}
+
+function inSight(ids) {
+  const area = visibleArea();
+  return ids.map(object).filter(Boolean).every((o) => boxesTouch(
+    { x: o.x * view.zoom + view.x, y: o.y * view.zoom + view.y, r: (o.x + o.w) * view.zoom + view.x, b: (o.y + o.h) * view.zoom + view.y },
+    { x: area.x + 40, y: area.y + 40, r: area.r - 40, b: area.b - 40 },
+  ));
+}
+
+async function send(prompt) {
   if (busy) { requestController?.abort(); return; }
-  if (!currentProvider()?.available) return;
+  if (!currentProvider()?.available || !state.board) return;
   const input = $("#aiInput");
-  const text = input.value.trim();
+  const text = (prompt ?? input.value).trim();
   if (!text) return;
-  const requestBoard = state.board?.id;
-  if (!requestBoard) return;
-  input.value = "";
+  if (prompt === undefined) input.value = "";
+  if (!messages.length) $("#aiChat").replaceChildren();
   messages.push({ role: "user", content: text });
-  bubble("user", text);
-  const reply = bubble("assistant", "…");
-  const paragraph = reply.querySelector("p");
+  userBubble(text);
+  remember();
+  await ask();
+}
+
+async function ask() {
+  const requestBoard = state.board.id;
+  const chat = messages;
+  const join = `ai:${Date.now()}:${Math.random()}`;
+  const reply = replyBubble(join);
+  const here = { x: view.x, y: view.y, zoom: view.zoom };
+  const did = [];
+  const added = [];
+  let changed = false;
   let answer = "";
+  let failure = null;
   busy = true;
-  requestController = new AbortController();
+  const controller = (requestController = new AbortController());
   $("#aiSend").textContent = "■";
   $("#aiSend").title = "Stop reply";
   $("#aiSend").setAttribute("aria-label", "Stop reply");
   $("#aiProvider").disabled = $("#aiModel").disabled = true;
+  reply.wait("Looking at the board…");
+
+  const take = (payload) => {
+    if (payload.type === "text") {
+      answer += payload.text;
+      // The server puts a mark after "<" in card text; a model may quote it.
+      reply.text(answer.replaceAll("<\u200b", "<").trim());
+    } else if (payload.type === "tool") {
+      const label = toolLabel(payload);
+      const bad = Boolean(payload.output?.error);
+      // A refused step is something the model corrects by itself; it is no news for the person.
+      if (label && !bad) { did.push(label); reply.did(label); }
+      if (payload.changes && state.board?.id === requestBoard) {
+        adoptStep(payload.changes, join);
+        changed = true;
+        for (const [id, change] of Object.entries(payload.changes)) if (!change.before) added.push(id);
+      }
+    } else if (payload.type === "status") {
+      if (!answer) reply.wait(payload.text);
+    } else if (payload.type === "note") reply.note(payload.text);
+    else if (payload.type === "error") failure = payload.error;
+  };
 
   try {
-    const response = await fetch("/api/ai", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ boardId: requestBoard, messages: messages.slice(-100), provider: selectedProvider, model: $("#aiModel").value.trim() }),
-      signal: requestController.signal,
-    });
+    const body = { boardId: requestBoard, messages: chat.slice(-100).map(({ role, content }) => ({ role, content: content.slice(0, 40_000) })), provider: selectedProvider, model: $("#aiModel").value.trim(), look: await look() };
+    const response = await fetch("/api/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: controller.signal });
     if (!response.ok) {
       const detail = await response.json().catch(() => ({}));
-      throw new Error(detail.error ?? `${response.status}`);
+      throw new Error(detail.error ?? `The server answered ${response.status}`);
     }
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -179,39 +470,41 @@ async function send() {
       for (const line of lines) {
         if (!line.trim()) continue;
         let payload;
-        try {
-          payload = JSON.parse(line);
-        } catch {
-          continue;
-        }
-        if (payload.type === "text") {
-          answer += payload.text;
-          paragraph.textContent = answer;
-        } else if (payload.type === "tool") {
-          toolLine(payload);
-        } else if (payload.type === "status" && !answer) {
-          paragraph.textContent = payload.text;
-        } else if (payload.type === "error") {
-          reply.classList.add("bad");
-          paragraph.textContent = answer ? `${answer}\n\n${payload.error}` : payload.error;
-        }
-        $("#aiChat").scrollTop = $("#aiChat").scrollHeight;
+        try { payload = JSON.parse(line); } catch { continue; }
+        take(payload);
       }
     }
-    if (answer && state.board?.id === requestBoard) messages.push({ role: "assistant", content: answer });
-    else if (!reply.classList.contains("bad")) paragraph.textContent = "(no reply)";
   } catch (error) {
-    if (error.name === "AbortError") {
-      paragraph.textContent = answer ? `${answer}\n\nStopped.` : "Stopped.";
-      if (answer && state.board?.id === requestBoard) messages.push({ role: "assistant", content: answer });
-    } else { reply.classList.add("bad"); paragraph.textContent = error.message; }
+    failure = error.name === "AbortError" ? "Stopped." : error instanceof TypeError ? "Lost the connection to Quanta. Check that it is still running, then try again." : error.message;
   } finally {
     busy = false;
-    requestController = null;
+    if (requestController === controller) requestController = null;
     $("#aiSend").textContent = "↑";
     $("#aiSend").title = "Send (Enter)";
     $("#aiSend").setAttribute("aria-label", "Send message");
     $("#aiProvider").disabled = $("#aiModel").disabled = false;
+    // Another board was opened, or this chat was cleared: the answer has no place any more.
+    const current = chat === messages && state.board?.id === requestBoard;
+    answer = answer.trim();
+    if (current) {
+      if (answer || did.length) {
+        chat.push({ role: "assistant", content: answer || `(${did.join(", ")})`, did });
+        remember();
+      }
+      if (!answer && !did.length && !failure) failure = "No answer came back. Try again, or choose another model.";
+      reply.finish(answer, { added, changed });
+      if (failure) reply.fail(failure, () => {
+        if (busy) return;
+        // The same question once more. Half an answer goes; what it did on the board stays listed.
+        if (!changed) {
+          if (chat.at(-1)?.role === "assistant") chat.pop();
+          reply.node.remove();
+        }
+        ask();
+      });
+      const still = here.x === view.x && here.y === view.y && here.zoom === view.zoom;
+      if (added.length && still && !inSight(added)) showCards(added);
+    }
     renderAiState();
   }
 }
@@ -288,29 +581,6 @@ const actions = {
   undo() { return { changed: undo() }; },
   redo() { return { changed: redo() }; },
 };
-
-async function registerWebMcp() {
-  const registry = document.modelContext ?? navigator.modelContext;
-  const status = $("#webMcpState");
-  if (typeof registry?.registerTool !== "function") {
-    status.textContent = "This browser has no built-in agent tools (WebMCP). Other agents can connect at /mcp.";
-    return false;
-  }
-  const tools = createBrowserTools(actions);
-  const lifecycle = new AbortController();
-  let registered = 0;
-  for (const tool of tools) {
-    try {
-      await registry.registerTool(tool, { signal: lifecycle.signal });
-      registered += 1;
-    } catch (error) {
-      console.warn(`WebMCP registration failed for ${tool.name}:`, error);
-    }
-  }
-  status.textContent = `Browser tools: ${registered}/${tools.length} registered`;
-  window.addEventListener("pagehide", (event) => { if (!event.persisted) lifecycle.abort(); }, { once: true });
-  return registered > 0;
-}
 
 function exposeConsoleApi() {
   window.Quanta = {

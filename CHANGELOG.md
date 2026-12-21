@@ -1,5 +1,153 @@
 # Changelog
 
+## 1.0.0-beta.1
+
+- Start a blank board with Draw, Note, Math, Graph, JavaScript or Python. The picker disappears when you start drawing.
+- Math, graphs and code now appear on the default desktop toolbar. Frames and comments remain available under More.
+- Try the same example three ways on the welcome board. Run JavaScript, check the sum of the first five squares, then explore the parabola.
+- Insert now opens directly to tables, Kanban boards and links. The sticker gallery has been removed.
+- The beta can update to the stable 1.0.0 release when available.
+
+This is a prerelease. Back up important boards before installing. Mac packages are not notarized by Apple.
+
+## 0.99.0
+
+- Pick a colour and a quick width in **Ink**. Use **Brush** for pen styles and stabilization, or **Options** for shape snapping and stylus input.
+- Tap the active pen or marker again to minimize the palette. Tap the compact width indicator to reopen it.
+- Hold Shift when starting a pen or marker stroke to draw a straight line. Move the endpoint until you release.
+- Light smoothing is on by default for new pen settings. Lifting a stylus preserves the final position and pressure, and dragging the width slider adjusts the stroke continuously.
+
+## 0.93.1
+
+### Fixed
+
+- **Copy link** in a board's menu and in the command list copied an address without an invitation, so friends saw "This space is by invitation". It now copies a link that lets them in. Links made this way are listed in the Share window, where you can revoke them.
+
+## 0.93.0
+
+### New
+
+- A new look: toolbars of frosted glass, one violet colour for what you can press, larger and bolder text, and notes that sit on the board like paper.
+- Dark mode keeps notes bright and easy to read instead of dark and muddy.
+- A friendlier welcome board for new installs: five short tips, then cards that run code, do maths and draw graphs.
+
+### Changed
+
+- New board makes an empty board straight away and lets you type its name.
+- On a phone a board opens large enough to read, at its top-left corner. Fit (`Shift+1`) still shows everything.
+- The Share window has larger text and clearer choices.
+
+### Removed
+
+- The template gallery and the Templates tab of the Insert panel.
+
+## 0.92.0
+
+### New
+
+- Escape takes back a drag in progress: moving, copying, resizing, drawing, erasing, selecting, and connecting.
+- To-dos have buttons that move them to the next or previous column, so this works on phones and with the keyboard.
+- Phones show a sign when the board is offline or a change could not be saved.
+
+### Changed
+
+- Large boards are much quicker. Cards far outside the window no longer cost time, and neither does each connector when many cards move.
+- Dragging with `Shift` keeps the whole selection together and moves it in a straight line.
+- If the internet link cannot start, the Share window says so once.
+
+### Fixed
+
+- Undo stopped recording after a second finger touched the screen while drawing with a finger or adding a connector or shape.
+- `Ctrl+Z` did nothing after you typed in a table cell and pressed Enter.
+- A to-do dropped on itself moved to the end of its column.
+- The end of a selected connector could not be grabbed at a card, because the card's **+** button covered it.
+- An AI program that wrote a comment back as it had read it added a reply. Arranging cards counted a card twice when it was listed twice.
+
+## 0.91.1
+
+### Changed
+
+- On phones the assistant fits when the phone is held sideways, its buttons are easier to tap, and iPhones should no longer enlarge the page when you start typing.
+
+## 0.91.0
+
+A second test version, about the assistant and connecting other AI programs.
+
+### New
+
+- The assistant is a tutor. **Teach me** gives hints and checks your work, **Just do it** does the task. It knows which cards you selected, sees handwriting as a picture when the model can, and keeps a separate conversation per board.
+- Everything an answer changed can be undone in one click. New cards appear in free space beside your work, and the view moves to them.
+- Enter your own API key in the assistant panel or in **Settings → Assistant**, also without accounts. It is checked, stored encrypted, and never shown again.
+- `quanta mcp` connects programs that start their own tools, such as Claude Desktop, and starts Quanta when needed. **Settings → Assistant** has the text to copy for each program.
+- MCP clients and the assistant can add kanban boards and tables, choose shapes and colours, place cards near another card or inside a frame, change many cards at once, and tidy cards into a row, column, grid, or tree. MCP clients can also take back their own last changes.
+- MCP protocol version 2026-07-28, next to the earlier ones.
+
+### Changed
+
+- If somebody changes a card while an AI is working on it, the AI's version is refused and it is shown the new text.
+- Arrows follow when an AI moves the cards they are attached to.
+- With several boards, an MCP client must name the one it wants to change. Unknown fields are refused with a list of the known ones instead of being ignored.
+- Tables keep empty rows and kanban cards keep their line breaks when an AI rewrites them.
+- Assistant errors say what to do next, and a model that cannot look at pictures answers without one.
+
+## 0.90.0
+
+The test version of Quanta 1.0: the same program, numbered lower until it has been tried on more devices.
+
+### New
+
+- Quanta is one Rust executable with the web app inside it. The browser app is still plain JavaScript modules with no build step. Set `QUANTA_DEV=1` to read `client/`, `shared/`, and `vendor/` from disk while working on the interface.
+- Single-board links in local mode: choose **Can edit** or **Can view**, optionally name the link, and revoke it later. The board stays in its folder, and the link opens only that board. Folder invitations accept **Can edit** or **Can view** too; view guests can follow live edits and session tools but cannot change the board. Hosted accounts keeps folder invitations, including view roles, and does not offer single-board links.
+- Internet links keep working when Cloudflare's free tunnels do not: Quanta also tries srv.us and uses the first link that really opens. Set `QUANTA_TUNNEL_SERVICE` to allow only one of them. Visitors now arrive on a port of their own that never grants owner access.
+- Session tools: a shared timer with one, three, five, and ten minute presets plus a custom time, voting with a set number of votes each, floating reactions, a laser pointer (`Z`), and spotlight to bring everyone to your view.
+- Paper frames in Blank, Ruled, Grid, Dots, Graph, Cornell, and Music styles. Import a PDF of up to 200 pages to get one locked page frame per page, annotate over it, and search its text. Print or save the board as a PDF with `Ctrl+P`; paper frames print first, one per A4 sheet.
+- A template gallery with 18 boards for planning, workshops, diagrams, and study. Cards include mind maps, kanban boards, tables that accept spreadsheet paste, stickers, and link cards. Link cards read the address only and fetch nothing.
+- Shape cards include rectangles, rounded rectangles, ellipses, diamonds, triangles, hexagons, parallelograms, cylinders, clouds, stars, and speech bubbles. Straight, curved, and elbow connectors stay attached to cards. Smart guides, snapping, align, distribute, tidy, match size, group and ungroup, right-click actions, lock in place, layer order, zoom to selection, and a minimap. Hold `Ctrl` while dragging to turn snapping off.
+- New CLI commands: `quanta backup [dir]` writes a folder with a manifest and SHA-256 checksums, `quanta backup --verify <dir>` checks one, and `quanta reset-password <email>` resets a hosted account password. `quanta doctor` checks the install, data folder, cloudflared, and optional tools. `/health` now includes the version.
+- Fonts are part of the app. Quanta no longer loads them from Google, so it looks the same offline.
+- Provider address overrides for testing or local gateways: `ANTHROPIC_BASE_URL`, `QUANTA_OPENAI_URL`, `QUANTA_OPENROUTER_URL`, in addition to `OLLAMA_HOST` and `QUANTA_COMPATIBLE_URL`.
+- With `QUANTA_STDIN_CONTROL=1`, the server shuts down on a `shutdown` line or end of input.
+
+### Security
+
+- Fixed: somebody with an edit link could store a shape or arrow colour, or a link card address, that ran as script in the browser of the next person to open the board. When that person was the owner at the computer running Quanta, the script could also run programs there. **0.14.0 and earlier are affected**: do not give edit links to people you do not trust until you have updated.
+- The app now refuses every script that was not shipped with it. JavaScript cards run without network access, and Python in the browser can reach only its own download.
+- A Python card that runs on your computer asks first when its code was not typed in this browser. Code cards no longer see the assistant's API keys or Quanta's own settings.
+- Guests and accounts can upload up to 500 MB an hour each, and an account whose invitations were all revoked can no longer upload. A guest's cursor colour can no longer change how the page looks for others.
+- Requests that came through a proxy or tunnel are never taken for the person at this computer, even when the proxy rewrites the Host header. The owner link opens boards from elsewhere but no longer runs code cards on the computer.
+- On macOS and Linux a new data folder can be read only by your user. Sign-in limits count the visitor, not the reverse proxy in front of Quanta.
+
+### Changed
+
+- The board now fills the window. Tools, sharing, zoom, and the board menu float over it, the sidebar opens when you need it, and phones get bottom sheets.
+- Templates share one grid with a title and a short instruction, mind map branches are smooth curves, and table and kanban controls appear only while you use that card. New cards and templates land in free space next to what is already there.
+- Fixed: edits made on a device whose clock runs behind could be ignored.
+- When two people change the same card at the same moment, both changes stay: different cells of one table, cards of one kanban board, the colour and the text of one note. If both change exactly the same thing, the one that was saved first stays. The same goes for work done offline, also after a reload and on very slow connections.
+- Deleting a card that somebody else just changed keeps it, with a notice, when you could not have seen their change yet.
+- Undo takes back only your own part of a card. What somebody else changed in it since stays, and Quanta says so.
+- In a table, `Tab` in the last cell adds a row, and `Escape` leaves a table cell or kanban card as it was. Importing a PDF is one undo step.
+- The server and CLI are Rust, with the web app embedded in the binary. Board data stays plain JSON. Backup manifests list each file's path, size, and SHA-256, and verification checks them.
+- The installers verify `SHA256SUMS.txt`, install `quanta` under `~/.quanta/bin` (or `%USERPROFILE%\.quanta\bin` on Windows), add it to your PATH, and start it unless `QUANTA_NO_START=1`. The Docker image runs the same binary as user `quanta` (UID 10001), with `/data` and `/backups` volumes.
+- Sharing and roles are enforced per board as well as per folder, so an account can view one folder and edit another. Revoking an invitation or deleting a board ends access through its links.
+
+### Removed
+
+- Notebooks as a file type: the Notes layout, page ribbon, flashcards, audio notes, and study review.
+- The Write desk.
+- On-device recognition models (`transformers`, `onnx`, `tesseract`).
+- The terminal dashboard and `quanta ui`.
+- WebMCP.
+- Browser diagnostics pages under `/diagnostics/`.
+
+### Upgrade from 0.14
+
+- Back up your data folder first. A 0.14 data folder opens unchanged: the same files and JSON, with unknown fields kept. Nothing is rewritten or deleted.
+- A 0.14 notebook opens as an ordinary board. Its pages appear as frames, and its ink and cards stay intact.
+- `quanta update`, the automatic update and the installer all work from 0.14, also while Quanta is running: the old workspace stops and starts again as 1.0 with the same port and sharing mode.
+- If you installed 0.14 with `npm install -g`, it cannot update itself to 1.0. Run `npm uninstall -g quanta-whiteboard`, then the installer.
+- The installers remove the old Node app folders, replace the old launcher link on Unix or remove the old `quanta.cmd` shim on Windows, then install the `quanta` binary. Boards and settings are kept.
+- Hosted servers keep their accounts and folder invitations. To share a single board with a view-only guest in local mode, use a board link.
+
 ## 0.14.0
 
 - Make a board and share it without a terminal. When only this computer can reach Quanta, **Share** offers **Share on my network** and **Share over the internet** (Cloudflare quick tunnel, with progress, Cancel and install instructions if cloudflared is unavailable). The running server switches in place: nothing restarts, open boards stay connected, and **Stop sharing** disconnects everyone else at once. The invite link appears as soon as sharing starts, with **Copy invite** and, where the device has one, **Share…**. The choice is kept for the next `quanta` start only if you tick the box.

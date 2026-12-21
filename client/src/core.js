@@ -198,8 +198,14 @@ export function peerInk(color) {
   return 1.05 / (luminance + 0.05) >= 4.5 ? "#fff" : "#15171a";
 }
 
-/** Inline custom properties for anything drawn in a person's colour. */
-export const peerStyle = (color) => `--peer:${color};--peer-ink:${peerInk(color)}`;
+/**
+ * Inline custom properties for anything drawn in a person's colour. The colour comes from
+ * that person's browser: anything but a plain one could bring its own style rules along.
+ */
+export function peerStyle(color) {
+  const plain = /^#[0-9a-f]{6}$/i.test(color ?? "") ? color : PEER_COLORS[0];
+  return `--peer:${plain};--peer-ink:${peerInk(plain)}`;
+}
 
 export const PEER_NAMES = ["Indigo", "Coral", "Amber", "Green", "Violet", "Teal", "Pink", "Slate"];
 export const colorName = (color) => PEER_NAMES[PEER_COLORS.indexOf(color)] ?? "Custom";

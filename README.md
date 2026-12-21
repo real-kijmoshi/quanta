@@ -6,177 +6,128 @@
 
 [![Release](https://img.shields.io/github/v/release/real-kijmoshi/quanta?style=flat-square&color=e4ed87&labelColor=252824)](https://github.com/real-kijmoshi/quanta/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-e4ed87?style=flat-square&labelColor=252824)](LICENSE)
-[![Node.js 22+](https://img.shields.io/badge/node-%E2%89%A522-e4ed87?style=flat-square&labelColor=252824)](https://nodejs.org)
 [![Self-hosted](https://img.shields.io/badge/self--hosted-yes-e4ed87?style=flat-square&labelColor=252824)](docs/SELF_HOSTING.md)
-[![MCP](https://img.shields.io/badge/MCP-server-e4ed87?style=flat-square&labelColor=252824)](#mcp-and-webmcp)
+[![MCP](https://img.shields.io/badge/MCP-server-e4ed87?style=flat-square&labelColor=252824)](#ai-and-agents)
 
 **[Try it in your browser](https://real-kijmoshi.github.io/quanta/app/)** · **[Website](https://real-kijmoshi.github.io/quanta/)** · **[Download](https://github.com/real-kijmoshi/quanta/releases/latest)** · **[Self-hosting](docs/SELF_HOSTING.md)** · **[Changelog](CHANGELOG.md)** · **[Contributing](CONTRIBUTING.md)**
 
 </div>
 
-Quanta is a self-hosted whiteboard and notebook for maths, physics, and code. Write by hand, typeset equations, plot functions, run Python and JavaScript, and work live with other people, all on one infinite canvas. Boards are plain JSON files on your disk, and a single Node process owns the workspace. There is no cloud account to create and no lock-in.
+Quanta is a whiteboard for maths, physics, and code that you run yourself. Write by hand, typeset equations, plot functions, run code, and work together on an infinite canvas, with boards saved as plain JSON files on your disk.
 
-## Highlights
+## Install
 
-- **Handwriting that feels right.** Pressure-aware pens, shape snapping, palm rejection, a highlighter, and a precise eraser.
-- **A writing desk on every canvas.** Saved pens, ruled/grid guides, writing zoom, next-line return (Alt+Enter), optional ink-follow panning and stylus-only controls. Open **Write** on a board or notebook.
-- **Maths and physics built in.** Cards evaluate and typeset each line, with units-friendly constants, vectors, integrals, derivatives, solvers, and live plots with sliders.
-- **Runnable code.** JavaScript in a browser worker; Python on the host, or in each guest's browser via Pyodide (numpy, sympy, matplotlib).
-- **Real-time collaboration.** Live cursors, ink as it's written, follow mode, comments, and offline edits that merge when you reconnect.
-- **Folders with invitations.** Share a folder with a revocable link per person. Optional hosted mode adds accounts for an always-on team workspace.
-- **AI that edits the board.** Ollama, Anthropic, OpenRouter, LM Studio, Claude Code, and Codex, plus an MCP server so any MCP client can read and edit boards.
-- **Notebooks and PDFs.** Separate notebook files alongside boards in your folders, with page thumbnails, paper choices, PDF annotation, flashcards and audio notes. Create one with **+ New → Notebook**.
+Quanta is one executable with the web app inside it. The installer checks the SHA-256 checksum, installs the program, adds `quanta` to your PATH, and starts it.
 
-## Quick start
-
-Requires [Node.js 22+](https://nodejs.org). The installers verify a SHA-256 checksum before installing.
+macOS and Linux:
 
 ```sh
-# macOS / Linux
 curl -fsSL https://github.com/real-kijmoshi/quanta/releases/latest/download/install.sh | sh
 ```
 
+Windows (PowerShell):
+
 ```powershell
-# Windows (PowerShell)
 irm https://github.com/real-kijmoshi/quanta/releases/latest/download/install.ps1 | iex
 ```
 
-```sh
-quanta                  # starts in the background, opens http://localhost:4173
-quanta --tunnel         # same, plus a public link (cloudflared is fetched if missing)
-```
-
-Update with `quanta update`; your boards are not touched. The terminal shows each stage and elapsed time, with detailed diagnostics if installation fails.
-
-Remove the installed app with `quanta uninstall` (asks for confirmation). Boards, settings, backups and hosted Docker servers are kept. Use `quanta uninstall --dry-run` to preview, or `quanta uninstall --yes` in scripts. Reinstalling reconnects to your saved boards. Global npm installs are removed through npm; source checkouts are never deleted.
+Open `http://localhost:4173`. Start it again with `quanta`, update with `quanta update`, and remove the app with `quanta uninstall`. Your boards, settings, and backups are kept.
 
 <details>
 <summary>Other ways to install</summary>
 
-- **npm:** `npm install -g <release>/quanta.tgz`
-- **Docker:** `ghcr.io/real-kijmoshi/quanta` (runs in account mode; see the [self-hosting guide](docs/SELF_HOSTING.md))
-- **From a clone:**
-
-  ```sh
-  npm ci --ignore-scripts
-  npm start            # just you:             http://localhost:4173
-  npm run share        # everyone on your LAN: prints http://<your-ip>:4173
-  npm run tunnel       # over the internet:    prints an owner link and a public URL
-  ```
+- **Docker:** `ghcr.io/real-kijmoshi/quanta` runs in hosted accounts mode. See the [self-hosting guide](docs/SELF_HOSTING.md).
+- **From source:** `cargo build --release` builds `target/release/quanta`. See [Development](#development).
 
 </details>
 
-### Share with friends over the internet
+## Share a board with someone far away
 
-1. Run `quanta --tunnel`. It downloads Cloudflare's connector the first time, then opens Quanta in your browser.
-2. Open a board and press **Share → Create invite link**.
-3. Send that link. Your friend only needs a browser.
+1. Start Quanta and open the board. Click **Share**.
+2. Leave **Can edit** selected, or choose **Can view** for a read-only link. Optionally name the link and click **Copy link**.
+3. Send the link. Your friend only needs a browser.
 
-The address changes each time the tunnel restarts, so send a new invite link then. Quanta has to stay running while others are connected.
+If only your computer can reach Quanta, **Copy link** opens an internet link first. It uses a free Cloudflare quick tunnel and downloads `cloudflared` if it is missing. When Cloudflare has no working link within a few seconds, Quanta also tries [srv.us](https://docs.srv.us/), a free service reached with the SSH program your system already has, and uses whichever works first. Neither needs an account. Choose **Only on my network** to share on your local network instead. **Stop sharing** disconnects everyone else. Links in the dialog can be revoked at any time.
 
-### Command line
+A link works while your computer is on and Quanta is running. The internet address can change after a restart, so send a new link then. Starting Quanta with `quanta --tunnel` turns on an internet link at startup.
+
+In hosted mode, invite people by email to a folder and choose whether they can edit or view. Those links work once, for their email address, for seven days. A link to a single board is available in local mode; hosted mode shares folders.
+
+## What it does
+
+- **Handwriting and shapes.** Pressure-aware pen with Fountain and Brush styles, marker, eraser, lasso, and palm rejection. Draw and hold to snap a line, arrow, circle, ellipse, rectangle, triangle, or polygon. Shape cards include rectangles, ellipses, diamonds, clouds, stars, and speech bubbles. Straight, curved, and elbow connectors stay attached to cards.
+- **Maths, plots, and code.** Notes and text support Markdown and LaTeX. Math cards evaluate and typeset each line. Plot cards draw functions, parametric curves, points, and sliders. Code cards run JavaScript in a browser worker and Python on the host or in each guest's browser with Pyodide.
+- **Frames, PDFs, and print.** Paper frames come in Blank, Ruled, Grid, Dots, Graph, Cornell, and Music. Import a PDF of up to 200 pages to get one locked page frame per page, annotate over it, and search its extracted text. Print or save the board as a PDF with `Ctrl+P`; paper frames print first, one per A4 sheet.
+- **Cards.** Besides notes, shapes and drawing, cards include mind maps (`Tab` for a child, `Enter` for a sibling, `Shift+Enter` to collapse), kanban boards, tables that accept spreadsheet paste, and link cards. Link cards read only the address and fetch nothing.
+- **Arranging.** Smart guides, snapping, align, distribute, tidy, match size, group and ungroup, right-click actions, lock in place, layer order, zoom to selection, and the minimap. Hold `Ctrl` while dragging to turn snapping off.
+- **Sessions and presenting.** A shared timer, voting, floating reactions, a laser pointer (`Z`), and spotlight that moves everyone to your view. Presentation mode steps through frames with `Shift+P`.
+- **Working together.** Live cursors, ink as it is written, comments, and offline edits that merge when you reconnect. Share a single board or a whole folder, with edit or view access. Folders can be nested, and deleted boards can be restored from the trash.
+- **A tutor that sees your board.** The assistant reads your cards, formulas, and handwriting, and gives a hint instead of the answer. Or let it do the work: every answer can be undone in one click. Works with Anthropic, OpenAI, OpenRouter, Ollama, Claude Code, Codex, or a compatible API.
+- **Your own AI program on your boards.** Claude Desktop, Claude Code, Cursor, and other MCP clients can read, build, tidy, and undo on the same boards while you watch.
+
+## Docs
+
+- [Self-hosting guide](docs/SELF_HOSTING.md) for a team server with HTTPS, backups, and password recovery.
+- [Local release and recovery](docs/LOCAL_RELEASE.md) for saving, backups, restoring, and access limits.
+- [Trailer feature checks](docs/TRAILER_FEATURES.md) for how the features shown in the trailer are verified.
+- [Changelog](CHANGELOG.md), [Contributing](CONTRIBUTING.md), and [Security policy](SECURITY.md).
+
+## Command line
 
 | Command | Purpose |
 |---|---|
-| `quanta [--tunnel\|--share] [--port N] [--data DIR]` | Start in the background and open the terminal dashboard: live status and links, switch local/share/tunnel with ←→, copy the link, logs, settings and updates. Quitting leaves Quanta running |
-| `quanta ui` | Open the dashboard without starting anything (`--no-ui` prints the links and exits instead) |
-| `quanta stop` / `restart` / `status` / `logs [-f]` / `open` | Manage the background workspace from scripts |
-| `quanta uninstall [--yes] [--dry-run]` | Remove the installed app and its launcher, preserving boards and settings |
-| `quanta update [--check]` | Install the latest release; boards are kept and a running workspace restarts. Plain `quanta` also updates itself on start (`quanta config autoupdate off` to stop that) |
-| `quanta config mode tunnel` | Make the tunnel (or `share`, `local`) the default for plain `quanta` |
-| `quanta --foreground` | Run attached to the terminal; Ctrl+C stops it |
-| `quanta setup` | Interactive Linux server setup with accounts and HTTPS |
-| `quanta backup [dir]` / `backup --verify <dir>` | Verified backups |
-| `quanta reset-password <email>` | Hosted mode account recovery |
-| `quanta doctor` | Diagnose the install |
+| `quanta` | Start in the background and open Quanta. Add `--share` for your local network or `--tunnel` for the internet. |
+| `quanta -p N -d DIR --foreground --no-open` | Choose a port or data folder, run in this terminal, or skip opening a browser. |
+| `quanta stop` / `restart` / `status` / `open` / `logs [-f]` | Manage the background workspace. |
+| `quanta config [mode\|open\|port\|autoupdate]` | Show or change saved defaults. |
+| `quanta update [--check] [--force]` | Install the latest release and keep your boards. Plain `quanta` also checks on start unless autoupdate is off. |
+| `quanta backup [dir]` / `backup --verify <dir>` | Save a verified copy of your boards, or check one. |
+| `quanta doctor` | Check the install, data folder, cloudflared, and optional tools: Node.js, Python, Claude CLI, Codex CLI, and Ollama. |
+| `quanta setup [--directory PATH] [--domain DOMAIN --email EMAIL --yes]` | Set up a Linux server with accounts and HTTPS. |
+| `quanta reset-password <email>` | Set a new password for a hosted account. Stop the server first and set `QUANTA_AUTH=1`, `QUANTA_PUBLIC_URL`, and `QUANTA_RESET_PASSWORD`. |
+| `quanta uninstall [--yes] [--dry-run]` | Remove the app and launcher. Boards and settings stay. |
 
-Run `quanta --help` for everything else. See [local release and recovery](docs/LOCAL_RELEASE.md) for backup, restore, and operating limits.
+Run `quanta --help` or `quanta help <command>` for the full list and exit codes.
 
 ## Shortcuts
 
-| Key | Tool | Key | Tool |
+| Key | Action | Key | Action |
 |---|---|---|---|
-| `V` | Select | `F` | Math card |
-| `P` | Pen | `Y` | Plot card |
-| `M` | Marker | `C` | Code card |
-| `E` | Eraser | `N` | Note |
-| `L` | Lasso | `A` | Connector |
-| `K` | Comment | `[` `]` | Tool size |
-| `Shift+G` | Pages | `Shift+P` | Present frames |
-| `Shift+A` | Assistant | `Ctrl+K` | Search & commands |
-| `Ctrl+P` | Print / save as PDF | | |
+| `V` / `H` / `Space` | Select / pan | `F` / `Y` / `C` / `K` | Math / plot / code / comment |
+| `P` / `M` / `E` / `L` | Pen / marker / eraser / lasso | `N` / `T` / `R` / `A` / `G` | Note / text / shape / arrow / frame |
+| `I` | Insert cards | `Z` | Laser pointer |
+| `Ctrl+K` | Command palette | `Ctrl+B` | Board switcher |
+| `Shift+G` / `Shift+P` / `Shift+C` / `Shift+A` | Frames / present / comments / assistant | `Ctrl+P` | Print or save as PDF |
+| `Ctrl+Shift+N` | New board | `?` | Shortcuts |
 
-## Features
-
-### Handwriting
-
-- **Pen** is a smooth, even line by default. Switch to **Fountain** (tapered, follows stylus pressure) or **Brush**. Mouse and touch jitter is filtered, and stylus pressure plus coalesced and predicted pointer events are used when available.
-- **Draw a shape and hold still** to snap it to a clean line, arrow, circle, ellipse, triangle, rectangle, or polygon.
-- **Marker** is a highlighter that multiplies under ink and text, like a real one.
-- **Eraser** removes whole strokes or cuts them precisely. A stylus barrel button erases too.
-- **Lasso** circles ink *and* cards; drag to move, drag a corner to scale, recolour, duplicate, or delete.
-- **Palm rejection:** with a stylus, fingers pan and two fingers pinch-zoom. Turn on "Finger draws" to draw with a finger.
-
-### Maths, physics, and code
-
-- **Text and notes** understand Markdown (headings, lists, `- [ ]` checkboxes, `code`) and LaTeX: `$e^{i\pi}+1=0$`, `$$\int_0^1 x^2\,dx$$`.
-- **Math cards** evaluate and typeset each line: variables, implicit multiplication (`2 pi r`), `f(x) = x^2` definitions, vectors (`[1,2,3]`, `cross`, `dot`, `norm`), `integrate(f, 0, 1)`, `deriv(f, 2)`, `solve(f, 1)`, and constants (`g`, `c`, `G`, `h`, `hbar`, `k_B`, `N_A`, `q_e`, `m_e`, …).
-- **Plot cards** take `f(x) = sin(a x)`, `y = x^2`, parametric `(cos(t), sin(2t))`, points `(1, 2)`, and ranges `x: -5..5`. Number-only lines like `a = 2` get a slider.
-- **Code cards** run JavaScript in a browser worker. Python runs on the host machine for the host, and in each guest's browser via Pyodide, with numpy, sympy, and matplotlib loaded on demand. The last expression's value is shown and matplotlib figures appear in the card.
-- **Connectors** are drawn from one card to another and stay attached as cards move.
-
-### Notebooks and PDFs
-
-- **Pages** are A4 with blank, ruled, grid, dots, or graph paper. Add them from the Pages panel or the board menu.
-- **Import PDF** by dropping one on the board. Each page becomes a locked page you can write on.
-- **Print / save as PDF** prints every page (or every frame) one per sheet, ink included.
-- **Notebook files** live alongside boards in your folders. Choose **+ New → Notebook** or create one inside a folder. Each opens its own pages, paper, bookmarks, PDF annotations, audio, and flashcards. **Write** opens saved pens, stabilization, guides, writing zoom, next-line navigation, ink following, and focus controls on any canvas. See [Notebooks and writing tools](docs/NOTES_BETA.md).
-
-### Working together
-
-- **Live sync** of every card, stroke, and comment, with collaborators' cursors, ink while they write, and selections shown in their colour. Click an avatar to **follow their view**.
-- **Conflict handling:** undo only undoes *your* changes; concurrent edits merge per object (newest wins), deletes are kept as tombstones, and offline edits sync on reconnect.
-- **Folders and subfolders** can be nested, and boards or folders dragged between them. Deleting a folder keeps its boards in the parent.
-- **Related boards:** connect boards with Links and navigate between them. Connections are bidirectional and survive restarts.
-- **Overview and search** find cards and frames on a board; `Ctrl+K` opens the command palette. Stars are saved per browser.
-- **Templates:** Notebook, Math notebook, Physics problem, Coding session, Sprint planning, and Team retrospective.
-- **Presentation mode** (`Shift+P`) steps through frames; **comments** (`K`) attach to the board.
-
-#### Sharing
-
-Open localhost on the host computer to manage your workspace. Share a folder from its actions menu, create a separate named invitation per person, copy the link, and revoke any invitation at any time. Access covers every board and subfolder, including future ones.
-
-> [!NOTE]
-> Invitation names are labels, not verified accounts: anyone holding a link can use it. The link is shown once, only invitation hashes are stored on disk, and accepted invitations use an HttpOnly cookie.
-
-Guests can create, edit, and link boards inside their folder. Folder management, invitations, deletion, trash, host Python, AI, and MCP stay owner-only. Folder scope is enforced for board reads and writes, search, assets, and live events. Revoking an invitation disconnects active streams and rejects further requests, though copies already downloaded cannot be recalled.
-
-`npm run share` binds to all network interfaces. `npm run tunnel` shares over HTTPS and prints two URLs:
-
-- **Owner URL:** private. Open it once to keep owner access through the tunnel.
-- **Public URL:** put this in the sharing dialog's server address for invitees.
-
-> [!WARNING]
-> Never share the Owner URL. Anyone who opens it becomes the workspace owner.
+`Shift+1` fits the board, `Shift+2` zooms to the selection, and `Shift+0` returns to 100%.
 
 ## AI and agents
 
-Open the **Assistant panel** (`Shift+A`), choose a provider and model, and ask it to read, add, update, or delete cards. Every provider uses the same validated tools. Provider and model choices are remembered per browser, and Stop cancels the request (edits already made stay).
+Open the **Assistant** panel (`Shift+A`) and ask. **Teach me** gives hints and questions and checks your work; **Just do it** does the task. The assistant knows which cards are selected, sees a picture of the handwriting around them when the model can look at pictures, and puts new cards in free space beside your work. Under each answer you can undo everything it changed, show it on the board, or add the text as a note. If somebody changes a card while the assistant is working on it, their words stay.
+
+To set it up, paste an API key in the panel or under **Settings → Assistant**. Keys are checked with the provider and stored encrypted in your data folder. Anything the assistant reads, including the picture, goes to the provider you chose; with Ollama it stays on your computer.
 
 | Provider | Setup |
 |---|---|
-| **Ollama** | Start Ollama and pull a tool-capable model. Refresh discovers installed models. Runs on your machine. |
-| **Claude Code / Codex** | Install the CLI and sign in first (`claude auth login` or `codex login`). Quanta runs it in a temporary directory with built-in tools and MCP servers disabled (Claude) or a read-only sandbox (Codex). The CLI returns structured board actions that Quanta validates and executes. |
-| **Anthropic** | Set `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` and restart. Enter any tool-capable model ID; `QUANTA_MODEL` sets the default. |
-| **OpenRouter** | Set `OPENROUTER_API_KEY` and restart. Refresh lists models with tool support, or type a model ID. |
-| **Compatible API / LM Studio** | Start LM Studio's local server, or set `QUANTA_COMPATIBLE_URL` (and optionally `QUANTA_COMPATIBLE_KEY`) for another Chat Completions-compatible service. |
+| **Ollama** | Start Ollama and pull a tool-capable model. Refresh finds installed models. Runs on your machine. |
+| **Claude Code / Codex** | Install the CLI and sign in first (`claude auth login` or `codex login`). Quanta runs it in a temporary folder with built-in tools disabled (Claude) or a read-only sandbox (Codex). The CLI returns board actions that Quanta validates and runs. |
+| **Anthropic** | Paste a key in the panel, or set `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` and restart. `QUANTA_MODEL` sets the default model ID. |
+| **OpenAI** | Paste a key in the panel, or set `OPENAI_API_KEY` and restart. `QUANTA_OPENAI_MODEL` sets the default model ID. |
+| **OpenRouter** | Paste a key in the panel, or set `OPENROUTER_API_KEY` and restart. Refresh lists models with tool support, or type a model ID. |
+| **Compatible API / LM Studio** | Start LM Studio's local server, or set `QUANTA_COMPATIBLE_URL` and optionally `QUANTA_COMPATIBLE_KEY`. |
 
-Credentials live in server environment variables and are never sent to the browser. Local model servers and terminal providers are available only from localhost on the host machine, and assistant providers are available to the workspace owner. CLI providers may still use the vendor's cloud for inference.
+Keys are never sent back to the browser. Local model servers and terminal providers are available only from localhost on the host machine. In local mode the assistant is for the person at the computer running Quanta; hosted members connect their own keys in settings.
 
-### MCP and WebMCP
+### Use Claude Desktop, Claude Code, Cursor, or another MCP client
 
-- **MCP server** at `http://localhost:4173/mcp` (Streamable HTTP). List, read, create, and edit boards from any MCP client; changes appear live in open tabs.
-- **WebMCP** registers 11 tools when the browser supports `document.modelContext` (with a legacy `navigator.modelContext` fallback): read, add, update, delete, and search cards; read the selection; run a specified code card; focus a card; fit the board; undo; and redo. Inputs are validated, outputs are JSON strings, and registration status shows in the Assistant panel. Browsers without support can use the HTTP MCP server. WebMCP is a board-control interface, not a web-search service.
+**Settings → Assistant** shows the exact text to copy for each program. In short:
+
+- **Claude Desktop** starts `quanta mcp`, which passes messages to your workspace and starts Quanta when it is not running.
+- **Claude Code**: `claude mcp add --transport http quanta http://localhost:4173/mcp`
+- **Cursor and others**: the address `http://localhost:4173/mcp` (Streamable HTTP, plain JSON answers).
+
+They can list, search, read, and create boards; add, change, move, connect, and arrange cards, including kanban boards and tables; and take back their own last changes. Changes appear live in open tabs. When there are several boards, a program must say which one it wants to change. Both current protocol generations work (2026-07-28, and `initialize` with 2025-11-25 or earlier). Hosted members create a personal token and use `/mcp/<token>` or an `Authorization: Bearer` header; it opens only their own folders.
 
 ## Always-on hosting
 
@@ -186,9 +137,9 @@ Run this on a Debian or Ubuntu VPS with your domain pointing at it:
 curl -fsSL https://github.com/real-kijmoshi/quanta/releases/latest/download/setup-server.sh | bash
 ```
 
-The wizard asks for your domain and owner email, installs Docker if needed, downloads the published images, and starts your workspace with automatic HTTPS. No checkout or Node.js installation needed. If Quanta is already installed, run `quanta setup` instead. Server administration may prompt for your system password.
+The wizard asks for your domain and owner email, installs Docker if needed, pulls the published image, and starts your workspace with automatic HTTPS. No source checkout is needed. If Quanta is already installed, run `quanta setup` instead. Server administration may ask for your system password.
 
-Hosted mode adds personal accounts, persistent sessions, email-bound folder invitations, and membership across multiple folders. Invitations are copied and sent manually. The [self-hosting guide](docs/SELF_HOSTING.md) covers setup, updates, backups, and password recovery.
+Hosted mode adds personal accounts, persistent sessions, email-bound folder invitations with edit or view roles, and membership across folders. Invitations are copied and sent manually; the app does not send email. The [self-hosting guide](docs/SELF_HOSTING.md) covers setup, updates, backups, and password recovery.
 
 ## Configuration
 
@@ -197,119 +148,88 @@ Set these as environment variables. Everything is optional for local use.
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `4173` | HTTP port |
-| `HOST` | `127.0.0.1` (`0.0.0.0` with `npm run share`) | Bind address |
-| `QUANTA_HOME` | `~/.quanta` | App home for config, run state, logs, backups, and `quanta setup` files |
-| `QUANTA_DATA` | `./data` | Where boards and uploaded files are stored |
-| `QUANTA_NO_UI` | unset | Set (anything but empty) to skip the interactive dashboard and print plain output |
+| `HOST` | `127.0.0.1` (`0.0.0.0` with `--share`) | Bind address |
+| `QUANTA_HOME` | `~/.quanta` | App home for config, run state, logs, and backups |
+| `QUANTA_DATA` | `~/.quanta/data` | Boards and uploaded files |
+| `QUANTA_AUTH` | unset | Set to `1` for hosted accounts mode |
+| `QUANTA_PUBLIC_URL` | unset | HTTPS origin for hosted mode (HTTP localhost is accepted for tests) |
+| `QUANTA_ADMIN_EMAIL` / `QUANTA_ADMIN_PASSWORD` | unset | First owner account for hosted mode |
 | `QUANTA_ALLOWED_HOSTS` | unset | Additional trusted Host header names, comma-separated |
-| `QUANTA_OWNER_TOKEN` | generated by `quanta --tunnel` | Secret in the private owner link; grants owner access through a tunnel. Keep it private |
-| `QUANTA_REMOTE_RUN` | unset | Legacy runtime setting; folder guests always run Python in-browser |
-| `QUANTA_RUN_TIMEOUT` | `20000` | Host code-run timeout in ms |
-| `QUANTA_AI_PROVIDER` | first available | Preferred provider: `anthropic`, `ollama`, `claude-code`, `codex`, `openrouter`, `compatible` |
-| `QUANTA_AI_TIMEOUT` | `180000` | Provider/terminal timeout in ms |
-| `QUANTA_MODEL` | first discovered | Default Anthropic model (manual ID if catalog unavailable) |
-| `QUANTA_OPENAI_MODEL` | first discovered | Default OpenAI model when no per-user model is configured |
+| `QUANTA_OWNER_TOKEN` | unset | Optional secret. When set, opening `/#owner=<token>` grants owner access. Keep it private |
+| `QUANTA_DEV` | unset | Set to `1` to read `client/`, `shared/`, and `vendor/` from disk |
+| `QUANTA_TUNNEL_SERVICE` | unset | Use only `cloudflare` or only `srv.us` for internet links |
+| `QUANTA_CLOUDFLARED` | unset | Path to a specific `cloudflared` executable |
+| `QUANTA_RUN_TIMEOUT` | `20000` | Host code-run timeout in milliseconds |
+| `QUANTA_AI_PROVIDER` | first available | Preferred provider: `anthropic`, `openai`, `ollama`, `claude-code`, `codex`, `openrouter`, `compatible` |
+| `QUANTA_AI_TIMEOUT` | `180000` | Provider and terminal timeout in milliseconds |
+| `QUANTA_MODEL` | first discovered | Default Anthropic model |
+| `QUANTA_OPENAI_MODEL` | first discovered | Default OpenAI model |
+| `QUANTA_OLLAMA_MODEL` | first installed | Default Ollama model |
+| `QUANTA_OPENROUTER_MODEL` | `openrouter/auto` | Default OpenRouter model |
+| `QUANTA_COMPATIBLE_MODEL` | first discovered | Default compatible API model |
+| `QUANTA_CLAUDE_CODE_MODEL` / `QUANTA_CODEX_MODEL` | CLI default | Terminal provider model |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` | unset | Anthropic credential, server only |
 | `OPENAI_API_KEY` | unset | OpenAI credential, server only |
-| `OLLAMA_HOST` | `http://127.0.0.1:11434` | Ollama server URL, including protocol |
-| `QUANTA_OLLAMA_MODEL` | first installed | Default Ollama model |
 | `OPENROUTER_API_KEY` | unset | OpenRouter credential, server only |
-| `QUANTA_OPENROUTER_MODEL` | `openrouter/auto` | Default OpenRouter model |
+| `OLLAMA_HOST` | `http://127.0.0.1:11434` | Ollama server URL |
 | `QUANTA_COMPATIBLE_URL` | `http://127.0.0.1:1234/v1` | Compatible API base URL |
 | `QUANTA_COMPATIBLE_KEY` | unset | Optional compatible API credential |
-| `QUANTA_COMPATIBLE_MODEL` | first discovered | Default compatible model |
-| `QUANTA_CLAUDE_BIN` / `QUANTA_CODEX_BIN` | auto-detected from PATH | Absolute CLI executable or npm shim path |
-| `QUANTA_CLAUDE_CODE_MODEL` / `QUANTA_CODEX_MODEL` | CLI default | Terminal model override |
+| `ANTHROPIC_BASE_URL` / `QUANTA_OPENAI_URL` / `QUANTA_OPENROUTER_URL` | Provider's public origin | Provider address override |
+| `QUANTA_CLAUDE_BIN` / `QUANTA_CODEX_BIN` | auto-detected from PATH | CLI executable path |
 
 ## Development
 
+Quanta needs Rust to build. Node.js 22 or newer is used for the browser checks and website only.
+
 ```sh
+cargo build --release
+./target/release/quanta --data ./data
+
+QUANTA_DEV=1 cargo run -- --local --foreground --data ./data
 npm ci --ignore-scripts
-npm start
 npm test
 ```
 
-| Script | Checks |
-|---|---|
-| `npm test` | Everything below: syntax, rendering, storage, recovery, collaboration, folders, hosted mode, mocked AI providers, and the CLI |
-| `npm run check` | Syntax-checks every source file |
-| `npm run test:performance` | Retained ink, pan cache invalidation, pointer coalescing, connector updates, low-zoom pen rendering |
-| `npm run test:collaboration` | Distinct tab identities, ordered and bounded presence on slow connections, live ink retry, board-switch isolation, WebSocket backpressure |
-| `npm run test:websocket` | Real WebSocket upgrades, bidirectional presence/ink, persisted edits, reconnects, reverse proxy, access revocation, malformed/oversized frames, and graceful shutdown |
-| `npm run test:ai` | Mock provider tool loops, CLI subprocesses, cancellation, access controls, model discovery, WebMCP validation, with no paid inference or changes to your boards |
+`QUANTA_DEV=1` serves the web app from `client/`, `shared/`, and `vendor/` so browser edits show on reload. The built binary embeds them. `cargo test --all-targets` and `cargo clippy --all-targets -- -D warnings` run the Rust checks. See [CONTRIBUTING.md](CONTRIBUTING.md) for the repository layout and release steps.
 
-Live board updates, cursors and in-progress ink use one WebSocket connection at `/api/events` (`ws://` locally, `wss://` over HTTPS). Board writes keep the validated HTTP API and are acknowledged after persistence. Clients reconnect with capped backoff, reload a snapshot after every handshake, and retain offline edits in their outbox. Heartbeats detect dead connections; slow viewers disconnect once queued output exceeds 1 MiB.
-
-Reverse proxies must forward WebSocket upgrades to `/api/events`. Caddy and Cloudflare Tunnel handle them automatically. For nginx, use HTTP/1.1 with `Upgrade` and `Connection` forwarding and a `proxy_read_timeout` longer than the 25-second heartbeat (for example, 75 seconds). Restart the server and reload existing browser tabs after upgrading; older SSE clients are not compatible with the new live endpoint.
-
-### Profiling in the browser
-
-Open `http://127.0.0.1:4173/diagnostics/canvas-profile.html` and click **Run profile**, keeping the tab in the foreground until it finishes. It uses an in-memory 2,000-stroke board, so saved boards are untouched, and reports pan frame intervals, CPU submission times, and stroke submissions. **Run live ink at 5% zoom** exercises the real live preview with coalesced samples and reports raster surface size, cleared area, idle frame intervals, and input-to-next-frame intervals.
-
-Frame intervals depend on browser scheduling and other activity, and CPU timings exclude deferred GPU rasterization. Runs flagged with scheduling interruptions are unsuitable for latency comparisons.
-
-## How it works
-
-```mermaid
-flowchart LR
-    subgraph Browser["Browser (you and your guests)"]
-        UI["Canvas, cards, ink"]
-        PY["Pyodide / JS workers"]
-        WM["WebMCP tools"]
-    end
-    subgraph Host["One Node process"]
-        API["HTTP + WebSocket live sync"]
-        ST[("Boards as JSON in data/")]
-        AI["AI providers"]
-        MCP["MCP server /mcp"]
-    end
-    UI <--> API
-    API <--> ST
-    AI --> API
-    MCP --> API
-    WM --> UI
-    Agents["Any MCP client"] --> MCP
-    AI --> Models["Ollama, Anthropic, OpenRouter, LM Studio, Claude Code, Codex"]
-```
-
-The server stores each board as a plain JSON file and streams changes to open tabs. Browsers do the rendering, maths, and guest code execution, so the host stays light. The AI assistant and MCP clients go through the same validated board tools, so an agent can never do more than a person at the canvas.
+Live board updates, cursors, in-progress ink, and session signals use one WebSocket at `/api/events`. Board writes use the HTTP API and are acknowledged after persistence. Clients reconnect with backoff, reload a snapshot after each handshake, and keep offline edits in an outbox. Reverse proxies must forward WebSocket upgrades to `/api/events`; Caddy and Cloudflare Tunnel do this automatically. For nginx, use HTTP/1.1 with `Upgrade` and `Connection` forwarding and a `proxy_read_timeout` longer than the 25-second heartbeat, for example 75 seconds.
 
 ## FAQ
 
 <details>
 <summary><b>Do I need an account or an internet connection?</b></summary>
 
-No. Local mode has no accounts and works offline. Only AI providers that call a cloud API, the Cloudflare tunnel, and on-demand Pyodide packages need a connection. Hosted mode adds accounts for team servers.
+No. Local mode has no accounts and works offline. Cloud AI providers, internet links, and on-demand Pyodide packages need a connection. Hosted mode adds accounts for team servers.
 </details>
 
 <details>
 <summary><b>Where are my boards stored, and how do I back them up?</b></summary>
 
-As plain JSON files in `~/.quanta/data` (or `./data` from a clone, or `QUANTA_DATA`). Run `quanta backup [dir]` for a verified copy and `quanta backup --verify <dir>` to check one. See [local release and recovery](docs/LOCAL_RELEASE.md).
+As plain JSON files in `~/.quanta/data`, or in the folder from `--data` or `QUANTA_DATA`. Run `quanta backup [dir]` for a verified copy and `quanta backup --verify <dir>` to check one. See [local release and recovery](docs/LOCAL_RELEASE.md).
 </details>
 
 <details>
 <summary><b>Is it safe to run other people's code?</b></summary>
 
-Guests run Python in their own browser via Pyodide, and JavaScript in a browser worker. Host Python, AI, and MCP are owner-only.
+Guests run Python in their own browser via Pyodide and JavaScript in a browser worker. Host Python, AI, and MCP are owner-only.
 </details>
 
 <details>
 <summary><b>Can I use it on an iPad or with a stylus?</b></summary>
 
-Yes. Pressure, coalesced and predicted pointer events, barrel-button erase, and palm rejection are supported where the browser exposes them. Notebook files and the writing desk support PC and iPad.
+Yes. Quanta uses pressure, coalesced and predicted pointer events, barrel-button erase, and palm rejection where the browser exposes them. Turn on **Stylus only** to pan and pinch with fingers.
 </details>
 
 <details>
 <summary><b>Can my own AI agent edit a board?</b></summary>
 
-Yes. Point any MCP client at `http://localhost:4173/mcp`, or use the Assistant panel with a provider of your choice. Changes appear live in open tabs.
+Yes. **Settings → Assistant** shows how to connect Claude Desktop, Claude Code, Cursor, and other MCP clients, or use the Assistant panel with a provider of your choice. Changes appear live in open tabs.
 </details>
 
 <details>
 <summary><b>Something broke. Where do I start?</b></summary>
 
-Run `quanta doctor`, then check [local release and recovery](docs/LOCAL_RELEASE.md). If it's still broken, [open an issue](https://github.com/real-kijmoshi/quanta/issues/new/choose).
+Run `quanta doctor`, then check [local release and recovery](docs/LOCAL_RELEASE.md). If it is still broken, [open an issue](https://github.com/real-kijmoshi/quanta/issues/new/choose).
 </details>
 
 ## Contributing and security

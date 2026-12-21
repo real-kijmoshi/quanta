@@ -3,6 +3,7 @@
 import { $, app, colorName, el, identity, on, PEER_COLORS, prefs, setIdentity, setPrefs, UNNAMED } from "./core.js";
 import { inkSettings, setInk } from "./ink.js";
 import { toggleStickyTool } from "./canvas.js";
+import { snapPrefs } from "./guides.js";
 import { account, accountSection } from "./account.js";
 import { assistantSettings } from "./assistants.js";
 import { setTheme, themeChoice, THEMES } from "./theme.js";
@@ -17,7 +18,7 @@ const DOCKS = [
 
 export function applyToolbarLayout() {
   document.body.dataset.dock = prefs("toolbarDock", "bottom");
-  document.body.classList.toggle("compact-tools", prefs("compactTools", false) === true);
+  document.body.classList.toggle("compact-tools", prefs("compactTools", true) === true);
   // Floating bars measure the canvas; let them re-place themselves.
   window.dispatchEvent(new Event("resize"));
 }
@@ -31,10 +32,10 @@ function sections() {
   return [
     ["general", "General", generalSection],
     ["canvas", "Canvas & tools", canvasSection],
-    account.enabled ? ["assistant", "Assistant", () => [assistantSettings()]] : null,
+    ["assistant", "Assistant", () => [assistantSettings()]],
     ["workspace", "Workspace", workspaceSection],
     ["shortcuts", "Shortcuts", shortcutsSection],
-  ].filter(Boolean);
+  ];
 }
 
 export function openSettings(start = "general") {
@@ -67,11 +68,6 @@ export function openSettings(start = "general") {
 
 function row(title, hint, control) {
   return el("div", { class: "settings-row" }, [el("div", { class: "settings-row-text" }, [el("strong", { text: title }), hint ? el("small", { text: hint }) : null]), control]);
-}
-
-function beta(node) {
-  node.querySelector("strong").append(el("span", { class: "beta-tag", text: "BETA" }));
-  return node;
 }
 
 function switchControl(value, onChange, label) {
@@ -114,20 +110,22 @@ function generalSection() {
 function canvasSection() {
   const preview = el("div", { class: "dock-preview", dataset: { dock: prefs("toolbarDock", "bottom") }, "aria-hidden": "true" }, [el("i")]);
   return [
-    el("p", { class: "settings-group", text: "Layout" }),
-    el("p", { class: "hint", text: "Create a Notebook from + New for pages and paper. Writing tools work in both notebooks and boards." }),
     el("p", { class: "settings-group", text: "Toolbar" }),
     row("Position", "Dock the tools along the top or bottom, or down one side. Pen options follow them.", el("div", { class: "dock-choice" }, [
       choice(DOCKS, prefs("toolbarDock", "bottom"), (dock) => { setPrefs("toolbarDock", dock); preview.dataset.dock = dock; applyToolbarLayout(); }, "Toolbar position"),
       preview,
     ])),
-    row("Compact", "Icons only, without labels.", switchControl(prefs("compactTools", false), (on) => { setPrefs("compactTools", on); applyToolbarLayout(); }, "Compact toolbar")),
+    row("Compact", "Icons only, without labels.", switchControl(prefs("compactTools", true), (on) => { setPrefs("compactTools", on); applyToolbarLayout(); }, "Compact toolbar")),
     row("Keep the tool", "Stay on the current tool after placing a card instead of returning to Select.", switchControl(app.stickyTool, (on) => toggleStickyTool(on), "Keep the current tool")),
+    el("p", { class: "settings-group", text: "Moving and resizing" }),
+    row("Snap to other cards", "Edges and centres line up with nearby cards and frames, with guide lines. Hold Ctrl or Cmd while dragging to switch it off.", switchControl(snapPrefs.guides, (on) => { snapPrefs.guides = on; }, "Snap to other cards")),
+    row("Snap to grid", "Cards snap to the dots or lines behind the board.", switchControl(snapPrefs.grid, (on) => { snapPrefs.grid = on; }, "Snap to grid")),
     el("p", { class: "settings-group", text: "Tools on the bar" }),
     toolEditor(),
     el("p", { class: "settings-group", text: "Pen" }),
-    row("Finger draws", "Off: fingers pan and only a stylus draws (palm rejection).", switchControl(inkSettings.fingerDraws, (fingerDraws) => setInk({ fingerDraws }), "Finger draws")),
+    row("Stylus only", "Fingers pan and only a stylus draws (palm rejection).", switchControl(!inkSettings.fingerDraws, (stylusOnly) => setInk({ fingerDraws: !stylusOnly }), "Stylus only")),
     row("Snap shapes", "Draw a shape and hold still to straighten it.", switchControl(inkSettings.snap, (snap) => setInk({ snap }), "Snap shapes")),
+    row("Stabilize", "Smooths small hand tremors while you draw.", choice([["0", "Off"], ["0.35", "Light"], ["0.75", "Strong"]], String(inkSettings.stabilization || 0), (value) => setInk({ stabilization: Number(value) }), "Pen stabilization")),
   ];
 }
 

@@ -25,6 +25,7 @@ function fixture(pointerType, zoom = 1) {
     isInkTool: mode => ['pen', 'highlighter', 'eraser', 'lasso'].includes(mode),
     inkSettings: { fingerDraws: false }, drawingCursorSize: () => 10, inkCursor: () => 'crosshair',
     screenToWorld: (x, y) => ({ x: (x - view.x) / zoom, y: (y - view.y) / zoom }),
+    groupClosure: (objectIds, strokeIds = []) => ({ objectIds: new Set(objectIds), strokeIds: new Set(strokeIds), groups: new Set() }),
     select(ids) { app.selection = new Set(ids); }, clearSelection() { app.selection.clear(); },
     toggleSelect(id) { if (app.selection.has(id)) app.selection.delete(id); else app.selection.add(id); },
     updateObjects: (ids, update) => patch(board.objects, ids, update),
@@ -32,8 +33,8 @@ function fixture(pointerType, zoom = 1) {
     removeStrokes: ids => ids.forEach(id => delete board.strokes[id]),
     removeObjects: ids => ids.forEach(id => delete board.objects[id]),
     transact: fn => fn(),
-    beginGesture() {}, endGesture() {}, scheduleLive() {}, scheduleRedraw() {}, positionLassoBar() {},
-    emit() {}, sendPresence() {}, updateSelectionUI() {}, stopEdit() {},
+    beginGesture() {}, endGesture() {}, cancelGesture() {}, scheduleLive() {}, scheduleRedraw() {}, positionLassoBar() {},
+    emit() {}, sendPresence() {}, updateSelectionUI() {}, stopEdit() {}, refuseEdit: () => false,
     createObjectAt() { assert.fail('selection must never create objects'); },
     startEdit() {},
   });

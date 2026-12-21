@@ -3,12 +3,15 @@
 // defaults: fingers pan while drawing (unless finger drawing is on), selection
 // tools work with any pointer, and two fingers always pinch-zoom.
 import { $, app, emit, on, toast } from "./core.js";
-import { beginGesture, endGesture, object, objectList, sendPresence, strokeList, updateObject, updateObjects } from "./doc.js";
-import { fromEndpoints, endpoints } from "./arrows.js";
+import { beginGesture, cancelGesture, duplicateObjects, endGesture, object, objectList, refuseEdit, sendPresence, strokeList, updateObject, updateObjects } from "./doc.js";
+import { arrowGeometry, connectorDefaults, fromEndpoints, endpoints } from "./arrows.js";
+import { bendFromPointer } from "./connectors.js";
+import { beginSnap } from "./guides.js";
 import { strokeHits, strokeInPolygon } from "./stroke.js";
 import {
   beginLasso,
   beginStroke,
+  cancelLasso,
   cancelStroke,
   clearInkSelection,
   drawingCursorSize,
@@ -27,6 +30,8 @@ import {
   childrenOfFrame,
   clearSelection,
   createObjectAt,
+  groupClosure,
+  nodeFor,
   objectAt,
   select,
   selectionBounds,
@@ -35,7 +40,7 @@ import {
   toggleSelect,
   updateSelectionUI,
 } from "./objects.js";
-import { applyView, screenToWorld, shellRect, view, zoomAt, panBy } from "./view.js";
+import { applyView, screenToWorld, shellRect, smoothZoom, stopViewAnimation, view, zoomAt, panBy } from "./view.js";
 import { inkCursor } from "./native-cursor.js";
 
 const CREATE_MODES = new Set(["note", "text", "code", "math", "plot", "shape", "frame", "comment", "arrow", "portal", "window"]);
@@ -66,13 +71,22 @@ export function mountCanvas() {
       event.preventDefault();
       return;
     }
-    const node = event.target.closest(".obj");
-    if (!node) return;
+    if (event.target.closest("button, input, select, textarea, .obj-toolbar, .lasso-bar, .ctx-menu")) return;
     event.preventDefault();
-    if (!app.selection.has(node.dataset.id)) select([node.dataset.id]);
+    const node = event.target.closest(".obj");
+    if (node && !app.selection.has(node.dataset.id)) select([node.dataset.id]);
+    // The menu itself lives in context-menu.js; it learns what was under the pointer from here.
+    emit("contextmenu:open", { x: event.clientX, y: event.clientY, id: node?.dataset.id ?? null, point: screenToWorld(event.clientX, event.clientY) });
   });
   // Safari pinch on trackpads.
   shell.addEventListener("gesturestart", (event) => event.preventDefault());
+  // Escape takes back the drag in progress, before it closes or deselects anything.
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !drag || drag.kind === "pan") return;
+    event.preventDefault();
+    event.stopPropagation();
+    cancelDrag();
+  }, true);
 
   on("mode", () => applyCursor());
   on("ink:settings", () => applyCursor());
@@ -98,7 +112,7 @@ function onWheel(event) {
   if (event.target.closest(".obj.editing textarea, .plot-sliders")) return;
   event.preventDefault();
   const factor = Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0025));
-  zoomAt(view.zoom * factor, event.clientX, event.clientY);
+  smoothZoom(factor, event.clientX, event.clientY);
   stopFollowing();
 }
 
@@ -108,10 +122,11 @@ function onDoubleClick(event) {
   // Pointer capture can retarget the double click to the shell even when the
   // user clicked a card. Resolve geometry to keep editing existing cards.
   const target = objectAt(point);
-  if (target) startEdit(target.id);
+  if (target) startEdit(target.id, { enter: true });
 }
 
 function beginPan(event) {
+  stopViewAnimation();
   drag = { kind: "pan", pointerId: event.pointerId, sx: event.clientX, sy: event.clientY, vx: view.x, vy: view.y };
   shell.classList.add("panning");
   stopFollowing();
@@ -127,6 +142,7 @@ function stopFollowing() {
 // ----------------------------------------------------------------- pinching
 
 function startPinch() {
+  stopViewAnimation();
   const [a, b] = [...touches.values()];
   pinch = {
     distance: Math.hypot(b.x - a.x, b.y - a.y) || 1,
@@ -156,12 +172,40 @@ function updatePinch() {
 /** Abandon whatever a first finger started when a second finger lands. */
 function abortDragForPinch() {
   if (!drag) return;
-  if (drag.kind === "ink") cancelStroke();
-  else if (drag.kind === "erase" || drag.kind === "move" || drag.kind === "resize" || drag.kind === "arrow-end") endGesture();
+  if (drag.kind === "ink" || drag.kind === "create" || drag.kind === "arrow") return cancelDrag();
+  if (drag.kind === "erase" || drag.kind === "move" || drag.kind === "resize" || drag.kind === "arrow-end" || drag.kind === "arrow-bend") {
+    drag.snap?.end();
+    setLinkTarget(null);
+    endGesture();
+  }
   else if (drag.kind === "lasso") endLasso();
   else if (drag.kind === "marquee") marquee.hidden = true;
   drag = null;
-  shell.classList.remove("panning");
+  shell.classList.remove("panning", "carrying");
+}
+
+/** Put everything back as it was before the drag in progress. */
+function cancelDrag() {
+  if (moveFrame) cancelAnimationFrame(moveFrame);
+  moveFrame = 0;
+  pendingMove = null;
+  const current = drag;
+  drag = null;
+  shell.classList.remove("carrying");
+  current.snap?.end();
+  setLinkTarget(null);
+  marquee.hidden = true;
+  if (current.kind === "ink") cancelStroke();
+  cancelGesture();
+  if (current.kind === "lasso") cancelLasso();
+  if (current.sources) select(current.sources, { exact: true });
+  if (current.kind === "marquee") {
+    clearInkSelection();
+    if (current.originStrokes.length) {
+      clearSelection();
+      selectInk(current.originStrokes, [...current.origin]);
+    } else select([...current.origin], { exact: true });
+  }
 }
 
 // --------------------------------------------------------------- pointerdown
@@ -193,6 +237,7 @@ function onPointerDown(event) {
   const point = screenToWorld(event.clientX, event.clientY);
   const handle = event.target.closest("[data-handle]");
   const arrowEnd = event.target.closest("[data-end]");
+  const bendHandle = event.target.closest("[data-bend]");
   const node = event.target.closest(".obj");
 
   if (app.editing && !node?.classList.contains("editing")) stopEdit();
@@ -231,7 +276,7 @@ function onPointerDown(event) {
   }
 
   if (app.mode === "select") {
-    if (!handle && !arrowEnd && !event.shiftKey && lassoHitTest(point)) {
+    if (!handle && !arrowEnd && !bendHandle && !event.shiftKey && lassoHitTest(point)) {
       beginLasso(point);
       drag = { kind: "lasso", pointerId: event.pointerId };
       return;
@@ -240,6 +285,11 @@ function onPointerDown(event) {
     const origin = new Set([...app.selection, ...(previousInk?.objectIds ?? [])]);
     const originStrokes = previousInk?.strokeIds ?? [];
     clearInkSelection();
+    if (bendHandle && node && app.selection.has(node.dataset.id)) {
+      beginGesture();
+      drag = { kind: "arrow-bend", id: node.dataset.id, pointerId: event.pointerId };
+      return;
+    }
     if (arrowEnd && node && app.selection.has(node.dataset.id)) {
       const arrow = object(node.dataset.id);
       beginGesture();
@@ -255,19 +305,22 @@ function onPointerDown(event) {
         handle: handle.dataset.handle,
         start: point,
         bounds,
-        keepRatio: event.shiftKey || [...app.selection].some((id) => object(id)?.type === "image"),
+        keepRatio: [...app.selection].some((id) => object(id)?.type === "image"),
         originals: [...app.selection].map((id) => ({ ...object(id) })),
+        snap: beginSnap(new Set(app.selection)),
         pointerId: event.pointerId,
       };
       return;
     }
-    const stroke = !handle && !arrowEnd && strokeList().findLast((s) => strokeHits(s, [point.x, point.y], 6 / view.zoom));
+    const stroke = !handle && !arrowEnd && !bendHandle && strokeList().findLast((s) => strokeHits(s, [point.x, point.y], 6 / view.zoom));
     if (stroke) {
       clearSelection();
       const ids = event.shiftKey ? new Set(originStrokes) : new Set();
       if (ids.has(stroke.id)) ids.delete(stroke.id);
       else ids.add(stroke.id);
-      selectInk([...ids], event.shiftKey ? [...origin] : []);
+      // Ink that belongs to a group brings the rest of the group with it.
+      const closed = groupClosure(event.shiftKey ? [...origin] : [], [...ids]);
+      selectInk([...closed.strokeIds], [...closed.objectIds]);
       if (!event.shiftKey) {
         beginLasso(point);
         drag = { kind: "lasso", pointerId: event.pointerId };
@@ -279,12 +332,15 @@ function onPointerDown(event) {
       if (origin.has(target.id)) origin.delete(target.id);
       else origin.add(target.id);
       clearSelection();
-      selectInk(originStrokes, [...origin]);
+      const closed = groupClosure([...origin], originStrokes);
+      selectInk([...closed.strokeIds], [...closed.objectIds]);
       return;
     }
     if (target && !target.props?.locked) {
       const id = target.id;
-      if (event.shiftKey) toggleSelect(id);
+      // Shift on a selected card may start a straight drag of the selection; only a click takes the card out.
+      const toggleOnUp = event.shiftKey && app.selection.has(id);
+      if (event.shiftKey && !toggleOnUp) toggleSelect(id);
       else if (!app.selection.has(id)) select([id]);
       const ids = new Set([...app.selection].filter((sid) => !object(sid)?.props?.locked));
       for (const selected of [...ids]) {
@@ -296,10 +352,13 @@ function onPointerDown(event) {
       drag = {
         kind: "move",
         start: point,
+        screen: { x: event.clientX, y: event.clientY },
         moved: false,
         originals: [...ids].map((objectId) => ({ ...object(objectId) })).filter((o) => o.id),
         pointerId: event.pointerId,
         alt: event.altKey,
+        toggleOnUp,
+        target: id,
       };
       return;
     }
@@ -356,8 +415,9 @@ function marqueeSelect(a, b, add, origin, originStrokes = []) {
     .map((o) => o.id);
   const polygon = [[rect.x, rect.y], [rect.r, rect.y], [rect.r, rect.b], [rect.x, rect.b]];
   const strokes = strokeList().filter((s) => strokeInPolygon(s, polygon)).map((s) => s.id);
-  const strokeIds = add ? [...new Set([...originStrokes, ...strokes])] : strokes;
-  const objectIds = add ? [...new Set([...origin, ...hits])] : hits;
+  const picked = groupClosure(add ? [...origin, ...hits] : hits, add ? [...originStrokes, ...strokes] : strokes);
+  const strokeIds = [...picked.strokeIds];
+  const objectIds = [...picked.objectIds];
   if (strokeIds.length) {
     clearSelection();
     selectInk(strokeIds, objectIds);
@@ -367,9 +427,11 @@ function marqueeSelect(a, b, add, origin, originStrokes = []) {
   }
 }
 
-function applyResize(context, point) {
-  const { handle, bounds, originals, start, keepRatio } = context;
+function applyResize(context, point, event = {}) {
+  const { handle, bounds, originals, start } = context;
   context.originalById ??= new Map(originals.map((o) => [o.id, o]));
+  // Shift is read live, so holding it part-way through a drag keeps proportions from then on.
+  const keepRatio = context.keepRatio || event.shiftKey;
   const dx = point.x - start.x;
   const dy = point.y - start.y;
   let { x, y, r, b } = bounds;
@@ -377,15 +439,43 @@ function applyResize(context, point) {
   if (handle.includes("e")) r = Math.max(bounds.x + 20, bounds.r + dx);
   if (handle.includes("n")) y = Math.min(bounds.b - 20, bounds.y + dy);
   if (handle.includes("s")) b = Math.max(bounds.y + 20, bounds.b + dy);
+  if (!keepRatio && context.snap) {
+    const snapped = context.snap.resize({ x, y, w: r - x, h: b - y }, handle, event);
+    x = snapped.x;
+    y = snapped.y;
+    r = snapped.x + snapped.w;
+    b = snapped.y + snapped.h;
+  } else context.snap?.end();
   let scaleX = (r - x) / (bounds.r - bounds.x || 1);
   let scaleY = (b - y) / (bounds.b - bounds.y || 1);
-  if (keepRatio && handle.length === 2) {
-    const s = Math.max(scaleX, scaleY);
-    scaleX = scaleY = s;
-    if (handle.includes("w")) x = bounds.r - (bounds.r - bounds.x) * s;
-    else r = bounds.x + (bounds.r - bounds.x) * s;
-    if (handle.includes("n")) y = bounds.b - (bounds.b - bounds.y) * s;
-    else b = bounds.y + (bounds.b - bounds.y) * s;
+  if (keepRatio) {
+    const width = bounds.r - bounds.x;
+    const height = bounds.b - bounds.y;
+    if (handle.length === 2) {
+      const s = Math.max(scaleX, scaleY);
+      scaleX = scaleY = s;
+      if (handle.includes("w")) x = bounds.r - width * s;
+      else r = bounds.x + width * s;
+      if (handle.includes("n")) y = bounds.b - height * s;
+      else b = bounds.y + height * s;
+    } else {
+      // An edge handle scales the other direction too, around the middle.
+      const s = handle === "n" || handle === "s" ? scaleY : scaleX;
+      scaleX = scaleY = s;
+      if (handle === "n" || handle === "s") {
+        const cx = (bounds.x + bounds.r) / 2;
+        x = cx - (width * s) / 2;
+        r = cx + (width * s) / 2;
+        if (handle === "n") y = bounds.b - height * s;
+        else b = bounds.y + height * s;
+      } else {
+        const cy = (bounds.y + bounds.b) / 2;
+        y = cy - (height * s) / 2;
+        b = cy + (height * s) / 2;
+        if (handle === "w") x = bounds.r - width * s;
+        else r = bounds.x + width * s;
+      }
+    }
   }
   updateObjects(
     originals.map((o) => o.id),
@@ -435,7 +525,7 @@ function onPointerMove(event) {
     }
   }
 
-  const point = screenToWorld(event.clientX, event.clientY);
+  let point = screenToWorld(event.clientX, event.clientY);
   if (!drag) sendPresence({ x: Math.round(point.x), y: Math.round(point.y) });
 
   if (!drag || (drag.pointerId != null && drag.pointerId !== event.pointerId)) {
@@ -465,7 +555,6 @@ function onPointerMove(event) {
     return;
   }
   if (drag.kind === "move") {
-    drag.originalById ??= new Map(drag.originals.map((o) => [o.id, o]));
     let dx = point.x - drag.start.x;
     let dy = point.y - drag.start.y;
     if (event.shiftKey) {
@@ -473,7 +562,30 @@ function onPointerMove(event) {
       if (Math.abs(dx) > Math.abs(dy)) dy = 0;
       else dx = 0;
     }
-    if (Math.abs(dx) + Math.abs(dy) > 1) drag.moved = true;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 1) {
+      drag.moved = true;
+      // Carrying many cards: flatter shadows keep the frames quick (look.css).
+      if (drag.originals.length > 20) shell.classList.add("carrying");
+    }
+    // Alt-drag leaves the originals where they are and carries copies instead.
+    if (drag.alt && !drag.cloned && Math.hypot(event.clientX - drag.screen.x, event.clientY - drag.screen.y) > 3) {
+      drag.sources = [...app.selection];
+      const copies = duplicateObjects(drag.originals.map((o) => o.id), 0);
+      drag.originals = copies.map((c) => ({ ...c }));
+      drag.originalById = null;
+      drag.cloned = true;
+      select(copies.map((c) => c.id), { exact: true });
+    }
+    drag.originalById ??= new Map(drag.originals.map((o) => [o.id, o]));
+    if (drag.moved) {
+      // Snap the whole selection as one box. Ctrl or Cmd suspends it.
+      drag.snap ??= beginSnap(new Set(drag.originals.map((o) => o.id)));
+      drag.box ??= moveBox(drag.originals);
+      const hit = drag.snap.move({ x: drag.box.x + dx, y: drag.box.y + dy, w: drag.box.w, h: drag.box.h }, event);
+      // A locked axis stays locked.
+      if (!event.shiftKey || dx) dx += hit.dx;
+      if (!event.shiftKey || dy) dy += hit.dy;
+    }
     updateObjects(
       drag.originals.map((o) => o.id),
       (current) => {
@@ -485,7 +597,14 @@ function onPointerMove(event) {
     return;
   }
   if (drag.kind === "resize") {
-    applyResize(drag, point);
+    applyResize(drag, point, event);
+    return;
+  }
+  if (drag.kind === "arrow-bend") {
+    const arrow = object(drag.id);
+    if (!arrow) return;
+    const bend = bendFromPointer(arrowGeometry(arrow).geometry, point);
+    if (bend !== (arrow.props?.bend ?? 0)) updateObject(drag.id, { props: { ...arrow.props, bend } }, { history: false });
     return;
   }
   if (drag.kind === "arrow-end") {
@@ -495,8 +614,11 @@ function onPointerMove(event) {
     const moving = drag.end === "a" ? { a: point, b: ends.b } : { a: ends.a, b: point };
     const box = fromEndpoints(moving.a, moving.b);
     const key = drag.end === "a" ? "from" : "to";
-    updateObject(drag.id, { x: box.x, y: box.y, w: box.w, h: box.h, props: { ...arrow.props, flip: box.flip, [key]: null } }, { history: false });
+    const props = { ...arrow.props, flip: box.flip, [key]: null };
+    delete props[drag.end === "a" ? "sa" : "sb"];
+    updateObject(drag.id, { x: box.x, y: box.y, w: box.w, h: box.h, props }, { history: false });
     drag.hover = objectAt(point, new Set([drag.id]))?.id ?? null;
+    setLinkTarget(drag.hover);
     return;
   }
   if (drag.kind === "marquee") {
@@ -510,15 +632,19 @@ function onPointerMove(event) {
     const box = fromEndpoints(drag.start, point);
     if (!drag.created) {
       beginGesture();
-      drag.created = createObjectAt("arrow", { x: 0, y: 0 }, { x: box.x, y: box.y, w: box.w, h: box.h, props: { flip: box.flip, from: drag.from, head: "end" } });
+      drag.created = createObjectAt("arrow", { x: 0, y: 0 }, { x: box.x, y: box.y, w: box.w, h: box.h, props: { flip: box.flip, from: drag.from, ...connectorDefaults() } });
     } else {
       const arrow = object(drag.created.id);
       updateObject(drag.created.id, { x: box.x, y: box.y, w: box.w, h: box.h, props: { ...arrow.props, flip: box.flip } }, { history: false });
     }
     drag.hover = objectAt(point, new Set([drag.created.id, drag.from]))?.id ?? null;
+    setLinkTarget(drag.hover);
     return;
   }
   if (drag.kind === "create" && DRAW_SIZED.has(drag.type)) {
+    // The corner being drawn lines up with nearby cards.
+    drag.snap ??= beginSnap();
+    point = drag.snap.point(point, event);
     const w = Math.abs(point.x - drag.start.x);
     const h = Math.abs(point.y - drag.start.y);
     if (w * view.zoom < 8 && h * view.zoom < 8) return;
@@ -564,7 +690,7 @@ function onPointerUp(event) {
       return;
     }
   }
-  shell.classList.remove("panning");
+  shell.classList.remove("panning", "carrying");
   if (!drag || (drag.pointerId != null && drag.pointerId !== event.pointerId)) return;
   const current = drag;
   drag = null;
@@ -578,9 +704,12 @@ function onPointerUp(event) {
   else if (current.kind === "lasso") {
     moveLasso(screenToWorld(event.clientX, event.clientY));
     endLasso();
-  } else if (current.kind === "move" || current.kind === "resize") {
+  } else if (current.kind === "move" || current.kind === "resize" || current.kind === "arrow-bend") {
+    current.snap?.end();
     endGesture();
+    if (current.toggleOnUp && !current.moved) toggleSelect(current.target);
   } else if (current.kind === "arrow-end") {
+    setLinkTarget(null);
     const arrow = object(current.id);
     if (arrow) {
       const key = current.end === "a" ? "from" : "to";
@@ -593,6 +722,7 @@ function onPointerUp(event) {
     if (moved) marqueeSelect(current.start, screenToWorld(event.clientX, event.clientY), current.add, current.origin, current.originStrokes);
     if (!moved && current.lockedTarget) select([current.lockedTarget]);
   } else if (current.kind === "arrow") {
+    setLinkTarget(null);
     if (current.created) {
       const arrow = object(current.created.id);
       if (arrow) updateObject(arrow.id, { props: { ...arrow.props, to: current.hover ?? null } }, { history: false });
@@ -603,6 +733,7 @@ function onPointerUp(event) {
       toast("Drag from one card to another to connect them");
     }
   } else if (current.kind === "create") {
+    current.snap?.end();
     if (current.created) endGesture();
     else {
       const created = createObjectAt(current.type, current.start);
@@ -612,7 +743,29 @@ function onPointerUp(event) {
   }
 }
 
+// A view-only guest keeps the tools that change nothing.
+const VIEW_ONLY_MODES = new Set(["select", "hand", "laser"]);
+
+/** Bounds of the cards a drag carries; connectors do not count, they follow their cards. */
+function moveBox(originals) {
+  const cards = originals.filter((o) => o.type !== "arrow");
+  const list = cards.length ? cards : originals;
+  const x = Math.min(...list.map((o) => o.x));
+  const y = Math.min(...list.map((o) => o.y));
+  return { x, y, w: Math.max(...list.map((o) => o.x + o.w)) - x, h: Math.max(...list.map((o) => o.y + o.h)) - y };
+}
+
+// The card a connector end would attach to if let go now.
+let linkTarget = null;
+function setLinkTarget(id) {
+  if (linkTarget === id) return;
+  if (linkTarget) nodeFor(linkTarget)?.classList.remove("link-target");
+  linkTarget = id;
+  if (id) nodeFor(id)?.classList.add("link-target");
+}
+
 export function setMode(mode) {
+  if (!VIEW_ONLY_MODES.has(mode) && refuseEdit()) mode = "select";
   if (mode !== "select") stopEdit();
   app.mode = mode;
   if (CREATE_MODES.has(mode)) app.lastCreateMode = mode;

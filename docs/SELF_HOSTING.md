@@ -1,10 +1,13 @@
 # Quanta on your own server
 
 Run an always-available workspace with personal accounts, private folder access,
-live collaboration, and data that survives restarts. This deploys **one workspace
-on one Node process**, suitable for a small team. It is not a multi-tenant service
-or a horizontally scaled cluster. Boards, accounts, and sessions use persistent
-JSON files; the existing workspace lock prevents two processes writing them.
+live collaboration, and data that survives restarts. This deploys **one workspace**
+from **one Quanta executable**, suitable for a small team. It is not a multi-tenant
+service or a horizontally scaled cluster. Boards, accounts, and sessions use
+persistent JSON files; the workspace lock prevents two processes writing them.
+
+The executable embeds the web app. The Docker image contains that executable and
+the installed binary runs it directly, so the server host does not need Node.js.
 
 ## Deploy
 
@@ -53,11 +56,12 @@ docker compose logs --tail=100 quanta caddy
 If your user cannot access Docker directly, these management commands need
 administrator access. The wizard handles that automatically during setup.
 
-Caddy obtains and renews HTTPS certificates. Only Caddy publishes a host port;
-the app stays on the internal Docker network. The service starts again after
-crashes and server reboots, provided Docker starts at boot. A health check reports
-unhealthy app instances; Docker's restart policy handles process exits, not an
-unhealthy-but-running process.
+Caddy obtains and renews HTTPS certificates and applies HSTS. It accepts request
+bodies up to 48 MB and proxies to Quanta on the internal Docker network. Only Caddy
+publishes a host port; the app stays on the internal Docker network. The service
+starts again after crashes and server reboots, provided Docker starts at boot. A
+health check reports unhealthy app instances; Docker's restart policy handles
+process exits, not an unhealthy-but-running process.
 
 See the official [Caddy HTTPS guide](https://caddyserver.com/docs/quick-starts/https)
 and [Compose startup order](https://docs.docker.com/compose/how-tos/startup-order/).
@@ -69,53 +73,84 @@ account. There is no public signup or email delivery service.
 ## Share from your own computer
 
 You do not need a server to draw with a friend. Run `quanta`, open a board and
-click **Share**. If only your computer can reach Quanta, choose:
+click **Share**. Under **Anyone with the link**, choose **Can edit** or **Can view**,
+and optionally **Name this link**.
 
-- **Share on my network:** for someone on the same Wi-Fi or cable network. Same as
-  `quanta --share`. If your firewall asks, allow Node.js on private networks.
-- **Share over the internet:** a free Cloudflare quick tunnel, same as
-  `quanta --tunnel`. The first use downloads `cloudflared` into `~/.quanta/bin`.
-  If that fails, install it (`winget install Cloudflare.cloudflared`,
-  `brew install cloudflared`, or
-  [Cloudflare's downloads](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)),
+- **Copy link** creates the invitation. If only this computer can reach Quanta, it
+  opens a free internet link first, with progress and **Cancel**.
+- **Where it works** switches sharing while the server keeps running. **Anywhere
+  (internet)** opens an internet link; **Only on my network** uses your
+  local network; **Stop sharing** disconnects everyone else at once.
+- Cloudflare quick tunnels are tried first. If Cloudflare has no working link after
+  about 12 seconds, or fails, Quanta also tries [srv.us](https://docs.srv.us/)
+  over SSH and keeps the first link that really opens. The dialog names the service
+  in use. Both services decrypt the traffic on its way to you, as every such tunnel
+  does; set `QUANTA_TUNNEL_SERVICE` to `cloudflare` or `srv.us` to allow only one.
+- For srv.us, Quanta makes an SSH key of its own in `~/.quanta/share-key`. Your own
+  keys and login name are never sent. The address belongs to that key, so it stays
+  the same; delete the file to get a new one.
+- The first Cloudflare use downloads `cloudflared` into `~/.quanta/bin`. If that fails,
+  install it (`winget install Cloudflare.cloudflared`, `brew install cloudflared`,
+  or [Cloudflare's downloads](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)),
   restart Quanta and try again. `QUANTA_CLOUDFLARED=/path/to/cloudflared` uses a
-  specific binary. The address is different every time the tunnel starts.
+  specific binary. Cloudflare's address is different every time.
+- The dialog shows the invitation link with Copy, QR and Share options. It notes
+  that the link works while this computer is on and Quanta is running, and that a
+  new internet link is needed after a restart.
+- Links stay listed under **Links** until you revoke them. Revoking one link stops
+  it for future visits. **Stop sharing** closes remote connections until you share
+  again.
 
-The running server switches without a restart. The invite link appears for this
-board (or choose its whole folder); send it, and your friend enters a name and
-draws with you. **Stop sharing** disconnects everyone else at once. Invitations
-stay valid for the next time you share; revoke them under **People with access**.
-Tick **Share this way again next time Quanta starts** to save it as the
-`quanta config mode` default; otherwise the default is unchanged. `quanta restart`
-keeps whatever mode is running at that moment.
+`quanta config mode local|share|tunnel` saves the default mode for plain `quanta`.
+The same modes are available for one run as `quanta --local`, `quanta --share` or
+`quanta --tunnel`. `quanta restart` keeps the mode that is running at that moment.
 
 Only the workspace owner, using Quanta on the computer that runs it, can change
-sharing. Invited guests, the owner link over a tunnel, and other web pages cannot.
-The dialog has no sharing buttons in accounts mode, and they are unavailable when
-the server was started with `HOST` set (including Docker): change sharing there.
+the **Where it works** mode. Invited guests, tunnel visitors, and other web pages
+cannot. Those mode controls are unavailable in accounts mode, which is already
+reached through its public URL, and when the server was started with `HOST` set
+(including Docker).
+
+Use **Share** on a board, or **Share folder…** in a folder's menu, to open the
+sharing dialog. A board link opens only that board; the visitor cannot create
+boards or see other folders. A folder link opens that folder and its descendants.
+Each link has an edit or view role, and the dialog lists links so the owner can
+revoke one without affecting the others. Single-board links are available only in
+local mode.
+
+If you set `QUANTA_OWNER_TOKEN`, opening `/#owner=<token>` with that secret grants
+owner access. Quanta does not generate or print that secret, and owner access
+still comes from this computer at `localhost`, `127.0.0.1` or `[::1]`. Remote
+visitors without an invitation never inherit owner access.
 
 ## Invite your team
 
-1. Create a folder, or click **Share** on a board and choose an existing folder.
-2. Enter your teammate's email address and click **Invite teammate**.
-3. Copy the invitation and send it to them yourself. The app does not send email.
-4. They open the link, create an account (or sign in), and join the folder.
+1. Create a folder if you want to share more than one board, or open **Share** on
+   a board.
+2. Under **Invite people by email**, choose what they can open: **This board
+   only** creates a folder with just that board, or choose an existing folder.
+3. Choose **Can edit** or **Can view**, enter your teammate's email address and
+   click **Create invite link**.
+4. Copy the one-time invitation and send it to them yourself. The app does not
+   send email.
+5. They open the link, create an account (or sign in), and join the folder.
 
 Invitations expire after seven days and can be claimed by only one account using
 the specified email. The link proves possession of the invitation; there is no
-independent email verification. Existing local invitations without an email can
-also be claimed once after migration; revoke and reissue them if you want email
-binding. Accepting another invitation adds that folder to the same account.
+independent email verification. Invitations created without an email address can
+still be accepted once; revoke and reissue them to add an email binding. Accepting another invitation adds that folder to the same account.
 Folder access includes nested folders. Remove a member from the sharing dialog
 to revoke that membership, including active connections. Independent membership
 in a parent or another folder continues to grant access through that membership.
-The owner manages folders, invitations, and deletion; members can create and edit
-boards within their folders. Read-only roles and multiple owners are not included.
+The owner manages folders, invitations, and deletion. Members with edit access
+can create and edit boards within their folders; view members can read them but
+cannot change boards or folders. There is one owner account, not multiple owners.
 
 ## Let everyone use their own assistant
 
-Every signed-in person can connect their own AI in **Workspace settings → Your assistants**.
-Nothing is configured on the server for this, and members never use the owner's keys.
+Every signed-in person can connect their own AI in **Settings →
+Assistant**. Nothing is configured on the server for this, and members never use
+the owner's keys.
 
 - **Their own API key** (OpenAI, Anthropic or OpenRouter) powers the assistant panel. The key is
   checked with the provider when saved, encrypted with AES-256-GCM, and used only for that
@@ -140,7 +175,8 @@ would share the server's login. Server-wide `ANTHROPIC_API_KEY`, `OPENAI_API_KEY
 ## Data and backups
 
 `quanta_data` holds boards, images, account password hashes, membership records,
-and hashed sessions. `caddy_data` holds HTTPS certificate state. These named volumes
+and hashed sessions. `quanta_backups` is mounted at `/backups` for manual
+backups. `caddy_data` holds HTTPS certificate state. These named volumes
 survive rebuilds and `docker compose down`. **Do not use `down -v`** unless you intend
 to delete them.
 
@@ -149,20 +185,20 @@ Use a fresh timestamped destination each time:
 
 ```sh
 docker compose stop quanta
-docker compose run --rm --no-deps quanta node scripts/backup.mjs /backups/manual-2026-10-18
+docker compose run --rm --no-deps quanta backup /backups/manual-2026-10-18
 docker compose start quanta
-docker compose run --rm --no-deps quanta node scripts/backup.mjs --verify /backups/manual-2026-10-18
+docker compose run --rm --no-deps quanta backup --verify /backups/manual-2026-10-18
 ```
 
 The backup command includes accounts and sessions. Copy the backup off the VPS;
 another volume on the same disk does not protect against disk failure. To restore,
 stop Quanta and replace the data volume's contents with the verified backup's
-`data/` directory, maintaining ownership by UID 1000. Keep the old volume until the
-restore is checked. No application secret is needed to read the JSON files.
+`data/` directory, maintaining ownership by UID 10001. Keep the old volume until
+the restore is checked. No application secret is needed to read the JSON files.
 
 To migrate local boards, first stop the local server and create a verified backup
 with `quanta backup`. With hosted Quanta stopped, copy that backup's `data/`
-contents to the hosted data volume, with UID 1000 ownership. The first hosted
+contents to the hosted data volume, with UID 10001 ownership. The first hosted
 startup creates the owner account if none exists; existing board files stay intact.
 
 ## Recover an account password
@@ -174,7 +210,7 @@ the app is stopped. This revokes all of that account's sessions. On the VPS:
 docker compose stop quanta
 read -s -p 'New password: ' QUANTA_RESET_PASSWORD; echo
 export QUANTA_RESET_PASSWORD
-docker compose run --rm --no-deps -e QUANTA_RESET_PASSWORD quanta node scripts/reset-password.mjs you@example.com
+docker compose run --rm --no-deps -e QUANTA_RESET_PASSWORD quanta reset-password you@example.com
 unset QUANTA_RESET_PASSWORD
 docker compose start quanta
 ```
@@ -195,7 +231,10 @@ creates a deployment in its own directory; it does not migrate an existing works
 
 ## Build from source
 
-For development or a custom build, the repository's Compose file remains available:
+For a custom image, the repository's Compose file builds the local `Dockerfile`.
+The image expects prebuilt Linux binaries at `dist/linux-amd64/quanta` and
+`dist/linux-arm64/quanta` (the same layout the release workflow creates). Build or
+place a binary for each architecture there, then run:
 
 ```sh
 cp .env.example .env
@@ -206,24 +245,44 @@ docker compose up -d --build
 
 Run all management commands from that checkout instead of `~/.quanta/server`.
 
+To build the executable directly, use Rust and run it on the server:
+
+```sh
+cargo build --release
+./target/release/quanta --local --foreground --data /var/lib/quanta
+```
+
+For interface work, `QUANTA_DEV=1 cargo run -- --local --foreground --data ./data`
+serves `client/`, `shared/`, and `vendor/` from disk instead of the embedded copy.
+
 ## Without Docker
 
-Run Node.js 22+ under your preferred service manager, with `HOST=0.0.0.0`,
+Run the `quanta` binary under your preferred service manager. Set `HOST=0.0.0.0`,
 `QUANTA_AUTH=1`, `QUANTA_PUBLIC_URL=https://your-domain`, `QUANTA_DATA` pointing to
-persistent storage, and the two `QUANTA_ADMIN_*` variables for bootstrap. Proxy
-HTTPS to port 4173 and preserve Host and Origin headers. Do not expose the Node
-port publicly. HTTP localhost origins are accepted for development tests.
+persistent storage, and the two `QUANTA_ADMIN_*` variables for bootstrap. Optional
+variables include `PORT`, `QUANTA_SECRET`, and `QUANTA_ALLOWED_HOSTS`. Start it with
+`quanta --foreground`.
+
+Run it as a dedicated user that owns the data directory. Proxy HTTPS to port 4173,
+preserve Host and Origin headers, and forward WebSocket upgrades. Allow request
+bodies up to at least 48 MB; Caddy's configuration uses `max_size 48MB` and
+`flush_interval -1`. Do not expose port 4173 publicly. HTTP localhost origins are
+accepted for development tests.
 
 Hosted mode never inherits owner access from localhost or a proxy's address.
 Host-side code execution and local terminal AI providers are disabled; code cards
-run in browser workers. Passwords use salted [Node scrypt](https://nodejs.org/docs/latest-v22.x/api/crypto.html#cryptoscryptpassword-salt-keylen-options-callback).
-Session cookies are HttpOnly, SameSite=Lax, and Secure for HTTPS deployments, expire
-after 30 days, and are revoked on logout or password change. Login attempts are
-rate limited per email and socket address; when proxied, the IP limit is shared
-by clients on that proxy. Persistent data files and `.env` are never served.
+run in browser workers. Passwords use salted scrypt hashing. Session cookies are
+HttpOnly, SameSite=Lax, and Secure for HTTPS deployments, expire after 30 days,
+and are revoked on logout or password change. Each account keeps at most 20 active
+sessions. Login attempts are rate limited per email and socket address (10 per
+email and 100 per address in 15 minutes); behind a proxy, the address limit is
+shared by clients on that proxy. Persistent data files and `.env` are never served.
 
 ### WebSocket live sync
 
-Board updates and presence share `/api/events` over WebSockets. HTTPS pages use `wss://`; local HTTP uses `ws://`. The bundled Caddy proxy forwards upgrades automatically. For nginx, forward `Upgrade` and `Connection: upgrade`, use `proxy_http_version 1.1`, and set `proxy_read_timeout 75s` or longer. Keep the public Host and Origin intact; the upgrade uses the same account/invitation cookie and access checks as the HTTP API. Board writes remain HTTP requests with disk-backed acknowledgements.
+Board updates and presence share `/api/events` over WebSockets. HTTPS pages use `wss://`; local HTTP uses `ws://`. The bundled Caddy proxy forwards upgrades automatically. For nginx, forward `Upgrade` and `Connection: upgrade`, use `proxy_http_version 1.1`, set `proxy_read_timeout` past the 25-second heartbeat (75 seconds or longer), and raise the body size limit (`client_max_body_size 48m`). Keep the public Host and Origin intact; the upgrade uses the same account or invitation cookie and access checks as the HTTP API. Board writes remain HTTP requests with disk-backed acknowledgements.
 
-`quanta --tunnel` (or **Share over the internet**) keeps the local server on `127.0.0.1` and forwards WebSocket upgrades through the existing Cloudflare Quick Tunnel. The private owner link and folder invitations still apply.
+`quanta --tunnel` (or **Anywhere (internet)** in the share dialog) keeps the local
+server's owner access on loopback and forwards WebSocket upgrades through the
+tunnel. Remote visitors need an invitation link; folder and
+single-board invitations still apply.

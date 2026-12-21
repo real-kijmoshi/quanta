@@ -3,9 +3,8 @@
    canvas.css is board content and keeps its own literal values.
 
    Breakpoints (custom properties cannot be used in media queries):
-     > 1360px  full layout
-     <= 1360px compact tool dock
-     <= 1100px sidebar becomes a drawer over the board
+     <= 1100px folder name and peer avatars give way to the count
+     <=  900px boards-open trims the top-left island
      <=  760px phone layout */
 
 :root {
@@ -13,42 +12,42 @@
 
   /* Brand */
   --brand-ink: #252824;
-  --brand-citron: #e4ed87;
-  --brand-citron-hover: #d5e26c;
-  --brand-wash: #f0f3d9;
-  --brand-olive: #535c24;
+  --brand-citron: #6553f5;
+  --brand-citron-hover: #5643ea;
+  --brand-wash: #efedff;
+  --brand-olive: #4b39d8;
 
   /* Text: all three pass 4.5:1 on every surface below. */
-  --ink: #202225;
-  --muted: #545a62;
-  --faint: #656b72;
+  --ink: #18181f;
+  --muted: #50505e;
+  --faint: #62626f;
 
   /* Surfaces */
-  --canvas-paper: #f2f2f2;
-  --paper: #f7f8fa;
-  --chrome: #fbfbf9;
-  --sidebar: #f7f8f2;
+  --canvas-paper: #f4f4f6;
+  --paper: #f8f8fa;
+  --chrome: #fbfbfc;
+  --sidebar: #f8f8fa;
   --white: #fff;
   --surface: var(--white);
-  --sunken: #f1f2ee;
-  --hover: #edeee9;
-  --line: #dfe1dc;
-  --line-soft: #ebece7;
-  --line-strong: #b9beb1;
-  --float: rgba(255, 255, 255, .985);
-  --scrim: rgba(22, 25, 32, .42);
+  --sunken: #f1f1f4;
+  --hover: rgba(24, 24, 48, .055);
+  --line: #e3e3e9;
+  --line-soft: #ececf1;
+  --line-strong: #c5c5d0;
+  --float: rgba(255, 255, 255, .8);
+  --scrim: rgba(16, 16, 32, .38);
 
   /* Selection and focus (matches the canvas) */
-  --blue: #5261d6;
-  --blue-dark: #3a46b8;
-  --blue-wash: #eef0fe;
+  --blue: #6553f5;
+  --blue-dark: #4b39d8;
+  --blue-wash: #efedff;
 
   /* Actions */
-  --primary: var(--brand-citron);
-  --primary-hover: var(--brand-citron-hover);
-  --primary-line: #cbd766;
-  --on-primary: #252824;
-  --solid: var(--ink);
+  --primary: #6553f5;
+  --primary-hover: #5643ea;
+  --primary-line: transparent;
+  --on-primary: #fff;
+  --solid: #18181f;
   --solid-hover: #000;
   --on-solid: #fff;
 
@@ -75,11 +74,11 @@
   /* Type */
   --font: Manrope, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --text-xs: 11px;
-  --text-sm: 12px;
-  --text-md: 13px;
-  --text-lg: 16px;
-  --text-xl: 22px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 17px;
+  --text-xl: 24px;
 
   /* Space */
   --space-1: 4px;
@@ -90,32 +89,31 @@
   --space-6: 32px;
 
   /* Shape and elevation */
-  --radius-sm: 6px;
-  --radius: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 18px;
   --radius-full: 999px;
-  --shadow-sm: 0 1px 2px rgba(24, 26, 30, .06), 0 2px 6px rgba(24, 26, 30, .05);
-  --shadow-md: 0 2px 6px rgba(24, 26, 30, .07), 0 10px 26px rgba(24, 26, 30, .09);
-  --shadow-lg: 0 18px 60px rgba(24, 26, 30, .2);
+  --shadow-sm: 0 1px 2px rgba(20, 20, 50, .06), 0 3px 10px rgba(20, 20, 50, .05);
+  --shadow-md: 0 1px 2px rgba(20, 20, 50, .05), 0 6px 16px rgba(20, 20, 50, .07), 0 22px 48px rgba(20, 20, 50, .10);
 
-  --control: 32px;
-  --sidebar-width: 264px;
-  --topbar-h: 56px;
+  --control: 34px;
+  --edge: 14px;
+  --island-h: 50px;
 
   /* Motion that answers an action; prefers-reduced-motion cuts it to nothing. */
-  --motion: .16s ease;
+  --motion: .22s cubic-bezier(.2, .8, .2, 1);
 
   /* Board content that canvas.css reads */
-  --note-yellow: #ffe79a;
-  --note-blue: #cfe0ff;
-  --note-green: #cfeedd;
-  --note-pink: #ffd7e0;
-  --note-purple: #e6dcff;
+  --note-yellow: #ffe073;
+  --note-blue: #b8d3ff;
+  --note-green: #aeeac9;
+  --note-pink: #ffc3d4;
+  --note-purple: #d9caff;
   --note-plain: #fff;
-  --note-ink: #2f2a14;
+  --note-ink: #1d1b16;
   --shape-fill: #ffffff;
-  --shape-stroke: #c9ccc6;
-  --grid-dot: #d3d3d3;
+  --shape-stroke: #c4c4d0;
+  --grid-dot: #cdcdd6;
   --grid-line: rgba(80, 92, 110, .08);
   --grid-major: rgba(80, 92, 110, .15);
   --grid-rule: rgba(70, 110, 180, .13);
@@ -133,40 +131,44 @@
   --hl-builtin: #7c3aed;
 }
 
-/* Studio: the dark board with citron ink. */
+/* Studio: the dark board, bright notes and violet ink. */
 :root[data-theme="studio"] {
+  --on-primary: #fff;
+  --primary-hover: #8d7eff;
+  --primary: #7c6bff;
   color-scheme: dark;
 
-  --brand-ink: #f1f2ea;
-  --brand-citron-hover: #eef4a6;
-  --brand-wash: rgba(228, 237, 135, .12);
-  --brand-olive: #e4ed87;
+  --brand-ink: #f3f3f7;
+  --brand-citron: #a596ff;
+  --brand-citron-hover: #b8acff;
+  --brand-wash: rgba(165, 150, 255, .14);
+  --brand-olive: #c0b6ff;
 
-  --ink: #ecede6;
-  --muted: #b3b6ac;
-  --faint: #999d92;
+  --ink: #f0f0f5;
+  --muted: #b4b4c3;
+  --faint: #9a9aab;
 
-  --canvas-paper: #232422;
-  --paper: #1c1d1b;
-  --chrome: #1f201e;
-  --sidebar: #1b1c1a;
-  --white: #2a2b28;
-  --sunken: #262725;
-  --hover: rgba(255, 255, 255, .07);
-  --line: #3a3c37;
-  --line-soft: #31332f;
-  --line-strong: #5c5f55;
-  --float: rgba(40, 41, 38, .98);
-  --scrim: rgba(8, 9, 8, .6);
+  --canvas-paper: #111218;
+  --paper: #0d0e13;
+  --chrome: #16171d;
+  --sidebar: #14151b;
+  --white: #1d1e26;
+  --sunken: #191a21;
+  --hover: rgba(255, 255, 255, .08);
+  --line: rgba(255, 255, 255, .1);
+  --line-soft: rgba(255, 255, 255, .06);
+  --line-strong: rgba(255, 255, 255, .2);
+  --float: rgba(28, 29, 37, .78);
+  --scrim: rgba(4, 4, 10, .62);
 
-  --blue: #e4ed87;
-  --blue-dark: #e4ed87;
-  --blue-wash: rgba(228, 237, 135, .12);
+  --blue: #a596ff;
+  --blue-dark: #c0b6ff;
+  --blue-wash: rgba(165, 150, 255, .16);
 
   --primary-line: transparent;
-  --solid: #e4ed87;
-  --solid-hover: #eef4a6;
-  --on-solid: #23251f;
+  --solid: #a596ff;
+  --solid-hover: #b8acff;
+  --on-solid: #14131c;
 
   --green: #7fd6a6;
   --success: #7fd6a6;
@@ -178,31 +180,30 @@
   --red-wash: rgba(255, 139, 124, .12);
   --on-red: #23251f;
 
-  --code-bg: #151614;
+  --code-bg: #0b0c10;
   --code-ink: #ecede6;
-  --scrollbar: #4a4c43;
+  --scrollbar: #3a3b48;
 
   --preview-line: #3b3d38;
   --preview-rule: #4a4d3a;
   --preview-dot: #4a4c45;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3), 0 2px 6px rgba(0, 0, 0, .22);
-  --shadow-md: 0 2px 6px rgba(0, 0, 0, .3), 0 12px 28px rgba(0, 0, 0, .34);
-  --shadow-lg: 0 18px 60px rgba(0, 0, 0, .55);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4), 0 3px 10px rgba(0, 0, 0, .25);
+  --shadow-md: 0 0 0 1px rgba(255, 255, 255, .04), 0 8px 20px rgba(0, 0, 0, .35), 0 24px 56px rgba(0, 0, 0, .4);
 
-  --note-yellow: #48442a;
-  --note-blue: #2c3650;
-  --note-green: #29402f;
-  --note-pink: #4a2e38;
-  --note-purple: #3a3250;
-  --note-plain: #2e2f2c;
-  --note-ink: #ecede6;
-  --shape-fill: rgba(255, 255, 255, .03);
-  --shape-stroke: #e4ed87;
-  --grid-dot: #3b3d38;
+  --note-yellow: #ffd95e;
+  --note-blue: #93b9ff;
+  --note-green: #86e0b2;
+  --note-pink: #ff9fbd;
+  --note-purple: #c2a8ff;
+  --note-plain: #2a2b35;
+  --note-ink: #17161c;
+  --shape-fill: rgba(255, 255, 255, .04);
+  --shape-stroke: rgba(255, 255, 255, .42);
+  --grid-dot: #2c2d38;
   --grid-line: rgba(255, 255, 255, .05);
   --grid-major: rgba(255, 255, 255, .09);
-  --grid-rule: rgba(228, 237, 135, .09);
+  --grid-rule: rgba(165, 150, 255, .1);
   --paper-rule: rgba(255, 255, 255, .08);
   --paper-margin: rgba(255, 139, 124, .3);
   --paper-grid: rgba(255, 255, 255, .06);

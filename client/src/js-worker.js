@@ -1,5 +1,6 @@
 import { resultSeries } from "../../shared/result-series.js";
-// Runs a code card's JavaScript in a worker, away from the page.
+// Runs a code card's JavaScript in a worker, away from the page. The server sends this
+// file with a policy that gives it no network, so a card cannot act as whoever runs it.
 function show(value, depth = 0) {
   if (value === undefined) return "undefined";
   if (value === null) return "null";

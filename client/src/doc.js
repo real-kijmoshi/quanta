@@ -1,12 +1,13 @@
-import { documentKind } from "../../shared/document-kind.js";
 // The board document: mutations, undo history, autosave, and live sync.
 // Every edit in the UI goes through here, and nothing else writes to the board.
 //
 // Sync model: each object and stroke has an `updatedAt`; the newest write per id
 // wins everywhere. We only ever send the ids we touched ("ops"), and the server
-// relays them to everyone else on the board over WebSockets.
-import { app, demo, emit, identity, prefs, setPrefs, uid, UNNAMED } from "./core.js";
+// relays them to everyone else on the board over WebSockets. Edits to one card that
+// cross on the way are merged here, see rebase.
+import { app, demo, emit, identity, prefs, setPrefs, toast, uid, UNNAMED } from "./core.js";
 import { cacheBoard, readCachedBoard } from "./local-cache.js";
+import { mergeCard, same } from "./merge.js";
 import { queueChanges, acknowledgeChanges, readOutbox, readRenames, queueRename, settleRename } from "./outbox.js";
 
 export const state = {
@@ -28,9 +29,28 @@ const DEFAULT_SIZE = {
   arrow: { w: 180, h: 2 },
   comment: { w: 30, h: 30 },
   portal: { w: 180, h: 180 },
+  kanban: { w: 760, h: 460 },
+  table: { w: 560, h: 340 },
+  sticker: { w: 140, h: 140 },
+  link: { w: 280, h: 140 },
 };
 
 export const board = () => state.board;
+
+// A "view" guest (state.workspace.access.readOnly) can look, follow and point, never change.
+// An account can also be view-only on some boards: those rows carry their own flag.
+export const canEdit = () => state.workspace?.access?.readOnly !== true
+  && state.workspace?.boards?.find((b) => b.id === state.board?.id)?.readOnly !== true;
+const VIEW_ONLY = "You can view this board but not change it";
+let refusedAt = 0;
+
+/** True, with a polite notice, when this person may not edit. Every editing path asks. */
+export function refuseEdit() {
+  if (canEdit()) return false;
+  if (Date.now() - refusedAt > 2000) toast(VIEW_ONLY, "warn");
+  refusedAt = Date.now();
+  return true;
+}
 export const object = (id) => state.board?.objects[id] ?? null;
 export const objectList = () =>
   Object.values(state.board?.objects ?? {}).sort((a, b) => (a.z ?? 0) - (b.z ?? 0));
@@ -39,8 +59,9 @@ export const defaultSize = (type) => DEFAULT_SIZE[type] ?? DEFAULT_SIZE.note;
 
 // ----------------------------------------------------------------- history
 //
-// Undo is scoped to the ids you changed: an entry stores the "before" value of
-// each id touched in one gesture, so undoing never reverts someone else's work.
+// Undo is scoped to the ids you changed: an entry stores the value of each id touched in
+// one gesture, before and after. When somebody else changed the same card since, only your
+// own part is taken back, so undoing never reverts someone else's work.
 
 const undoStack = [];
 const redoStack = [];
@@ -62,12 +83,32 @@ export function beginGesture() {
   gesture += 1;
 }
 
-export function endGesture() {
+const split = (key) => key.split(/:(.*)/s);
+
+/** Note what a finished step led to, to tell later changes by other people apart. */
+function seal(entry) {
+  entry.remoteCount = remoteCount;
+  entry.after = new Map([...entry.keys()].map((key) => {
+    const [kind, id] = split(key);
+    const value = state.board[kind][id];
+    return [key, value ? structuredClone(value) : null];
+  }));
+  return entry;
+}
+
+/** Steps with the same `join` value, with nothing in between, are undone together. */
+export function endGesture(join = null) {
   if (gesture === 0) return;
   gesture -= 1;
   if (gesture > 0) return;
   if (pending?.size) {
-    undoStack.push(pending);
+    const last = undoStack.at(-1);
+    if (join && last?.join === join) {
+      for (const [key, before] of pending) if (!last.has(key)) last.set(key, before);
+      seal(last);
+    } else {
+      undoStack.push(seal(Object.assign(pending, { join })));
+    }
     if (undoStack.length > 200) undoStack.shift();
     redoStack.length = 0;
     emit("history");
@@ -76,26 +117,101 @@ export function endGesture() {
   scheduleSave();
 }
 
+/** Give up a pointer gesture: what it changed goes back, and no undo step is left. */
+export function cancelGesture() {
+  if (gesture === 0) return;
+  const step = pending;
+  gesture = 0;
+  pending = null;
+  if (step?.size) applyEntry(seal(step), []);
+}
+
 /** Run `fn` as a single undo step. */
-export function transact(fn) {
+export function transact(fn, { join = null } = {}) {
   beginGesture();
   try {
     return fn();
   } finally {
-    endGesture();
+    endGesture(join);
   }
+}
+
+/**
+ * The time of an edit. Never older than the version it changes, so an edit counts even
+ * when this device's clock runs behind the one that made the previous version. The random
+ * part keeps two people's edits from getting the same time, which would leave it open
+ * which one counts.
+ */
+function stamp(kind, id) {
+  const board = state.board;
+  return stampAfter(Math.max(board?.[kind][id]?.updatedAt ?? 0, board?.deleted[id] ?? 0));
+}
+const stampAfter = (previous) => Math.max(Date.now(), previous + 1) + Math.random() * 16;
+
+/** What undoing `key` should leave behind; undefined when somebody else's change has to stay. */
+function restored(entry, key, current) {
+  const before = entry.get(key);
+  const after = entry.after.get(key);
+  // Still exactly as this step left it.
+  if (current && after && same({ ...current, updatedAt: 0 }, { ...after, updatedAt: 0 })) return before;
+  if ((remoteChanges.get(key) ?? 0) <= entry.remoteCount) return before;
+  if (!current) return after ? undefined : before;
+  if (!before || !after) return undefined;
+  const value = withText(mergeCard(after, before, current));
+  return same(value, current) ? undefined : value;
+}
+
+/**
+ * Take over changes the assistant made for this person, already saved by the server, as a
+ * step they can undo. `changes` is { id: { before, after, at } }; `at` is when a card was
+ * deleted. Changes with the same `join` make one step.
+ */
+export function adoptStep(changes, join) {
+  if (!state.board) return;
+  const objects = {};
+  const deleted = {};
+  for (const [id, { after, at }] of Object.entries(changes)) {
+    if (after) objects[id] = after;
+    else deleted[id] = at;
+  }
+  mergeRemote({ objects, deleted });
+  let entry = undoStack.find((step) => step.join === join);
+  if (!entry) {
+    entry = Object.assign(new Map(), { join, after: new Map() });
+    undoStack.push(entry);
+    if (undoStack.length > 200) undoStack.shift();
+    redoStack.length = 0;
+  }
+  // Below any real count, so undoing always looks at what has happened to a card since.
+  entry.remoteCount = -1;
+  for (const [id, { before, after }] of Object.entries(changes)) {
+    const key = `objects:${id}`;
+    if (!entry.has(key)) entry.set(key, before ?? null);
+    entry.after.set(key, after ?? null);
+  }
+  emit("history");
+}
+
+/** Undo one step by its `join` name, also when other steps came after it. */
+export function undoStep(join) {
+  const at = undoStack.findIndex((step) => step.join === join);
+  if (at < 0 || refuseEdit()) return false;
+  applyEntry(undoStack.splice(at, 1)[0], redoStack);
+  return true;
 }
 
 function applyEntry(entry, inverseStack) {
   const inverse = new Map();
-  const now = Date.now();
   const ids = [];
-  for (const [key, before] of entry) {
-    const [kind, id] = key.split(/:(.*)/s);
+  for (const key of entry.keys()) {
+    const [kind, id] = split(key);
     const current = state.board[kind][id];
+    const value = restored(entry, key, current);
+    if (value === undefined) continue;
+    const now = stamp(kind, id);
     inverse.set(key, current ? structuredClone(current) : null);
-    if (before) {
-      state.board[kind][id] = { ...structuredClone(before), updatedAt: now };
+    if (value) {
+      state.board[kind][id] = { ...structuredClone(value), updatedAt: now };
       delete state.board.deleted[id];
     } else if (current) {
       delete state.board[kind][id];
@@ -104,14 +220,16 @@ function applyEntry(entry, inverseStack) {
     markDirty(kind, id);
     if (kind === "objects") ids.push(id);
   }
+  if (inverse.size < entry.size) toast("Kept what someone else changed since", "warn");
   // Complete the history transfer before synchronous UI listeners read it.
-  inverseStack.push(inverse);
+  if (inverse.size) inverseStack.push(seal(inverse));
   emit("doc:changed", { ids, ink: true });
   scheduleSave();
   emit("history");
 }
 
 export function undo() {
+  if (undoStack.length && refuseEdit()) return false;
   const entry = undoStack.pop();
   if (!entry) return false;
   applyEntry(entry, redoStack);
@@ -119,6 +237,7 @@ export function undo() {
 }
 
 export function redo() {
+  if (redoStack.length && refuseEdit()) return false;
   const entry = redoStack.pop();
   if (!entry) return false;
   applyEntry(entry, undoStack);
@@ -142,6 +261,71 @@ function touch(ids = [], { ink = false } = {}) {
   state.board.updatedAt = Date.now();
   emit("doc:changed", { ids, ink });
   scheduleSave();
+}
+
+// ------------------------------------------------ edits that cross on the way
+//
+// Every save says which version of a card it was based on. When the server has a newer one by
+// then, it refuses and answers with that version; the edits made here go on top of it and are
+// sent again. So no version ever replaces one its author had not seen, however slow the line
+// is or however long somebody was offline.
+
+const shared = new Map(); // id -> the server's version of the card that ours is based on
+const sentTimes = new Map(); // id -> times of versions sent without an answer yet
+let inFlight = null; // ids being saved now
+let held = {}; // newer versions of those that came in meanwhile, until we know which came first
+const remoteChanges = new Map(); // "objects:id" -> count at the latest change by somebody else
+let remoteCount = 0;
+
+/** Cards whose `text` follows from their props: type -> (props) => text. */
+export const derivedText = {};
+const withText = (card) => (derivedText[card.type] ? { ...card, text: derivedText[card.type](card.props) } : card);
+
+/** The server has `theirs` now: returns what to show here, and queues a save if that differs. */
+function rebase(id, mine, theirs) {
+  const from = shared.get(id);
+  shared.set(id, theirs);
+  const own = sentTimes.get(id)?.includes(theirs.updatedAt);
+  // A step still in progress must not take back their change when it is undone.
+  const before = pending?.get(`objects:${id}`);
+  if (before && from && !own) pending.set(`objects:${id}`, withText(mergeCard(from, before, theirs)));
+  if (mine === from || !canEdit()) return theirs;
+  const resend = (card) => {
+    markDirty("objects", id);
+    scheduleSave();
+    return card;
+  };
+  // My own earlier save, whose answer got lost.
+  if (own) return mine.updatedAt === theirs.updatedAt ? theirs : resend(mine);
+  if (!from) return theirs.updatedAt > mine.updatedAt ? theirs : resend(mine);
+  const merged = withText(mergeCard(from, mine, theirs));
+  if (same(merged, withText(theirs))) return theirs;
+  return resend({ ...merged, updatedAt: stampAfter(Math.max(mine.updatedAt, theirs.updatedAt)) });
+}
+
+/** Keep unsent changes on this device, with what is needed to merge them after a reload. */
+function journal(id, ops) {
+  const ids = Object.keys(ops.objects);
+  const pick = (map) => Object.fromEntries(ids.filter((key) => map.has(key)).map((key) => [key, map.get(key)]));
+  return queueChanges(id, ops, { base: pick(shared), sent: pick(sentTimes) });
+}
+
+/** Put changes kept on this device back on a board that was just loaded. */
+function unpack(doc, queued, fromServer) {
+  for (const [id, mine] of Object.entries(queued.objects ?? {})) {
+    const theirs = doc.objects[id];
+    if ((doc.deleted[id] ?? 0) >= mine.updatedAt) continue;
+    const from = queued.base?.[id];
+    if (from) shared.set(id, from);
+    else shared.delete(id);
+    if (queued.sent?.[id]) sentTimes.set(id, queued.sent[id]);
+    doc.objects[id] = mine;
+    if (!theirs) continue;
+    if (!fromServer) { if (theirs.updatedAt > mine.updatedAt) doc.objects[id] = theirs; }
+    else if (from && theirs.updatedAt <= from.updatedAt) shared.set(id, theirs);
+    else doc.objects[id] = rebase(id, mine, theirs);
+  }
+  applyChanges(doc, { strokes: queued.strokes, deleted: queued.deleted, settings: queued.settings });
 }
 
 /** Mutations made outside a gesture still get their own undo step when asked. */
@@ -170,6 +354,7 @@ export function addObject(input) {
     createdAt: now,
     updatedAt: now,
   };
+  if (refuseEdit()) return obj; // returned for callers' sake, never stored
   withHistory(true, () => {
     record("objects", obj.id);
     state.board.objects[obj.id] = obj;
@@ -184,10 +369,11 @@ export function addObject(input) {
 export function updateObject(id, patch, { history = true } = {}) {
   const obj = state.board?.objects[id];
   if (!obj) return null;
+  if (refuseEdit()) return obj;
   withHistory(history, () => {
     record("objects", id);
     // Replace rather than mutate, so cached renderings can tell it changed.
-    state.board.objects[id] = { ...obj, ...patch, updatedAt: Date.now() };
+    state.board.objects[id] = { ...obj, ...patch, updatedAt: stamp("objects", id) };
     markDirty("objects", id);
   });
   touch([id]);
@@ -196,6 +382,7 @@ export function updateObject(id, patch, { history = true } = {}) {
 
 export function updateObjects(ids, patcher, { history = true } = {}) {
   const touched = [];
+  if (refuseEdit()) return touched;
   withHistory(history, () => {
     for (const id of ids) {
       const obj = state.board?.objects[id];
@@ -203,7 +390,7 @@ export function updateObjects(ids, patcher, { history = true } = {}) {
       const patch = patcher(obj);
       if (Object.keys(patch).every((key) => Object.is(obj[key], patch[key]))) continue;
       record("objects", id);
-      state.board.objects[id] = { ...obj, ...patch, updatedAt: Date.now() };
+      state.board.objects[id] = { ...obj, ...patch, updatedAt: stamp("objects", id) };
       markDirty("objects", id);
       touched.push(id);
     }
@@ -214,13 +401,12 @@ export function updateObjects(ids, patcher, { history = true } = {}) {
 
 export function removeObjects(ids) {
   const list = [...ids].filter((id) => state.board?.objects[id]);
-  if (!list.length) return 0;
-  const now = Date.now();
+  if (!list.length || refuseEdit()) return 0;
   withHistory(true, () => {
     for (const id of list) {
       record("objects", id);
+      state.board.deleted[id] = stamp("objects", id);
       delete state.board.objects[id];
-      state.board.deleted[id] = now;
       markDirty("objects", id);
     }
   });
@@ -228,9 +414,23 @@ export function removeObjects(ids) {
   return list.length;
 }
 
+/** Cards copied together stay grouped with each other, not with the originals. */
+function regroup(copies) {
+  const counts = new Map();
+  for (const c of copies) if (c.props?.group) counts.set(c.props.group, (counts.get(c.props.group) ?? 0) + 1);
+  const renamed = new Map([...counts].filter(([, n]) => n > 1).map(([gid]) => [gid, uid("g")]));
+  for (const c of copies) {
+    if (!c.props?.group) continue;
+    c.props = { ...c.props };
+    if (renamed.has(c.props.group)) c.props.group = renamed.get(c.props.group);
+    else delete c.props.group;
+  }
+}
+
 export function duplicateObjects(ids, offset = 32) {
   const copies = [];
   const idMap = new Map();
+  if (refuseEdit()) return copies;
   transact(() => {
     for (const id of ids) {
       const source = object(id);
@@ -243,6 +443,7 @@ export function duplicateObjects(ids, offset = 32) {
       copy.createdAt = copy.updatedAt = Date.now();
       copies.push(copy);
     }
+    regroup(copies);
     for (const copy of copies) {
       // Arrows between duplicated cards follow the copies.
       if (copy.type === "arrow") {
@@ -269,6 +470,7 @@ export function raiseObjects(ids, direction = 1) {
 
 export function addStroke(stroke) {
   const value = { ...stroke, createdAt: stroke.createdAt ?? Date.now(), updatedAt: Date.now() };
+  if (refuseEdit()) return value;
   withHistory(true, () => {
     record("strokes", value.id);
     state.board.strokes[value.id] = value;
@@ -281,6 +483,7 @@ export function addStroke(stroke) {
 }
 
 export function addStrokes(strokes) {
+  if (refuseEdit()) return;
   transact(() => {
     for (const stroke of strokes) {
       const value = { ...stroke, updatedAt: Date.now() };
@@ -293,12 +496,13 @@ export function addStrokes(strokes) {
 }
 
 export function updateStrokes(ids, patcher, { history = true } = {}) {
+  if (refuseEdit()) return;
   withHistory(history, () => {
     for (const id of ids) {
       const stroke = state.board?.strokes[id];
       if (!stroke) continue;
       record("strokes", id);
-      state.board.strokes[id] = { ...stroke, ...patcher(stroke), updatedAt: Date.now() };
+      state.board.strokes[id] = { ...stroke, ...patcher(stroke), updatedAt: stamp("strokes", id) };
       markDirty("strokes", id);
     }
   });
@@ -307,13 +511,12 @@ export function updateStrokes(ids, patcher, { history = true } = {}) {
 
 export function removeStrokes(ids) {
   const list = [...ids].filter((id) => state.board?.strokes[id]);
-  if (!list.length) return 0;
-  const now = Date.now();
+  if (!list.length || refuseEdit()) return 0;
   withHistory(true, () => {
     for (const id of list) {
       record("strokes", id);
+      state.board.deleted[id] = stamp("strokes", id);
       delete state.board.strokes[id];
-      state.board.deleted[id] = now;
       markDirty("strokes", id);
     }
   });
@@ -324,7 +527,7 @@ export function removeStrokes(ids) {
 export const boardSettings = () => ({ background: "dots", ...(state.board?.settings ?? {}) });
 
 export function setBoardSettings(patch) {
-  if (!state.board) return;
+  if (!state.board || refuseEdit()) return;
   state.board.settings = { ...boardSettings(), ...patch };
   dirty.settings = true;
   renameRefused = false;
@@ -366,7 +569,6 @@ function setStatus(status) {
 }
 
 function normalize(doc) {
-  doc.kind = documentKind(doc);
   doc.objects ??= {};
   doc.strokes ??= {};
   doc.deleted ??= {};
@@ -381,14 +583,25 @@ function normalize(doc) {
 function applyChanges(local, remote) {
   const ids = [];
   let ink = false;
+  const open = local === state.board;
+  const changed = (kind, id) => { if (open) remoteChanges.set(`${kind}:${id}`, ++remoteCount); };
   for (const kind of ["objects", "strokes"]) {
     for (const [id, value] of Object.entries(remote[kind] ?? {})) {
       if (!value) continue;
       const at = value.updatedAt ?? 0;
       if ((local.deleted[id] ?? 0) >= at) continue;
       const mine = local[kind][id];
-      if (!mine || at > (mine.updatedAt ?? 0)) {
-        local[kind][id] = value;
+      const card = open && kind === "objects";
+      if (card && inFlight?.has(id)) {
+        if (at > (held[id]?.updatedAt ?? 0)) held[id] = value;
+        changed(kind, id); // undo has to know already
+        continue;
+      }
+      const known = card && mine && shared.has(id) ? shared.get(id) : mine;
+      if (!mine || at > (known?.updatedAt ?? 0)) {
+        local[kind][id] = card && mine ? rebase(id, mine, value) : value;
+        if (card && !mine) shared.set(id, value);
+        changed(kind, id);
         if (kind === "objects") ids.push(id);
         else ink = true;
       }
@@ -399,10 +612,13 @@ function applyChanges(local, remote) {
     local.deleted[id] = Math.max(at, local.deleted[id] ?? 0);
     if (local.objects[id] && (local.objects[id].updatedAt ?? 0) <= at) {
       delete local.objects[id];
+      if (open) shared.delete(id);
+      changed("objects", id);
       ids.push(id);
     }
     if (local.strokes[id] && (local.strokes[id].updatedAt ?? 0) <= at) {
       delete local.strokes[id];
+      changed("strokes", id);
       ink = true;
     }
   }
@@ -437,13 +653,14 @@ export async function readBoard(id) {
 
 function takeOps(clear = true) {
   const doc = state.board;
-  const ops = { objects: {}, strokes: {}, deleted: {} };
+  const ops = { objects: {}, strokes: {}, deleted: {}, seen: {} };
   let count = 0;
   for (const kind of ["objects", "strokes"]) {
     for (const id of dirty[kind]) {
       const value = doc[kind][id];
       if (value) ops[kind][id] = value;
       else if (doc.deleted[id]) ops.deleted[id] = doc.deleted[id];
+      if (kind === "objects") ops.seen[id] = shared.get(id)?.updatedAt ?? 0;
       count += 1;
     }
     if (clear) dirty[kind].clear();
@@ -462,6 +679,29 @@ function restoreDirty(ops) {
     dirty[state.board.objects[id] || id.startsWith("ink") ? "strokes" : "objects"].add(id);
   }
   if (ops.settings) dirty.settings = true;
+}
+
+/** Sign-in, timeouts, conflicts and rate limits pass; other 4xx do not. */
+const isFinal = (error) => error.status >= 400 && error.status < 500 && ![401, 408, 409, 425, 429].includes(error.status);
+
+/** The server kept a card deleted here, because it has a version not seen here: bring it back. */
+function refuseDelete(id, theirs) {
+  if (state.board.objects[id]) return false; // back already
+  if (sentTimes.get(id)?.includes(theirs.updatedAt)) { // only my own earlier edit
+    shared.set(id, theirs);
+    markDirty("objects", id);
+    scheduleSave();
+    return false;
+  }
+  delete state.board.deleted[id];
+  return true;
+}
+
+function releaseHeld() {
+  const waiting = held;
+  inFlight = null;
+  held = {};
+  mergeRemote({ objects: waiting });
 }
 
 let saving = false;
@@ -491,7 +731,7 @@ async function performSave() {
   cacheLocally();
   if (state.serverless) {
     const pending = takeOps(false);
-    const kept = !pending || queueChanges(state.board.id, pending);
+    const kept = !pending || journal(state.board.id, pending);
     if (!kept) emit("cache:failed");
     setStatus(kept ? "offline" : "unsaved");
     return;
@@ -499,7 +739,9 @@ async function performSave() {
   const doc = state.board;
   const ops = takeOps();
   if (!ops) return;
-  if (!queueChanges(doc.id, ops)) emit("cache:failed");
+  for (const [id, card] of Object.entries(ops.objects)) sentTimes.set(id, [...(sentTimes.get(id) ?? []), card.updatedAt].slice(-50));
+  inFlight = new Set(Object.keys(ops.objects));
+  if (!journal(doc.id, ops)) emit("cache:failed");
   saving = true;
   setStatus("saving");
   try {
@@ -509,20 +751,36 @@ async function performSave() {
     });
     if (state.board === doc) {
       doc.rev = result.rev;
-      if (result.rejected) mergeRemote(result.rejected);
+      inFlight = null;
+      const refused = result.rejected ?? {};
+      for (const [id, card] of Object.entries(ops.objects)) {
+        if (!refused.objects?.[id]) shared.set(id, card);
+      }
+      const kept = Object.keys(ops.deleted).filter((id) => refused.objects?.[id] && refuseDelete(id, refused.objects[id]));
+      if (kept.length) toast(kept.length === 1 ? "Kept a card someone else just changed" : "Kept cards someone else just changed", "warn");
+      mergeRemote(refused);
+      for (const id of Object.keys(ops.objects)) sentTimes.delete(id);
+      releaseHeld();
     }
     if (acknowledgeChanges(doc.id, ops) === false) emit("cache:failed");
+    // What was merged or edited meanwhile is safe on this device before anything else happens.
+    const left = state.board === doc ? takeOps(false) : null;
+    if (left && !journal(doc.id, left)) emit("cache:failed");
     flushRenames(); // the server is reachable; includes renames queued by other tabs
     // Edits made while the request was in flight are not saved yet.
     setStatus(dirty.objects.size || dirty.strokes.size || dirty.settings ? "saving" : "saved");
     app.online = true;
     return true;
   } catch (error) {
-    if (state.board === doc) restoreDirty(ops);
+    if (state.board === doc) {
+      restoreDirty(ops);
+      releaseHeld();
+    }
     app.online = false;
     setStatus(error.status ? "error" : "offline");
     clearTimeout(retryTimer);
-    retryTimer = setTimeout(saveNow, 2500);
+    // Asking again does not help when the server says no; the next edit or a reload does.
+    if (!isFinal(error)) retryTimer = setTimeout(saveNow, 2500);
     return false;
   } finally {
     saving = false;
@@ -550,12 +808,13 @@ export async function flushSave() {
   const doc = state.board;
   if (doc) {
     const pending = takeOps(false);
-    if (pending && !queueChanges(doc.id, pending)) emit("cache:failed");
+    if (pending && !journal(doc.id, pending)) emit("cache:failed");
   }
   let result = await saveNow();
   // A flush must also include edits made while the previous request was in
-  // flight. Stop on failure: the per-board outbox retains them for recovery.
-  if (result !== false && state.board === doc && !gesture && (dirty.objects.size || dirty.strokes.size || dirty.settings)) result = await saveNow();
+  // flight, and cards merged because somebody else was first. Stop on failure: the
+  // per-board outbox retains them for recovery.
+  for (let tries = 0; tries < 5 && result !== false && state.board === doc && !gesture && (dirty.objects.size || dirty.strokes.size || dirty.settings); tries += 1) result = await saveNow();
   return result;
 }
 
@@ -630,22 +889,28 @@ export async function openBoard(id) {
       await loadWorkspace();
     }
   }
+  if (state.board) { // edited while the other one was loading
+    if (dirty.objects.size || dirty.strokes.size || dirty.settings) await flushSave();
+    const left = takeOps(false);
+    if (left) journal(state.board.id, left);
+  }
   state.board = normalize(doc);
   confirmName(doc.id, doc.name);
   state.board.name = nameFor(doc.id, doc.name);
-  const row = state.workspace.boards.find((item) => item.id === doc.id);
-  if (row && row.kind !== doc.kind) {
-    row.kind = doc.kind;
-    setPrefs("cache:workspace", state.workspace);
-  }
   gesture = 0;
   pending = null;
   dirty.objects.clear();
   dirty.strokes.clear();
   dirty.settings = false;
+  shared.clear();
+  for (const [key, card] of Object.entries(state.board.objects)) shared.set(key, card);
+  sentTimes.clear();
+  inFlight = null;
+  held = {};
+  remoteChanges.clear();
   const queued = readOutbox(doc.id);
   if (queued) {
-    mergeRemote(queued);
+    unpack(state.board, queued, !cachedFallback);
     restoreDirty(queued);
     dirty.settings = Boolean(queued.settings);
     if (!state.serverless) scheduleSave();
@@ -674,7 +939,7 @@ export async function openBoard(id) {
 export async function createBoard(name = "Untitled board", folderId = null, contents = null) {
   if (state.serverless) {
     const doc = normalize({ id: uid("b"), name, folderId, rev: 1, ...(contents ?? {}) });
-    state.workspace.boards.unshift({ id: doc.id, name, kind: doc.kind, pages: Object.values(doc.objects).filter((o) => o.type === "frame" && o.props?.page).length, folderId, updatedAt: Date.now(), objects: Object.keys(doc.objects).length, strokes: Object.keys(doc.strokes).length });
+    state.workspace.boards.unshift({ id: doc.id, name, folderId, updatedAt: Date.now(), objects: Object.keys(doc.objects).length, strokes: Object.keys(doc.strokes).length });
     setPrefs("cache:workspace", state.workspace);
     await cacheBoard(doc);
     emit("workspace", state.workspace);
@@ -687,7 +952,6 @@ export async function createBoard(name = "Untitled board", folderId = null, cont
 
 export async function importBoard(name, doc) {
   return createBoard(name, null, {
-    kind: documentKind(doc),
     objects: doc.objects ?? {},
     strokes: doc.strokes ?? {},
     deleted: {},
@@ -755,8 +1019,7 @@ async function sendRenames() {
       confirmName(id, name);
     } catch (error) {
       if (readRenames()[id] !== name) continue; // replaced or deleted meanwhile
-      // Sign-in, timeouts, conflicts and rate limits pass; other 4xx do not.
-      if (error.status >= 400 && error.status < 500 && ![401, 408, 409, 425, 429].includes(error.status)) {
+      if (isFinal(error)) {
         settleRename(id, name);
         await refuseRename(id, name, error);
       } else failed.set(id, error.status ? "error" : "offline");
@@ -984,6 +1247,8 @@ function connectSync() {
       emit("peer:update", payload.peer);
       if (!previous) emit("peer:joined", { ...payload.peer });
       if (!previous || previous.name !== payload.peer.name || previous.color !== payload.peer.color) emit("peers");
+    } else if (payload.type === "signal") {
+      emit("signal", { from: payload.from, name: payload.name, kind: payload.kind, data: payload.data });
     } else if (payload.type === "presence-left") {
       const gone = app.peers.get(payload.id);
       if (gone) emit("peer:departed", { ...gone });
@@ -1041,6 +1306,21 @@ let lastPresence = 0;
 let presenceTimer = null;
 let presenceState = {};
 let inkSent = { id: null, count: 0, version: 0 };
+
+/**
+ * Send a small live message (a laser dot, a reaction, a timer tick) to everyone else
+ * on this board. Nothing is stored. Returns false when there is no live connection.
+ * `kind` is a lowercase slug such as "laser"; `data` must stay under about 8 KB.
+ */
+export function sendSignal(kind, data = {}) {
+  if (state.serverless || !state.board) return false;
+  if (!/^[a-z][a-z0-9-]{0,31}$/.test(String(kind))) return false;
+  if (!source || source.readyState !== WebSocket.OPEN) return false;
+  const message = JSON.stringify({ type: "signal", kind, data });
+  if (message.length > 8000) return false;
+  source.send(message);
+  return true;
+}
 
 /**
  * Share cursor, viewport, selection, and in-progress ink with collaborators.
@@ -1106,7 +1386,7 @@ export function sendPresence(patch = {}, { urgent = false } = {}) {
 window.addEventListener("pagehide", () => {
   if (state.board) {
     const pending = takeOps(false);
-    if (pending) queueChanges(state.board.id, pending);
+    if (pending) journal(state.board.id, pending);
     cacheBoard(state.board);
     flushSave();
   }

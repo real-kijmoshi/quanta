@@ -1,6 +1,6 @@
 // Board objects: DOM rendering, text editing, selection, and the selection
 // toolbar. Geometry lives in the document; this module only reflects it.
-import { $, app, el, emit, on, peerStyle, relativeTime, toast } from "./core.js";
+import { $, app, el, emit, on, peerStyle, relativeTime, setPrefs, toast } from "./core.js";
 import { icon } from "./icons.js";
 import {
   addObject,
@@ -11,6 +11,7 @@ import {
   object,
   objectList,
   raiseObjects,
+  refuseEdit,
   removeObjects,
   sendPresence,
   state,
@@ -18,15 +19,21 @@ import {
   updateObjects,
 } from "./doc.js";
 import { resultChart } from "../../shared/result-series.js";
-import { arrowMid, arrowSvg, routeArrow } from "./arrows.js";
+import { arrowGeometry, arrowSvg, routeArrow } from "./arrows.js";
+import { closeOverGroups } from "./arrange.js";
+import { fitFontSize, noteBaseSize } from "./fit-text.js";
+import { SHAPES, shapeLabel, shapeMarkup, textInsets } from "./shapes.js";
+import { glyph, shapeGlyph } from "./direct-icons.js";
+import { headsOf, HEADS, ROUTES } from "./connectors.js";
 import { highlight } from "./highlight.js";
 import { INK_COLORS, setDuplicateHandler } from "./ink.js";
 import { evaluateCard, formatNumber, numberTex } from "./math.js";
 import { buildPlot, renderPlot, setParamInText } from "./plot.js";
 import { escapeHtml, renderRich, tex, toggleTask } from "./rich.js";
-import { availableLanguages, pythonWhere, runCodeObject } from "./run.js";
+import { availableLanguages, pythonWhere, runCodeObject, trustCode } from "./run.js";
+import { safeColor, safeNumber } from "./safe.js";
 import { displayInk } from "./theme.js";
-import { view } from "./view.js";
+import { shellRect, view, viewportWorldRect } from "./view.js";
 
 const nodes = new Map();
 // Reverse connector lookup: moving a card visits its connectors, not the board.
@@ -52,14 +59,14 @@ let selectedNodes = new Set();
 let world = null;
 let frame = null;
 let toolbar = null;
+const cardTypes = new Map();
+
+/** Let a feature module supply its own card DOM, renderer and optional editor. */
+export function registerCardType(type, spec) {
+  cardTypes.set(type, spec);
+}
 
 export const NOTE_COLORS = ["yellow", "blue", "green", "pink", "purple", "plain"];
-const SHAPE_KINDS = [
-  ["rect", "▭"],
-  ["ellipse", "◯"],
-  ["diamond", "◇"],
-  ["triangle", "△"],
-];
 export const PAPERS = [
   ["none", "Blank"],
   ["ruled", "Ruled"],
@@ -84,6 +91,7 @@ export function mountObjects() {
     arrowLinks.clear();
     selectedNodes.clear();
     tagLayer?.replaceChildren();
+    drawn = null;
     syncObjects();
   });
   on("doc:changed", ({ ids, remote } = {}) => {
@@ -91,7 +99,10 @@ export function mountObjects() {
     if (tagLayer?.childElementCount) renderPeerSelections();
     if (!remote && ids?.length) rerouteArrows(ids);
   });
-  on("view", () => updateSelectionUI());
+  on("view", () => {
+    drawNearby();
+    updateSelectionUI();
+  });
   on("selection", () => {
     updateSelectionUI();
     sendPresence({ sel: [...app.selection] });
@@ -152,7 +163,7 @@ export function mountObjects() {
     if (!node) return;
     event.stopPropagation();
     if (node.dataset.type === "portal") emit("portal:enter", node.dataset.id);
-    else startEdit(node.dataset.id);
+    else startEdit(node.dataset.id, { enter: true });
   });
   world.addEventListener("click", (event) => {
     const task = event.target.closest("[data-task]");
@@ -164,19 +175,64 @@ export function mountObjects() {
   });
 
   toolbar.addEventListener("pointerdown", (event) => event.stopPropagation());
+  toolbar.addEventListener("input", (event) => {
+    const field = event.target.closest("input[type=color]")?.dataset.field;
+    if (!field) return;
+    updateObjects([...app.selection].filter((id) => object(id)?.type === "shape"), (o) => ({ props: { ...o.props, [field]: event.target.value } }));
+  });
+  // A flyout closes when you press anywhere else.
+  document.addEventListener("pointerdown", (event) => {
+    if (!openPop || event.target.closest?.(".tb-pop-wrap")) return;
+    toolbar.querySelectorAll(".tb-pop-wrap.open").forEach((wrap) => wrap.classList.remove("open"));
+    openPop = "";
+  }, true);
   toolbar.addEventListener("click", (event) => {
     const button = event.target.closest("[data-act]");
     if (!button) return;
     const ids = [...app.selection];
     const act = button.dataset.act;
     const value = button.dataset.value;
-    const setProp = (key, v) => updateObjects(ids, (o) => ({ props: { ...o.props, [key]: v } }));
-    if (act === "color") setProp("color", value);
-    else if (act === "shape") setProp("kind", value);
+    const setProp = (key, v, only = null) => updateObjects(only ? ids.filter((id) => only.includes(object(id)?.type)) : ids, (o) => ({ props: { ...o.props, [key]: v } }));
+    if (act === "pop") {
+      const wrap = button.closest(".tb-pop-wrap");
+      const open = !wrap.classList.contains("open");
+      for (const other of toolbar.querySelectorAll(".tb-pop-wrap.open")) other.classList.remove("open");
+      wrap.classList.toggle("open", open);
+      button.setAttribute("aria-expanded", String(open));
+      openPop = open ? value : "";
+      return;
+    }
+    if (act === "color") {
+      // Choosing a named colour replaces any custom fill.
+      updateObjects(ids.filter((id) => ["note", "shape"].includes(object(id)?.type)), (o) => {
+        const props = { ...o.props, color: value };
+        delete props.fill;
+        return { props };
+      });
+    }
+    else if (act === "shape") setProp("kind", value, ["shape"]);
+    else if (act === "fill") setProp("fill", value, ["shape"]);
+    else if (act === "stroke") setProp("stroke", value, ["shape"]);
     else if (act === "paper") setProp("paper", value);
-    else if (act === "head") setProp("head", value);
+    else if (act === "route") {
+      setPrefs("connector:route", value);
+      updateObjects(ids, (o) => ({ props: { ...o.props, route: value, bend: 0 } }));
+    }
+    else if (act === "start-head" || act === "end-head") {
+      const side = act === "start-head" ? "start" : "end";
+      updateObjects(ids, (o) => {
+        const heads = headsOf(o.props);
+        const next = HEADS[(HEADS.indexOf(heads[side]) + 1) % HEADS.length];
+        const props = { ...o.props, startHead: heads.start, endHead: heads.end, [`${side}Head`]: next };
+        delete props.head;
+        return { props };
+      });
+    } else if (act === "width") {
+      updateObjects(ids, (o) => ({ props: { ...o.props, width: ARROW_WIDTHS[(ARROW_WIDTHS.indexOf(o.props?.width ?? 2) + 1) % ARROW_WIDTHS.length] ?? 2 } }));
+    } else if (act === "label") startEdit(ids[0]);
     else if (act === "dash") updateObjects(ids, (o) => ({ props: { ...o.props, dash: !o.props?.dash } }));
-    else if (act === "arrow-color") setProp("color", value);
+    else if (act === "arrow-color") setProp("color", value, ["arrow"]);
+    else if (act === "group" || act === "ungroup" || act === "arrange") emit("direct:act", { act, value, ids });
     else if (act === "lock") {
       const lock = !ids.every((id) => object(id)?.props?.locked);
       setProp("locked", lock);
@@ -227,12 +283,19 @@ function textArea(obj, className) {
             ? "f(x) = sin(x)"
             : obj.type === "arrow"
               ? "Label"
-              : "Type… **bold**, - lists, $math$",
+              : obj.type === "shape"
+                ? "Type…" // short, so it fits inside small shapes like stars
+                : "Type… **bold**, - lists, $math$",
   });
 }
 
 function build(obj) {
   const node = el("div", { class: `obj obj-${obj.type}`, dataset: { id: obj.id, type: obj.type } });
+  const custom = cardTypes.get(obj.type);
+  if (custom) {
+    custom.build?.(node, obj);
+    return node;
+  }
 
   if (RICH_TYPES.has(obj.type)) {
     node.append(el("div", { class: "rich" }), textArea(obj, "obj-src"));
@@ -352,6 +415,7 @@ function build(obj) {
   if (area) {
     area.addEventListener("input", () => {
       updateObject(obj.id, { text: area.value }, { history: false });
+      if (obj.type === "code") trustCode(area.value);
       if (obj.type === "code") node.querySelector(".code-hl").innerHTML = highlight(area.value, object(obj.id)?.props?.lang);
     });
     area.addEventListener("focus", () => {
@@ -374,6 +438,14 @@ function build(obj) {
     area.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
         area.blur();
+        return;
+      }
+      // Tab finishes this note and starts the next one beside it.
+      if (event.key === "Tab" && !event.shiftKey && !area.readOnly && (obj.type === "note" || obj.type === "shape")) {
+        event.preventDefault();
+        event.stopPropagation();
+        area.blur();
+        emit(object(obj.id)?.props?.mind ? "mind:child" : "quick:sibling", obj.id);
         return;
       }
       if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
@@ -409,9 +481,30 @@ function memo(node, key) {
   return true;
 }
 
+// A note's text shrinks until it fits and grows with the note, so resizing keeps it readable.
+// Widths come from a canvas, not the page, so fitting never forces a layout.
+let measureContext = null;
+let measureFont = "";
+function measureText(text, size) {
+  if (!measureContext) {
+    measureContext = document.createElement("canvas").getContext("2d");
+    measureFont = getComputedStyle(document.body).fontFamily || "sans-serif";
+  }
+  measureContext.font = `600 ${size}px ${measureFont}`;
+  return measureContext.measureText(text).width;
+}
+
+function fitNote(node, obj) {
+  const base = noteBaseSize(obj.w, obj.h);
+  // Padding is 18 px each side (look.css); leave a little slack for list indents and spacing between paragraphs.
+  const size = fitFontSize(obj.text, { width: obj.w - 36 - 8, height: obj.h - 36 - 6, max: base, min: 9, measure: measureText });
+  node.style.setProperty("--note-font", `${size}px`);
+}
+
 function renderRichCard(node, obj) {
   const area = node.querySelector("textarea");
-  if (!memo(node, `${obj.text}`)) return;
+  if (!memo(node, `${obj.text}|${obj.type === "note" ? `${obj.w}|${obj.h}` : ""}`)) return;
+  if (obj.type === "note") fitNote(node, obj);
   const rich = node.querySelector(".rich");
   rich.innerHTML = obj.text ? renderRich(obj.text) : `<p class="placeholder">${obj.type === "note" ? "Double-click to write" : "Text"}</p>`;
   if (document.activeElement !== area && area.value !== obj.text) area.value = obj.text ?? "";
@@ -547,15 +640,24 @@ function renderShape(node, obj) {
   const kind = obj.props?.kind ?? "rect";
   const area = node.querySelector("textarea");
   if (document.activeElement !== area && area.value !== obj.text) area.value = obj.text ?? "";
-  if (!memo(node, `${kind}|${obj.w}|${obj.h}|${obj.props?.color}`)) return;
+  const fill = safeColor(obj.props?.fill, undefined);
+  const stroke = safeColor(obj.props?.stroke, undefined);
+  const strokeWidth = safeNumber(obj.props?.strokeWidth, 2);
+  if (!memo(node, `${kind}|${obj.w}|${obj.h}|${obj.props?.color}|${fill}|${stroke}|${strokeWidth}|${obj.text}`)) return;
   const group = node.querySelector("svg g");
   const { w, h } = obj;
   node.querySelector("svg").setAttribute("viewBox", `0 0 ${w} ${h}`);
-  const common = `fill="var(--shape-fill)" stroke="var(--shape-stroke)" stroke-width="2"`;
-  if (kind === "ellipse") group.innerHTML = `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2 - 2}" ry="${h / 2 - 2}" ${common}/>`;
-  else if (kind === "diamond") group.innerHTML = `<polygon points="${w / 2},2 ${w - 2},${h / 2} ${w / 2},${h - 2} 2,${h / 2}" ${common}/>`;
-  else if (kind === "triangle") group.innerHTML = `<polygon points="${w / 2},2 ${w - 2},${h - 2} 2,${h - 2}" ${common}/>`;
-  else group.innerHTML = `<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="10" ${common}/>`;
+  // Colours go through custom properties so the theme still decides the defaults.
+  node.style.setProperty("--shape-fill", fill === "none" ? "transparent" : fill ?? "");
+  if (!fill) node.style.removeProperty("--shape-fill");
+  const paintStroke = stroke ? displayInk(stroke) : "var(--shape-stroke)";
+  const common = `fill="var(--shape-fill)" stroke="${paintStroke}" stroke-width="${strokeWidth}"`;
+  group.innerHTML = shapeMarkup(kind, w, h, common);
+  // Text stays inside the outline, and shrinks before it would spill out.
+  const inset = textInsets(kind, w, h);
+  node.style.padding = inset ? `${inset.top}px ${inset.right}px ${inset.bottom}px ${inset.left}px` : "";
+  const room = { width: w - (inset ? inset.left + inset.right : 0) - 20, height: h - (inset ? inset.top + inset.bottom : 0) - 20 };
+  node.style.setProperty("--shape-font", `${fitFontSize(obj.text, { ...room, max: 13, min: 9, lineHeight: 1.5 })}px`);
 }
 
 function renderArrow(node, obj) {
@@ -566,7 +668,7 @@ function renderArrow(node, obj) {
   svg.setAttribute("viewBox", `0 0 ${obj.w + ARROW_PAD * 2} ${obj.h + ARROW_PAD * 2}`);
   svg.innerHTML = arrowSvg(obj, ARROW_PAD, displayInk);
   const label = node.querySelector("textarea");
-  const mid = arrowMid(obj);
+  const mid = arrowGeometry(obj).geometry.mid;
   label.style.left = `${mid.x - obj.x + ARROW_PAD}px`;
   label.style.top = `${mid.y - obj.y + ARROW_PAD}px`;
   if (document.activeElement !== label && label.value !== obj.text) label.value = obj.text ?? "";
@@ -591,6 +693,12 @@ function render(node, obj) {
   node.style.height = obj.type === "text" ? "auto" : `${obj.h}px`;
   if (obj.type === "text") node.style.minHeight = `${Math.min(obj.h, 400)}px`;
   node.dataset.color = obj.props?.color ?? (obj.type === "note" ? "yellow" : "plain");
+
+  const custom = cardTypes.get(obj.type);
+  if (custom) {
+    custom.render?.(node, obj);
+    return;
+  }
 
   if (RICH_TYPES.has(obj.type)) renderRichCard(node, obj);
   else if (obj.type === "code") renderCode(node, obj);
@@ -645,8 +753,44 @@ function render(node, obj) {
   }
 }
 
+// ---------------------------------------------------------------- large boards
+//
+// Browsers spend time on every card in the page, also on those far outside the window. Cards
+// more than a screen away are taken out of the layout, and come back before they scroll in.
+
+let drawn = null; // the part of the board whose cards are in the layout
+
+function drawNearby() {
+  const { x, y, r, b } = viewportWorldRect();
+  const w = r - x;
+  const h = b - y;
+  const reach = (by) => ({ x: x - w * by, y: y - h * by, r: r + w * by, b: b + h * by });
+  const soon = reach(0.3);
+  if (drawn && soon.x >= drawn.x && soon.y >= drawn.y && soon.r <= drawn.r && soon.b <= drawn.b && w * 6 > drawn.r - drawn.x) return;
+  drawn = w > 0 && h > 0 ? reach(1) : null;
+  for (const [id, node] of nodes) place(node, object(id));
+}
+
+/** Put every card into the layout, for printing. The next change of view tidies up again. */
+export function drawAll() {
+  drawn = { x: -Infinity, y: -Infinity, r: Infinity, b: Infinity };
+  for (const [id, node] of nodes) place(node, object(id));
+}
+
+function place(node, obj) {
+  if (!obj) return;
+  // A bent connector reaches outside its own box.
+  const pad = obj.type === "arrow" ? Math.max(200, obj.w, obj.h) : 0;
+  const away = Boolean(drawn) && (obj.x - pad > drawn.r || obj.y - pad > drawn.b || obj.x + obj.w + pad < drawn.x || obj.y + obj.h + pad < drawn.y) && !node.contains(document.activeElement);
+  if (away === Boolean(node._away)) return;
+  node._away = away;
+  node.classList.toggle("away", away);
+  if (!away) cardTypes.get(obj.type)?.shown?.(node);
+}
+
 export function syncObjects(ids) {
   if (!state.board) return;
+  if (!drawn) drawNearby();
   const objects = state.board.objects;
   if (ids && !ids.length) return;
   const list = ids ?? null;
@@ -661,9 +805,11 @@ export function syncObjects(ids) {
         if (app.selection.delete(id)) emit("selection", app.selection);
       } else if (node) {
         render(node, obj);
+        place(node, obj);
       } else {
         const created = build(obj);
         nodes.set(id, created);
+        place(created, obj);
         world.append(created);
         render(created, obj);
       }
@@ -683,9 +829,11 @@ export function syncObjects(ids) {
       if (!node) {
         node = build(obj);
         nodes.set(obj.id, node);
+        place(node, obj);
         world.append(node);
       }
       render(node, obj);
+      place(node, obj);
     }
   }
   updateSelectionUI();
@@ -720,19 +868,56 @@ function rerouteArrows(changedIds) {
 
 // ----------------------------------------------------------------- selection
 
-export function select(ids, { add = false } = {}) {
+// A group the person has opened with a double-click: its members are picked one at a time.
+let enteredGroup = null;
+export const currentGroup = () => enteredGroup;
+export function leaveGroup() {
+  enteredGroup = null;
+}
+
+/** Pick whole groups: any member picked brings the rest of its group along. */
+export function groupClosure(objectIds, strokeIds = []) {
+  const board = state.board;
+  if (!board) return { objectIds: new Set(objectIds), strokeIds: new Set(strokeIds), groups: new Set() };
+  return closeOverGroups({ objectIds, strokeIds }, board.objects, board.strokes ?? {}, enteredGroup);
+}
+
+function settleGroups() {
+  const board = state.board;
+  const grouped = [...app.selection].some((id) => object(id)?.props?.group);
+  if (!grouped) {
+    enteredGroup = null;
+    return;
+  }
+  // Leaving an opened group by picking something outside it closes it again.
+  if (enteredGroup && ![...app.selection].some((id) => object(id)?.props?.group === enteredGroup)) enteredGroup = null;
+  for (const id of groupClosure([...app.selection]).objectIds) if (board.objects[id]) app.selection.add(id);
+}
+
+/** `exact` picks just these cards, opening their group instead of selecting all of it. */
+export function select(ids, { add = false, exact = false } = {}) {
   if (!add) app.selection.clear();
   for (const id of [].concat(ids)) if (object(id)) app.selection.add(id);
+  if (exact) {
+    const groups = new Set([...app.selection].map((id) => object(id)?.props?.group).filter(Boolean));
+    enteredGroup = groups.size === 1 ? [...groups][0] : null;
+  } else settleGroups();
   emit("selection", app.selection);
 }
 
 export function toggleSelect(id) {
-  if (app.selection.has(id)) app.selection.delete(id);
-  else app.selection.add(id);
+  const members = object(id)?.props?.group && object(id).props.group !== enteredGroup ? groupClosure([id]).objectIds : [id];
+  const remove = app.selection.has(id);
+  for (const member of members) {
+    if (remove) app.selection.delete(member);
+    else app.selection.add(member);
+  }
+  settleGroups();
   emit("selection", app.selection);
 }
 
 export function clearSelection() {
+  enteredGroup = null;
   if (!app.selection.size) return;
   app.selection.clear();
   emit("selection", app.selection);
@@ -761,16 +946,56 @@ const btn = (act, text, title, value, extra = {}) =>
 const iconBtn = (act, name, title, cls = "") =>
   el("button", { class: `tb-btn tb-icon${cls ? ` ${cls}` : ""}`, dataset: { act }, title, type: "button", "aria-label": title }, [icon(name)]);
 
+const ARRANGE_ACTIONS = [
+  ["align-left", "Align left"], ["align-center", "Align centres"], ["align-right", "Align right"],
+  ["align-top", "Align top"], ["align-middle", "Align middles"], ["align-bottom", "Align bottom"],
+  ["distribute-x", "Distribute horizontally"], ["distribute-y", "Distribute vertically"],
+  ["tidy", "Tidy up into a grid"], ["match-both", "Match size"], ["match-width", "Match width"], ["match-height", "Match height"],
+];
+export const ARRANGE_LABELS = Object.fromEntries(ARRANGE_ACTIONS);
+
+const glyphBtn = (act, name, title, value, on = false) => {
+  const button = el("button", { class: `tb-btn tb-icon${on ? " on" : ""}`, dataset: { act, ...(value !== undefined ? { value } : {}) }, title, type: "button", "aria-label": title });
+  button.append(glyph(name));
+  return button;
+};
+
+/** A button that opens a small panel of choices under it. */
+const flyout = (name, button, panel) => {
+  const wrap = el("div", { class: `tb-pop-wrap${openPop === name ? " open" : ""}` }, [button, el("div", { class: "tb-pop", role: "group", "aria-label": button.title }, panel)]);
+  button.dataset.act = "pop";
+  button.dataset.value = name;
+  button.setAttribute("aria-haspopup", "true");
+  button.setAttribute("aria-expanded", String(openPop === name));
+  return wrap;
+};
+
 function toolbarContent(items) {
   const parts = [];
   const types = new Set(items.map((o) => o.type));
   const only = (type) => types.size === 1 && types.has(type);
   const group = (children) => el("div", { class: "tb-group" }, children);
+  const paintable = items.every((o) => o.type === "note" || o.type === "shape");
 
-  if (types.has("note") || types.has("shape")) {
+  if (paintable) {
     parts.push(group(NOTE_COLORS.map((color) => el("button", { class: "swatch", dataset: { act: "color", value: color, color }, title: color, "aria-label": `${color} colour`, type: "button" }))));
   }
-  if (only("shape")) parts.push(group(SHAPE_KINDS.map(([kind, glyph]) => btn("shape", glyph, kind, kind, { cls: items[0].props?.kind === kind ? "on" : "" }))));
+  if (only("shape")) {
+    const kind = items[0].props?.kind ?? "rect";
+    const pick = el("button", { class: "tb-btn tb-shape", title: `Shape: ${shapeLabel(kind)}`, type: "button", "aria-label": `Shape: ${shapeLabel(kind)}` }, [shapeGlyph(kind)]);
+    parts.push(group([
+      flyout("shapes", pick, SHAPES.map(([id, label]) => {
+        const option = el("button", { class: `tb-btn tb-shape${id === kind ? " on" : ""}`, dataset: { act: "shape", value: id }, title: label, type: "button", "aria-label": label }, [shapeGlyph(id)]);
+        return option;
+      })),
+    ]));
+    const stroke = items[0].props?.stroke;
+    parts.push(group([
+      el("label", { class: "custom-fill", title: "Fill colour" }, [el("input", { type: "color", value: /^#[0-9a-f]{6}$/i.test(items[0].props?.fill ?? "") ? items[0].props.fill : "#ffffff", dataset: { field: "fill" }, "aria-label": "Fill colour" })]),
+      btn("fill", "No fill", "Transparent inside", "none", { cls: items[0].props?.fill === "none" ? "on" : "" }),
+      ...INK_COLORS.slice(0, 5).map((color) => el("button", { class: `ink-color small${stroke === color ? " active" : ""}`, style: `--ink:${displayInk(color)}`, dataset: { act: "stroke", value: color }, title: "Outline colour", "aria-label": `Outline colour ${color}`, type: "button" })),
+    ]));
+  }
   if (only("code") && items.length === 1) {
     const lang = items[0].props?.lang ?? "javascript";
     parts.push(group([
@@ -784,12 +1009,16 @@ function toolbarContent(items) {
     parts.push(group(PAPERS.map(([value, label]) => btn("paper", label, `${label} paper`, value, { cls: paper === value ? "on" : "" }))));
   }
   if (only("arrow")) {
-    const head = items[0].props?.head ?? "end";
+    const props = items[0].props ?? {};
+    const route = props.route ?? "straight";
+    const heads = headsOf(props);
+    parts.push(group(ROUTES.map((value) => glyphBtn("route", `route-${value}`, { straight: "Straight line", curve: "Curved line", elbow: "Elbow line" }[value], value, route === value))));
     parts.push(group([
-      btn("head", "→", "Arrow at end", "end", { cls: head === "end" ? "on" : "" }),
-      btn("head", "↔", "Arrows at both ends", "both", { cls: head === "both" ? "on" : "" }),
-      btn("head", "—", "Plain line", "none", { cls: head === "none" ? "on" : "" }),
-      btn("dash", "┄", "Dashed", undefined, { cls: items[0].props?.dash ? "on" : "" }),
+      glyphBtn("start-head", `head-${heads.start === "arrow" ? "arrow" : heads.start}`, `Start: ${heads.start}. Click to change`),
+      glyphBtn("end-head", `head-${heads.end === "arrow" ? "arrow" : heads.end}`, `End: ${heads.end}. Click to change`),
+      glyphBtn("dash", "dash", "Dashed", undefined, Boolean(props.dash)),
+      glyphBtn("width", "width", `Thickness ${props.width ?? 2}. Click to change`),
+      glyphBtn("label", "label", "Add or edit a label"),
     ]));
     parts.push(group(INK_COLORS.slice(0, 5).map((color) => el("button", { class: "ink-color small", style: `--ink:${displayInk(color)}`, dataset: { act: "arrow-color", value: color }, title: "Colour", "aria-label": `Line colour ${color}`, type: "button" }))));
   }
@@ -809,6 +1038,19 @@ function toolbarContent(items) {
   if (items.length === 1 && ["note", "text", "math", "plot", "code", "shape"].includes(items[0].type)) {
     parts.push(group([btn("edit", "Edit", "Edit (Enter)")]));
   }
+  // Arranging needs cards that can move; connectors follow their cards on their own.
+  const movable = items.filter((o) => o.type !== "arrow" && !o.props?.locked);
+  const common = [];
+  if (movable.length > 1) {
+    common.push(flyout("arrange", glyphBtn("pop", "arrange", "Align, distribute and tidy up"), ARRANGE_ACTIONS.map(([value, label]) => glyphBtn("arrange", value.startsWith("match") ? "match-size" : value, label, value))));
+  }
+  if (items.length > 1 || items.some((o) => o.props?.group)) {
+    const groups = new Set(items.map((o) => o.props?.group ?? null));
+    const oneGroup = groups.size === 1 && !groups.has(null);
+    if (!oneGroup) common.push(glyphBtn("group", "group", "Group (Ctrl+G)"));
+    if (items.some((o) => o.props?.group)) common.push(glyphBtn("ungroup", "ungroup", "Ungroup (Ctrl+Shift+G)"));
+  }
+  if (common.length) parts.push(group(common));
   const locked = items.every((o) => o.props?.locked);
   parts.push(
     group([
@@ -823,6 +1065,11 @@ function toolbarContent(items) {
 }
 
 let toolbarKey = "";
+// Measured only when it may have changed: measuring lays out the whole board.
+let toolbarRoom = 0;
+let toolbarHalf = 0;
+let openPop = "";
+const ARROW_WIDTHS = [1.5, 2, 4, 6];
 
 export function updateSelectionUI() {
   for (const id of selectedNodes) if (!app.selection.has(id)) nodes.get(id)?.classList.remove("selected");
@@ -847,18 +1094,27 @@ export function updateSelectionUI() {
   const arrowsOnly = items.every((o) => o.type === "arrow");
   frame.hidden = false;
   frame.classList.toggle("no-handles", locked || arrowsOnly || items.every((o) => o.type === "comment"));
+  frame.classList.toggle("tiny", Math.min(width, height) < 44);
   frame.style.left = `${left}px`;
   frame.style.top = `${top}px`;
   frame.style.width = `${width}px`;
   frame.style.height = `${height}px`;
 
-  const key = JSON.stringify(items.map((o) => [o.id, o.type, o.props?.kind, o.props?.lang, o.props?.paper, o.props?.head, o.props?.dash, o.props?.locked]));
+  const key = JSON.stringify(items.map((o) => [o.id, o.type, o.props?.kind, o.props?.lang, o.props?.paper, o.props?.head, o.props?.dash, o.props?.locked, o.props?.route, o.props?.startHead, o.props?.endHead, o.props?.width, o.props?.fill, o.props?.stroke, o.props?.group]));
   if (key !== toolbarKey) {
     toolbar.replaceChildren(...toolbarContent(items));
     toolbarKey = key;
+    toolbarRoom = 0;
   }
   toolbar.hidden = false;
-  toolbar.style.left = `${left + width / 2}px`;
+  // Keep all of it on screen, whatever edge the selection is near.
+  const room = shellRect().width;
+  if (room !== toolbarRoom) {
+    toolbarRoom = room;
+    toolbarHalf = toolbar.offsetWidth / 2 + 8;
+  }
+  const half = toolbarHalf;
+  toolbar.style.left = `${Math.round(Math.max(half, Math.min(left + width / 2, room - half)))}px`;
   toolbar.style.top = `${Math.max(64, top - 14)}px`;
 }
 
@@ -900,11 +1156,22 @@ function peerTagLayer() {
 
 // -------------------------------------------------------------------- editing
 
-export function startEdit(id) {
+export function startEdit(id, { enter = false } = {}) {
   const node = nodes.get(id);
   const obj = object(id);
   if (!node || !obj) return;
-  select([id]);
+  // The first double-click on a grouped card opens the group; the next one edits.
+  if (enter && obj.props?.group && obj.props.group !== enteredGroup && groupClosure([id]).groups.size) {
+    select([id], { exact: true });
+    return;
+  }
+  select([id], { exact: true });
+  if (refuseEdit()) return;
+  const custom = cardTypes.get(obj.type);
+  if (custom?.edit) {
+    custom.edit(node, obj);
+    return;
+  }
   const target = node.querySelector("textarea") ?? node.querySelector("input");
   if (!target) return;
   if (target.tagName === "TEXTAREA") target.readOnly = false;
@@ -985,17 +1252,12 @@ export function moveSelection(dx, dy) {
 
 /** Card under a board point (topmost first), for arrow attachment. */
 export function objectAt(point, exclude = new Set()) {
-  const list = objectList().reverse();
-  return (
-    list.find(
-      (o) =>
-        !exclude.has(o.id) &&
-        o.type !== "arrow" &&
-        o.type !== "frame" &&
-        point.x >= o.x &&
-        point.x <= o.x + o.w &&
-        point.y >= o.y &&
-        point.y <= o.y + o.h,
-    ) ?? null
-  );
+  // One pass, no sorting: the topmost match wins, later cards beating earlier ones at the same height.
+  let best = null;
+  for (const o of Object.values(state.board?.objects ?? {})) {
+    if (exclude.has(o.id) || o.type === "arrow" || o.type === "frame") continue;
+    if (point.x < o.x || point.x > o.x + o.w || point.y < o.y || point.y > o.y + o.h) continue;
+    if (!best || (o.z ?? 0) >= (best.z ?? 0)) best = o;
+  }
+  return best;
 }

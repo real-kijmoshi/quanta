@@ -1,4 +1,4 @@
-import { $, el, emit, on, prefs, setPrefs, toast } from "./core.js";
+import { $, el, on, prefs, setPrefs, toast } from "./core.js";
 import { api, createBoard, createFolder, deleteFolder, flushSave, loadWorkspace, moveBoard, openBoard, state } from "./doc.js";
 import { restoreView } from "./view.js";
 import { confirmSheet, openPanel } from "./ui.js";
@@ -124,7 +124,6 @@ async function newBoardIn(folder) {
 export function folderActions(folder, anchor) {
   openMenu(anchor, [
     { label: "New board here", icon: "plus", run: safe(() => newBoardIn(folder)) },
-    { label: "New notebook here", icon: "notebook", run: () => emit("notebook:new", folder.id) },
     owner() ? { label: "New subfolder", icon: "folder", run: () => editFolder(null, folder.id) } : null,
     owner() ? { label: "Share folder…", icon: "share", run: safe(() => shareFolder(folder)) } : null,
     owner() ? { label: "Rename or move…", icon: "edit", run: () => editFolder(folder) } : null,
@@ -133,7 +132,7 @@ export function folderActions(folder, anchor) {
   ], { label: `Actions for folder ${folder.name}` });
 }
 
-export function folderTree(boards, boardRow, refresh, sharedOnly = false, filledOnly = false) {
+export function folderTree(boards, boardRow, refresh, sharedOnly = false) {
   const folders = state.workspace.folders;
   const roots = folders.filter((f) => !f.parentId || !folders.some((p) => p.id === f.parentId));
   const render = (folder) => {
@@ -141,8 +140,6 @@ export function folderTree(boards, boardRow, refresh, sharedOnly = false, filled
     const shared = folder.sharedWith > 0 || folders.some((f) => f.sharedWith > 0 && inside(folder.id, f.id)) || !owner();
     if (sharedOnly && !shared && !folders.some((f) => f.sharedWith > 0 && inside(f.id, folder.id))) return [];
     const count = boards.filter((b) => inside(b.folderId, folder.id)).length;
-    // A filtered list shows only the folders that hold a match.
-    if (filledOnly && !count) return [];
     const header = el("div", { class: `folder-row${shared ? " is-shared" : ""}`, dataset: { folder: folder.id }, draggable: owner() ? "true" : null }, [
       el("button", { type: "button", class: "folder-open", "aria-expanded": String(open), title: folderPath(folder.id), dataset: { key: `folder:${folder.id}` }, onclick: () => { setPrefs(`folderOpen:${folder.id}`, !open); refresh(); } }, [
         icon("chevron", "folder-toggle"),

@@ -1,0 +1,25 @@
+{
+  "ownerPassword": "fixture-owner-password-0.14",
+  "memberPassword": "fixture-member-password-0.14",
+  "ownerId": "5c44954c-0488-4a90-bea9-3927c5462eb2",
+  "memberId": "a5ee0601-e613-46a0-804d-f11e14f7d601",
+  "ownerCookie": "quanta_session=zqwmwlK7JtkEOEj6lErRe_LKtpyR3kRQWh0ImduaJTU",
+  "memberCookie": "quanta_session=MszqSPV76kcsxNQYKmCH0MyHn5GwNLR5rJkCZrWs6NU",
+  "openaiKey": "sk-fixture-0123456789abcdef",
+  "mcpToken": "qmcp_EnPSoOVl2d3-2PBFs8V5fEKV-YVhZJmIx4PwKleFCq8",
+  "mcpId": "b1c34adb-ddd7-40bb-99f1-efd744e0f851",
+  "aliceToken": "GeEeU_s7lyEN63Thw7thFza1ZC4uZjnmA1PWbIQRZ-Q",
+  "aliceId": "invite_mxp2tbbzc2v2z",
+  "hostedToken": "kydoQuiyOTj5tzbH4fZpRSAD9j2ljl5eQS6Css2jpSI",
+  "folders": {
+    "research": "f_mxp2tb9kn1omt",
+    "nested": "f_mxp2tb9qkcqhr"
+  },
+  "boards": {
+    "plan": "b_mxp2tb9uliy2v",
+    "results": "b_mxp2tba1a3n08",
+    "loose": "b_mxp2tba88l8sd",
+    "notebook": "b_mxp2tbb1lqwwe",
+    "deleted": "b_mxp2tbbf0cj5l"
+  }
+}

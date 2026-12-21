@@ -1,7 +1,7 @@
-import { documentKind } from "../shared/document-kind.js";
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { mergeCard, same } from "../client/src/merge.js";
 const storage = new Map();
 globalThis.localStorage = {
   getItem: key => storage.get(key) ?? null,
@@ -38,14 +38,13 @@ const workspace = () => ({ folders: [], boards: ['r1', 'r2'].map(id => ({ id, na
 const board = id => ({ id, name: names.get(id) ?? id, objects: {}, strokes: {}, deleted: {}, settings: {}, rev: 1 });
 const environment = {
   ...outbox, demo: false,
-  documentKind,
   app: { me: {}, selection: new Set(), peers: new Map() },
   emit: (...args) => observeEvent?.(...args), identity: () => ({ id: 'test-client' }),
   prefs: (key, fallback = null) => saved.get(key) ?? fallback,
   setPrefs: (key, value) => saved.set(key, JSON.parse(JSON.stringify(value))),
   uid: prefix => `${prefix}_new`,
   queueChanges, acknowledgeChanges, readOutbox, cacheBoard, readCachedBoard,
-  structuredClone, console, URL,
+  mergeCard, same, structuredClone, console, URL,
   window: { addEventListener() {} }, document: { addEventListener() {} },
   setTimeout() { return 1; }, clearTimeout() {}, setInterval() {},
   location: { href: "http://localhost:4173/", protocol: "http:" },

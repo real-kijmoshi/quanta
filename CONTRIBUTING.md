@@ -1,48 +1,70 @@
 # Contributing
 
+Quanta is a Rust server and command line with the browser app embedded in the binary. The browser app stays plain JavaScript modules with no build step. Node.js 22 or newer is used only for the browser checks and the website, not to run Quanta.
+
+## Get started
+
 ```sh
 git clone https://github.com/real-kijmoshi/quanta.git
 cd quanta
-npm ci --ignore-scripts   # Node.js 22+
-npm start                 # http://localhost:4173, boards in ./data
-npm test                  # syntax, rendering, storage, collaboration, hosted, AI (mocked)
+cargo build --release
+./target/release/quanta --data ./data
 ```
 
-- The board needs no build step; `client/src/` is served as native ES modules.
-- Keep changes focused and add or extend a script in `tests/*-test.mjs` for behavior you change.
-- `quanta` (see `bin/quanta.mjs`) is a thin wrapper around `server/index.mjs` and the scripts; run `node bin/quanta.mjs --help`.
+For interface work, run from source with `QUANTA_DEV=1`. The server then reads `client/`, `shared/`, and `vendor/` from disk, so edits show on reload.
+
+```sh
+QUANTA_DEV=1 cargo run -- --local --foreground --data ./data
+```
+
+The default release binary serves `http://localhost:4173` from the embedded files. See [README.md](README.md) for the command line and environment variables.
+
+## Checks
+
+Run the Rust checks and the browser checks before opening a pull request:
+
+```sh
+cargo clippy --all-targets -- -D warnings
+cargo test --all-targets
+npm ci --ignore-scripts
+npm test
+bash tests/setup-test.sh
+```
+
+`npm test` runs the browser and black-box checks against the Quanta binary. `bash tests/setup-test.sh` checks the server setup script with a stand-in Docker command; it needs no Docker or network access. The release workflow runs these same commands.
+
+- Keep changes focused.
+- Add a Rust test (`#[cfg(test)]` or `tests/*.rs`) or a browser check (`tests/*-test.mjs`) for behaviour you change.
+- Use random ports and temporary folders in tests. Do not touch `~/.quanta`, port 4173, or a running Quanta workspace.
+- Keep `shared/` independent of browser and server modules.
+- Use plain words, short sentences, sentence case, and no exclamation marks in interface text.
 
 ## Repository layout
 
 | Path | Purpose |
 | --- | --- |
+| `Cargo.toml`, `src/` | Rust crate: HTTP server, storage, authentication, sharing, live sync, AI, MCP, and the `quanta` CLI |
 | `client/index.html` | Application shell |
 | `client/src/` | Browser modules and workers |
 | `client/styles/` | Application stylesheets, in the order linked by the shell |
-| `client/diagnostics/` | Browser profiling and recovery tools |
-| `server/` | HTTP entrypoint, storage, authentication, AI, and MCP |
-| `shared/` | Pen geometry, search helpers and Python harness shared across runtimes |
-| `tests/` | Automated regression and integration checks |
-| `scripts/` | Maintenance and development commands |
-| `bin/` | Installed `quanta` CLI |
-| `site/` | Independently deployed public website |
-| `deploy/`, `install/` | Hosting configuration and release installers |
-| `docs/` | Feature, operating, and release guides |
+| `shared/` | Shared helpers and the Python harness |
+| `vendor/` | Third-party browser libraries embedded in the binary |
+| `tests/` | Rust integration tests and browser checks |
+| `site/` | Public website |
+| `scripts/` | Website build and demo helpers |
+| `deploy/`, `install/` | Hosting configuration, server setup, and release installers |
+| `docs/` | Operating, release, and feature guides |
 
-The server serves `client/` at `/`, shared runtime files at `/shared/`, and selected
-dependencies at `/vendor/`. Browser module URLs stay under `/src/` and profiling
-pages under `/diagnostics/`. Server code and repository metadata are outside the
-static root. Keep shared code independent of browser and server modules.
+The server serves `client/` at `/`, shared files at `/shared/`, and selected dependencies at `/vendor/`. Browser module URLs stay under `/src/`. Server code and repository metadata are outside the static root.
 
-Local boards stay in the root `data/` directory by default. `data/`, `backups/`,
-`artifacts/`, and `node_modules/` are generated or personal files ignored by Git.
+Local boards live in `~/.quanta/data` by default, or in the folder from `--data` or `QUANTA_DATA`. Test folders, `data/`, `backups/`, `artifacts/`, `dist/`, `node_modules/`, and `target/` are ignored by Git.
 
 ## Releasing
 
-1. Update `version` in `package.json` and add notes to `CHANGELOG.md`.
-2. Commit, then `git tag vX.Y.Z && git push origin main vX.Y.Z`.
-3. The **Release** workflow tests, packs `quanta.tgz`, publishes `install.sh`, `install.ps1` and `SHA256SUMS` on a GitHub release, and pushes a multi-arch image to `ghcr.io/real-kijmoshi/quanta`.
+1. Update `version` in `Cargo.toml` and add a `## <version>` section to `CHANGELOG.md`. The release workflow reads that heading for the release notes and checks that the tag matches `Cargo.toml`.
+2. Commit, then tag and push: `git tag vX.Y.Z && git push origin main vX.Y.Z`.
+3. The **Release** workflow runs the Rust and browser checks, builds Linux (x86_64 and aarch64, musl), macOS (Intel and Apple silicon), and Windows (x86_64) binaries, and packages each one. It publishes the archives, `install.sh`, `install.ps1`, `setup-server.sh`, and `SHA256SUMS.txt` on a GitHub release, and pushes a multi-arch image to `ghcr.io/real-kijmoshi/quanta`.
 
-The website in `site/` deploys to GitHub Pages when its source or shared pen geometry
-changes on `main`. Run `npm run build:site` to assemble it in `dist/site/`, including
-the board's pen geometry, then serve that directory with a static HTTP server to preview it.
+## Website
+
+The website in `site/` deploys to GitHub Pages from `main` when its source or shared files change. Run `npm ci --ignore-scripts` and `npm run build:site` to assemble it in `dist/site/`, including the in-browser demo app and the browser libraries it uses. Run `node tests/demo-test.mjs` to check the demo boards. Serve `dist/site/` with a static HTTP server to preview it.

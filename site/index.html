@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quanta — Open-source whiteboard for maths, physics and code</title>
 <meta name="description" content="Quanta is an open-source collaborative whiteboard for maths, physics and code: handwriting, live math, plots, runnable Python and JavaScript, and real-time sharing. Runs on your own machine.">
-<meta name="keywords" content="whiteboard, online whiteboard, open source whiteboard, collaborative whiteboard, math whiteboard, physics notes, handwriting, notebook, self-hosted, GoodNotes alternative, Miro alternative">
+<meta name="keywords" content="whiteboard, online whiteboard, open source whiteboard, collaborative whiteboard, math whiteboard, physics notes, handwriting, self-hosted, GoodNotes alternative, Miro alternative">
 <meta name="theme-color" content="#252824">
 <link rel="canonical" href="https://quanta.kijmoshi.xyz/">
 <meta name="twitter:card" content="summary_large_image">
@@ -13,9 +13,7 @@
 <meta name="twitter:description" content="An open-source whiteboard for maths, physics and code. Sketch, solve and run code together, on your machine.">
 <meta name="twitter:image" content="https://quanta.kijmoshi.xyz/og.png">
 <meta name="twitter:image:alt" content="Quanta, the open-source whiteboard: a space to think."><link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app/vendor/fonts/fonts.css">
 <meta property="og:site_name" content="Quanta">
 <meta property="og:title" content="Quanta — A space to think">
 <meta property="og:description" content="An open-source whiteboard for maths, physics and code. Sketch, solve and run code together, on your machine.">
@@ -377,7 +375,7 @@ np.trapz(x**<span class="n">2</span>, x)</pre>
   <section id="features">
     <p class="kicker reveal">What's inside</p>
     <h2 class="reveal">From first scribble to working solution</h2>
-    <p class="sub reveal">Your notebook, whiteboard and scratchpad share the same space, so an idea never has to change tools to keep going.</p>
+    <p class="sub reveal">Your sketches, notes and scratchpad share the same space, so an idea never has to change tools to keep going.</p>
     <div class="bento">
       <div class="tile t-a reveal">
         <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l3.5-1 12-12a2.1 2.1 0 0 0-3-3l-12 12L3 21zM14 6l3 3"/></svg></div>
@@ -401,12 +399,12 @@ np.trapz(x**<span class="n">2</span>, x)</pre>
       <div class="tile t-d reveal" style="--d:80ms">
         <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.4c1.8.8 3 2.6 3 5.6"/></svg></div>
         <h3>Live collaboration</h3>
-        <p>Shared folders with revocable invitation links, live cursors and ink, and offline edits that merge on reconnect.</p>
+        <p>Copy one link and a friend anywhere can open the board, to edit or only to view. Live cursors and ink, a shared timer, voting, reactions and a laser pointer.</p>
       </div>
       <div class="tile t-e reveal" style="--d:160ms">
         <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4zM18 7h1v13M9 9h5M9 13h5"/></svg></div>
-        <h3>Notebooks &amp; PDFs</h3>
-        <p>A4 pages in seven paper styles, PDF import you can write on, search, flashcards and printing.</p>
+        <h3>Paper &amp; PDFs</h3>
+        <p>A4 paper frames in seven styles, PDF import you can write on, printing, mind maps, kanban boards and tables.</p>
       </div>
       <div class="tile t-f reveal">
         <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg></div>
@@ -418,7 +416,7 @@ np.trapz(x**<span class="n">2</span>, x)</pre>
         <div class="ico" style="background:#fff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0V8zM12 18v3"/></svg></div>
         <h3>MCP, built in</h3>
         <p>Point any MCP client at <code>/mcp</code> to list, read and edit boards. Changes appear live in open tabs, and an agent can never do more than a person at the canvas.</p>
-        <div class="chips"><span>Streamable HTTP</span><span>WebMCP tools</span></div>
+        <div class="chips"><span>Streamable HTTP</span></div>
       </div>
     </div>
   </section>
@@ -427,12 +425,11 @@ np.trapz(x**<span class="n">2</span>, x)</pre>
     <div class="install reveal">
       <p class="kicker">Get started</p>
       <h2>Up and running in a minute</h2>
-      <p class="sub">Needs <a href="https://nodejs.org">Node.js 22</a> or newer. Downloads are checked against a published SHA-256 before anything is installed.</p>
+      <p class="sub">One program with nothing else to install. Downloads are checked against a published SHA-256 before anything is installed.</p>
       <div class="tabs" role="tablist" aria-label="Install method">
         <button role="tab" id="t-unix" aria-controls="unix" aria-selected="true" data-tab="unix">macOS / Linux</button>
         <button role="tab" id="t-win" aria-controls="win" aria-selected="false" tabindex="-1" data-tab="win">Windows</button>
         <button role="tab" id="t-docker" aria-controls="docker" aria-selected="false" tabindex="-1" data-tab="docker">Docker</button>
-        <button role="tab" id="t-npm" aria-controls="npm" aria-selected="false" tabindex="-1" data-tab="npm">npm</button>
         <button role="tab" id="t-src" aria-controls="src" aria-selected="false" tabindex="-1" data-tab="src">From source</button>
       </div>
       <div class="panel" id="unix" role="tabpanel" aria-labelledby="t-unix"><div class="term"><div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div><div class="code" data-copy>curl -fsSL https://github.com/real-kijmoshi/quanta/releases/latest/download/install.sh | sh</div></div>
@@ -444,12 +441,11 @@ np.trapz(x**<span class="n">2</span>, x)</pre>
   -e QUANTA_ADMIN_EMAIL=you@example.com -e QUANTA_ADMIN_PASSWORD=choose-a-long-password \
   ghcr.io/real-kijmoshi/quanta:latest</div></div>
         <p class="note">Containers run in account mode: open <code>http://localhost:4173</code> and sign in with that email and password. For an HTTPS team server on a real domain, see Run it for a team below.</p></div>
-      <div class="panel" id="npm" role="tabpanel" aria-labelledby="t-npm" hidden><div class="term"><div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div><div class="code" data-copy>npm install -g https://github.com/real-kijmoshi/quanta/releases/latest/download/quanta.tgz</div></div></div>
       <div class="panel" id="src" role="tabpanel" aria-labelledby="t-src" hidden><div class="term"><div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div><div class="code plain" data-copy>git clone https://github.com/real-kijmoshi/quanta.git
 cd quanta
-npm ci --ignore-scripts
-npm start</div></div></div>
-      <p class="note">Then just run <code>quanta</code>: it starts in the background, opens your browser, and shows a live dashboard in the terminal. Update any time with <code>quanta update</code>; your boards are never touched.</p>
+cargo build --release
+./target/release/quanta</div></div></div>
+      <p class="note">Then just run <code>quanta</code>: it starts in the background and opens your board. Update any time with <code>quanta update</code>; your boards are never touched.</p>
     </div>
   </section>
 
@@ -460,14 +456,14 @@ npm start</div></div></div>
     <div class="split">
       <div>
         <div class="cmds reveal">
-          <div class="cmd"><code>quanta</code><span>Start in the background and open the dashboard: links, mode switching, logs, updates</span></div>
-          <div class="cmd"><code>quanta --tunnel</code><span>Share over the internet; cloudflared is fetched automatically</span></div>
+          <div class="cmd"><code>quanta</code><span>Start in the background and open your boards</span></div>
+          <div class="cmd"><code>quanta --tunnel</code><span>Start with an internet link; or turn one on later with Share</span></div>
           <div class="cmd"><code>quanta --share</code><span>Let other devices on your network join (needs a folder invitation)</span></div>
           <div class="cmd"><code>quanta config mode tunnel</code><span>Make the tunnel the default for plain <code>quanta</code></span></div>
           <div class="cmd"><code>quanta status · stop · logs</code><span>See the links, stop it, or read its log</span></div>
           <div class="cmd"><code>quanta update</code><span>Install the latest release; your boards are kept</span></div>
           <div class="cmd"><code>quanta backup</code><span>Save a verified copy of your boards</span></div>
-          <div class="cmd"><code>quanta doctor</code><span>Check Node.js, data folder and optional tools</span></div>
+          <div class="cmd"><code>quanta doctor</code><span>Check the install, data folder and optional tools</span></div>
           <div class="cmd"><code>quanta --port 8080 --data ~/boards</code><span>Choose the port and where boards are stored</span></div>
         </div>
         <p class="cli-note">Your boards are plain JSON in <code>~/.quanta/data</code>, so updating never touches them.</p>
@@ -475,7 +471,7 @@ npm start</div></div></div>
       <div class="team reveal" id="team" style="--d:100ms">
         <p class="kicker">Always on</p>
         <h3>Run it for a team</h3>
-        <p>On a Debian or Ubuntu server, the setup wizard installs Docker if needed and starts your workspace with HTTPS and an owner account. No Node.js installation or source checkout needed.</p>
+        <p>On a Debian or Ubuntu server, the setup wizard installs Docker if needed and starts your workspace with HTTPS and an owner account. No source checkout needed.</p>
         <p class="note">First, point your domain’s DNS A record at the server and allow inbound TCP ports 80 and 443. Then run this command in a terminal on the server:</p>
         <div class="term"><div class="code plain" data-copy>curl -fsSL https://github.com/real-kijmoshi/quanta/releases/latest/download/setup-server.sh | bash</div></div>
         <p class="note" style="margin-top:14px">Already have the Quanta command installed on the server? Run <code>quanta setup</code> instead. Enter your domain and owner email, then confirm the deployment plan.</p>
@@ -489,10 +485,10 @@ npm start</div></div></div>
     <p class="kicker reveal">Questions</p>
     <h2 class="reveal">Good to know</h2>
     <div class="faq reveal" style="margin-top:32px">
-      <details><summary>Do I need an account or internet?</summary><p>No. Local mode has no accounts and works offline. Only cloud AI providers, the Cloudflare tunnel and on-demand Pyodide packages need a connection.</p></details>
+      <details><summary>Do I need an account or internet?</summary><p>No. Local mode has no accounts and works offline. Only cloud AI providers, internet links and on-demand Pyodide packages need a connection.</p></details>
       <details><summary>Where are my boards stored?</summary><p>As plain JSON in <code>~/.quanta/data</code>. Run <code>quanta backup</code> for a verified copy.</p></details>
       <details><summary>Is it safe to run other people's code?</summary><p>Guests run Python in their own browser via Pyodide, and JavaScript in a browser worker. Host Python, AI and MCP are owner-only.</p></details>
-      <details><summary>Does it work on an iPad?</summary><p>Yes. Pressure, barrel-button erase and palm rejection work where the browser exposes them, and the optional Notes beta is built for PC and iPad.</p></details>
+      <details><summary>Does it work on an iPad?</summary><p>Yes. Pressure, barrel-button erase and palm rejection work where the browser exposes them.</p></details>
     </div>
   </section>
 

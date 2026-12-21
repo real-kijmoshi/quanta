@@ -8,6 +8,9 @@ export const view = { x: 0, y: 0, zoom: 1 };
 
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 8;
+const INSET_TOP = 68;
+const INSET_BOTTOM = 84;
+const INSET_SIDE = 24;
 
 let shell = null;
 let world = null;
@@ -50,6 +53,18 @@ export function mountView() {
 // layout each time, so the rectangle is cached until the shell resizes.
 let cachedRect = null;
 export const shellRect = () => (cachedRect ??= shell.getBoundingClientRect());
+
+export function usableRect() {
+  const box = shellRect();
+  const side = Math.min(INSET_SIDE, box.width / 4);
+  const top = Math.min(INSET_TOP, box.height / 4);
+  const stacked = shell.classList?.contains("bars-stacked");
+  const bottomInset = stacked ? 140 : box.width <= 760 ? 132 : INSET_BOTTOM;
+  const bottom = Math.max(top + 1, box.height - Math.min(bottomInset, box.height / 4));
+  const left = side;
+  const right = Math.max(left + 1, box.width - side);
+  return { left, top, right, bottom, width: right - left, height: bottom - top, cx: (left + right) / 2, cy: (top + bottom) / 2 };
+}
 
 const BACKGROUNDS = {
   dots: { base: 24, layers: (s) => [`radial-gradient(circle, var(--grid-dot) ${Math.max(0.8, s / 22)}px, transparent ${Math.max(1, s / 20)}px)`] },
@@ -186,12 +201,90 @@ export function zoomAt(nextZoom, clientX, clientY) {
 
 export function zoomBy(factor) {
   const rect = shellRect();
-  zoomAt(view.zoom * factor, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  glideTo({ zoom: clamp(view.zoom * factor, MIN_ZOOM, MAX_ZOOM), cx: rect.width / 2, cy: rect.height / 2 });
 }
 
 export function setZoom(level) {
   const rect = shellRect();
-  zoomAt(level, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  glideTo({ zoom: clamp(level, MIN_ZOOM, MAX_ZOOM), cx: rect.width / 2, cy: rect.height / 2 });
+}
+
+// --------------------------------------------------------------- smooth moves
+
+let glide = null; // an eased move of the camera in progress
+let wheel = null; // wheel zoom easing towards its target
+
+const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
+/** Stop any easing; direct manipulation (panning, pinching, dragging) takes over the camera. */
+export function stopViewAnimation() {
+  if (glide) cancelAnimationFrame(glide.frame);
+  if (wheel) cancelAnimationFrame(wheel.frame);
+  glide = null;
+  wheel = null;
+}
+
+/**
+ * Ease the camera to a zoom while keeping the board point now at the screen
+ * point (cx, cy) in place, or, given a centre {x, y} in board coordinates, onto
+ * the middle of the screen.
+ */
+export function glideTo({ zoom, cx, cy, centre = null }, ms = 200) {
+  stopViewAnimation();
+  const box = shellRect();
+  const area = usableRect();
+  const ax = centre ? area.cx : box.width / 2;
+  const ay = centre ? area.cy : box.height / 2;
+  const from = { zoom: view.zoom, wx: (ax - view.x) / view.zoom, wy: (ay - view.y) / view.zoom };
+  let to;
+  if (centre) to = { zoom, wx: centre.x, wy: centre.y };
+  else {
+    // The board point under (cx, cy) stays under it; derive where the middle ends up.
+    const px = (cx - view.x) / view.zoom;
+    const py = (cy - view.y) / view.zoom;
+    to = { zoom, wx: px + (box.width / 2 - cx) / zoom, wy: py + (box.height / 2 - cy) / zoom };
+  }
+  const set = (z, wx, wy) => {
+    view.zoom = z;
+    view.x = ax - wx * z;
+    view.y = ay - wy * z;
+    applyView();
+  };
+  if (reducedMotion() || ms <= 0) return set(to.zoom, to.wx, to.wy);
+  const start = performance.now();
+  glide = { frame: 0 };
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / ms);
+    const e = 1 - (1 - t) ** 3;
+    // Zoom in log space so each frame feels like the same amount of zooming.
+    const z = from.zoom * (to.zoom / from.zoom) ** e;
+    set(z, from.wx + (to.wx - from.wx) * e, from.wy + (to.wy - from.wy) * e);
+    if (t < 1) glide.frame = requestAnimationFrame(step);
+    else glide = null;
+  };
+  glide.frame = requestAnimationFrame(step);
+}
+
+/** Wheel zoom: each notch moves a target, and the camera eases towards it around the pointer. No momentum. */
+export function smoothZoom(factor, clientX, clientY) {
+  if (glide) stopViewAnimation();
+  const target = clamp((wheel?.target ?? view.zoom) * factor, MIN_ZOOM, MAX_ZOOM);
+  if (reducedMotion()) return zoomAt(target, clientX, clientY);
+  if (!wheel) wheel = { frame: 0, target };
+  wheel.target = target;
+  wheel.x = clientX;
+  wheel.y = clientY;
+  if (wheel.frame) return;
+  const tick = () => {
+    const w = wheel;
+    if (!w) return;
+    const next = view.zoom + (w.target - view.zoom) * 0.38;
+    const done = Math.abs(Math.log(w.target / next)) < 0.002;
+    zoomAt(done ? w.target : next, w.x, w.y);
+    if (done) wheel = null;
+    else w.frame = requestAnimationFrame(tick);
+  };
+  wheel.frame = requestAnimationFrame(tick);
 }
 
 export function contentBounds() {
@@ -219,36 +312,47 @@ export function contentBounds() {
   };
 }
 
-export function fitRect(rect, padding = 80, maxZoom = 1.4) {
-  if (!rect) return;
-  const box = shellRect();
+function fitTarget(rect, padding, maxZoom) {
+  const area = usableRect();
   const width = Math.max(1, rect.r - rect.x);
   const height = Math.max(1, rect.b - rect.y);
-  const pad = Math.min(padding, box.width / 8, box.height / 8);
-  const zoom = clamp(Math.min((box.width - pad * 2) / width, (box.height - pad * 2) / height), MIN_ZOOM, maxZoom);
-  view.zoom = zoom;
-  view.x = (box.width - width * zoom) / 2 - rect.x * zoom;
-  view.y = (box.height - height * zoom) / 2 - rect.y * zoom;
+  const pad = Math.min(padding, area.width / 8, area.height / 8);
+  const zoom = clamp(Math.min((area.width - pad * 2) / width, (area.height - pad * 2) / height), MIN_ZOOM, maxZoom);
+  return { zoom, centre: { x: (rect.x + rect.r) / 2, y: (rect.y + rect.b) / 2 } };
+}
+
+export function fitRect(rect, padding = 80, maxZoom = 1.4, { animate = false } = {}) {
+  if (!rect) return;
+  const target = fitTarget(rect, padding, maxZoom);
+  if (animate) return glideTo(target, 260);
+  stopViewAnimation();
+  const area = usableRect();
+  view.zoom = target.zoom;
+  view.x = area.cx - target.centre.x * target.zoom;
+  view.y = area.cy - target.centre.y * target.zoom;
   applyView();
 }
 
-export function fitBoard() {
+export function fitBoard({ animate = false } = {}) {
   const bounds = contentBounds();
   if (!bounds) {
+    stopViewAnimation();
+    const area = usableRect();
     view.zoom = 1;
-    view.x = 60;
-    view.y = 60;
+    view.x = area.left + 24;
+    view.y = area.top + 24;
     applyView();
     return;
   }
-  fitRect(bounds);
+  fitRect(bounds, 80, 1.4, { animate });
 }
 
 export function centerOn(x, y, zoom = view.zoom) {
-  const box = shellRect();
+  stopViewAnimation();
+  const area = usableRect();
   view.zoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
-  view.x = box.width / 2 - x * view.zoom;
-  view.y = box.height / 2 - y * view.zoom;
+  view.x = area.cx - x * view.zoom;
+  view.y = area.cy - y * view.zoom;
   applyView();
 }
 
@@ -258,8 +362,26 @@ export function restoreView(boardId) {
     Object.assign(view, saved);
     applyView();
   } else {
-    fitBoard();
+    openingView();
   }
+}
+
+// A whole board squeezed onto a phone is too small to read. The first view
+// there starts readable at the board's top-left corner instead; fit
+// (Shift+1) still shows everything.
+const READABLE_ZOOM = 0.75;
+function openingView() {
+  const bounds = contentBounds();
+  const area = usableRect();
+  if (!bounds || area.width > 640 || fitTarget(bounds, 80, 1.4).zoom >= READABLE_ZOOM) {
+    fitBoard();
+    return;
+  }
+  stopViewAnimation();
+  view.zoom = READABLE_ZOOM;
+  view.x = Math.round(area.left + 8 - bounds.x * READABLE_ZOOM);
+  view.y = Math.round(area.top + 8 - bounds.y * READABLE_ZOOM);
+  applyView();
 }
 
 export const viewportWorldRect = () => {
