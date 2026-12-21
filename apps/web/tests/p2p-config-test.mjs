@@ -29,6 +29,13 @@ const doc = (tags = {}) => ({
 const encode = (value) => Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64url");
 const withQuery = (query) => page(`https://quanta.example/app/?${new URLSearchParams(query)}`);
 
+await test("Pages uses the managed relay and respects saved overrides", () => {
+  const location = page("https://quanta.kijmoshi.xyz/app/");
+  assert.equal(relayUrl({ location, document: doc() }), "wss://quanta-relay.kijmoshi.xyz/signal");
+  const stored = "wss://custom.example/signal";
+  assert.equal(relayUrl({ location, document: doc(), stored }), stored);
+});
+
 // ------------------------------------------------------------------- relay
 
 await test("relay: ?signal=, then the saved setting, then the meta tag, then this host", () => {

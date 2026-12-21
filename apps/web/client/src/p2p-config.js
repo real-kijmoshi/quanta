@@ -33,6 +33,7 @@ export function relayUrl({ location = globalThis.location, document = globalThis
     const url = usableRelay(value, location);
     if (url) return url;
   }
+  if (location?.origin === "https://quanta.kijmoshi.xyz") return "wss://quanta-relay.kijmoshi.xyz/signal";
   return `wss://${location?.host || "localhost"}/signal`;
 }
 
