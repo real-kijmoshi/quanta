@@ -1,4 +1,5 @@
 import { documentKind } from "../../shared/document-kind.js";
+import { applyChanges, normalize } from "./board-merge.js";
 // The board document: mutations, undo history, autosave, and live sync.
 // Every edit in the UI goes through here, and nothing else writes to the board.
 //
@@ -363,51 +364,6 @@ function setStatus(status) {
   }
   state.status = status;
   emit("status", status);
-}
-
-function normalize(doc) {
-  doc.kind = documentKind(doc);
-  doc.objects ??= {};
-  doc.strokes ??= {};
-  doc.deleted ??= {};
-  doc.settings ??= { background: "dots" };
-  return doc;
-}
-
-/**
- * Fold values (a whole board, or a few ids) into a board document.
- * Newest edit per id wins; local tombstones beat older remote values.
- */
-function applyChanges(local, remote) {
-  const ids = [];
-  let ink = false;
-  for (const kind of ["objects", "strokes"]) {
-    for (const [id, value] of Object.entries(remote[kind] ?? {})) {
-      if (!value) continue;
-      const at = value.updatedAt ?? 0;
-      if ((local.deleted[id] ?? 0) >= at) continue;
-      const mine = local[kind][id];
-      if (!mine || at > (mine.updatedAt ?? 0)) {
-        local[kind][id] = value;
-        if (kind === "objects") ids.push(id);
-        else ink = true;
-      }
-    }
-  }
-  for (const [id, raw] of Object.entries(remote.deleted ?? {})) {
-    const at = Number(raw) || 0;
-    local.deleted[id] = Math.max(at, local.deleted[id] ?? 0);
-    if (local.objects[id] && (local.objects[id].updatedAt ?? 0) <= at) {
-      delete local.objects[id];
-      ids.push(id);
-    }
-    if (local.strokes[id] && (local.strokes[id].updatedAt ?? 0) <= at) {
-      delete local.strokes[id];
-      ink = true;
-    }
-  }
-  if (remote.settings) local.settings = { ...local.settings, ...remote.settings };
-  return { ids, ink };
 }
 
 function mergeRemote(remote) {
