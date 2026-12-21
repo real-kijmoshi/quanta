@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.1 (unreleased)
+
+- Add a peer-to-peer beta that runs in the browser from the website, with nothing to install. Boards are stored only on each device, in IndexedDB; export and import move them or back them up.
+- Invite people with a link and edit live over WebRTC, directly between browsers. The secret is in the URL fragment, which is not sent to any server. Everyone keeps a full copy; a newcomer needs someone who has the board open.
+- Add a small signaling relay (`signal/server.mjs`) that only introduces people. It sees a room hash and encrypted handshakes, never boards. You can run your own.
+- Beta limits: 16 people per room; no host Python, AI, MCP, folders or accounts; strict NAT and company networks may need a TURN server; browsers can remove stored data, so export boards you want to keep.
+- The self-hosted Node server edition remains for files, Python, AI and MCP.
+- Add the [P2P guide](docs/P2P.md) and [protocol](docs/P2P_PROTOCOL.md).
+
 ## 0.14.0
 
 - Make a board and share it without a terminal. When only this computer can reach Quanta, **Share** offers **Share on my network** and **Share over the internet** (Cloudflare quick tunnel, with progress, Cancel and install instructions if cloudflared is unavailable). The running server switches in place: nothing restarts, open boards stay connected, and **Stop sharing** disconnects everyone else at once. The invite link appears as soon as sharing starts, with **Copy invite** and, where the device has one, **Share…**. The choice is kept for the next `quanta` start only if you tick the box.

@@ -10,11 +10,19 @@
 [![Self-hosted](https://img.shields.io/badge/self--hosted-yes-e4ed87?style=flat-square&labelColor=252824)](docs/SELF_HOSTING.md)
 [![MCP](https://img.shields.io/badge/MCP-server-e4ed87?style=flat-square&labelColor=252824)](#mcp-and-webmcp)
 
-**[Try it in your browser](https://real-kijmoshi.github.io/quanta/app/)** · **[Website](https://real-kijmoshi.github.io/quanta/)** · **[Download](https://github.com/real-kijmoshi/quanta/releases/latest)** · **[Self-hosting](docs/SELF_HOSTING.md)** · **[Changelog](CHANGELOG.md)** · **[Contributing](CONTRIBUTING.md)**
+**[Try it in your browser](https://real-kijmoshi.github.io/quanta/app/)** · **[Website](https://real-kijmoshi.github.io/quanta/)** · **[P2P beta](docs/P2P.md)** · **[Download](https://github.com/real-kijmoshi/quanta/releases/latest)** · **[Self-hosting](docs/SELF_HOSTING.md)** · **[Changelog](CHANGELOG.md)** · **[Contributing](CONTRIBUTING.md)**
 
 </div>
 
 Quanta is a self-hosted whiteboard and notebook for maths, physics, and code. Write by hand, typeset equations, plot functions, run Python and JavaScript, and work live with other people, all on one infinite canvas. Boards are plain JSON files on your disk, and a single Node process owns the workspace. There is no cloud account to create and no lock-in.
+
+## Peer-to-peer beta (1.0.0)
+
+Quanta 1.0.0 beta runs in the browser, from the website, with nothing to install. Boards stay on your own device (IndexedDB); export and import them to move or back them up. Send a link to draw together: edits travel peer to peer over WebRTC. A small signaling relay only introduces people. It sees a room hash and encrypted handshakes, never boards. Someone has to keep the board open for a newcomer to receive it.
+
+It is a beta: 16 people per room, no host Python, AI or MCP, no folders or accounts, and some networks need a TURN server. Browsers can remove stored data, so export what you want to keep. The self-hosted edition described below still exists for files, Python, AI and MCP.
+
+Read the [P2P guide](docs/P2P.md) for details and privacy, or the [protocol](docs/P2P_PROTOCOL.md).
 
 ## Highlights
 

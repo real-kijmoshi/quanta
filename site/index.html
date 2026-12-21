@@ -229,6 +229,14 @@ h2 { font-size: clamp(32px, 4.4vw, 54px); line-height: 1.05; letter-spacing: -.0
 .team .note a { color: var(--olive); }
 .team .note code { color: var(--ink); }
 
+/* p2p beta callout */
+.team.p2p p:not(.kicker) { max-width: 44em; }
+.p2p .btn.primary { background: var(--ink); color: var(--citron); box-shadow: none; }
+.p2p .btn.primary:hover { background: #000; }
+.p2p .btn.ghost { color: var(--ink); border-color: rgba(37,40,36,.35); }
+.p2p .btn.ghost:hover { background: rgba(255,255,255,.5); }
+.p2p .note { margin: 18px 0 0; }
+
 /* faq */
 .faq { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px 16px; align-items: start; }
 details { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px 24px; transition: border-color .2s, box-shadow .2s; }
@@ -291,7 +299,7 @@ footer a:hover { color: var(--ink); text-decoration: underline; }
 </style>
 </head>
 <body>
-<a class="skip" href="#features">Skip to content</a>
+<a class="skip" href="#p2p">Skip to content</a>
 
 <header class="site-nav" id="nav">
   <div class="wrap">
@@ -374,6 +382,19 @@ np.trapz(x**<span class="n">2</span>, x)</pre>
 </div>
 
 <main class="wrap">
+  <section id="p2p">
+    <div class="team p2p reveal">
+      <p class="kicker">1.0.0 beta · peer to peer</p>
+      <h3>Draw together, nothing to install</h3>
+      <p>Open the app and start a board. It is saved on your device. Send a link and edit it together, browser to browser. A small relay only introduces you; it never sees your board. Someone has to keep the board open so a newcomer can receive it.</p>
+      <div class="cta">
+        <a class="btn primary" href="app/">Open the app</a>
+        <a class="btn ghost" href="https://github.com/real-kijmoshi/quanta/blob/main/docs/P2P.md">Read the P2P guide</a>
+      </div>
+      <p class="note">A beta: up to 16 people, no host Python or AI, and some networks block direct connections. Browsers can remove stored data, so export boards you want to keep.</p>
+    </div>
+  </section>
+
   <section id="features">
     <p class="kicker reveal">What's inside</p>
     <h2 class="reveal">From first scribble to working solution</h2>
