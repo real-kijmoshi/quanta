@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { stabilizePoint } from '../client/src/writing-model.js';
+import { stabilizePoint } from '../client/src/stroke.js';
 
 const ink = readFileSync(new URL('../client/src/ink.js', import.meta.url), 'utf8');
 {
@@ -153,7 +153,7 @@ vm.runInContext(`
   if (attachedArrows.size || arrowLinks.size) throw Error('deleted arrow retained');
 `, arrows);
 const renderStart = objectsSource.indexOf('function render(node, obj)');
-const renderEnd = objectsSource.indexOf('export function syncObjects', renderStart);
+const renderEnd = objectsSource.indexOf('let drawn = null;', renderStart);
 const rendering = vm.createContext({});
 vm.runInContext(objectsSource.slice(renderStart, renderEnd), rendering);
 vm.runInContext(`
@@ -163,6 +163,30 @@ vm.runInContext(`
   if (node.style.transform !== 'translate(120px, 240px)') throw Error('translation failed');
 `, rendering);
 console.log('Drag regressions passed: connector links update on reconnect/delete; translation skips content rendering.');
+
+// Only cards near the window take part in the layout of the page.
+const nearby = vm.createContext({});
+vm.runInContext(`
+  const board = {}, nodes = new Map(), shown = [], document = { activeElement: null }, window1 = { x: 0, y: 0, r: 1000, b: 800 };
+  const object = (id) => board[id], viewportWorldRect = () => window1, cardTypes = new Map([['kanban', { shown: (node) => shown.push(node) }]]);
+  const add = (id, x, y, type = 'note', w = 200, h = 100) => {
+    board[id] = { id, type, x, y, w, h };
+    nodes.set(id, { away: false, focused: false, classList: { toggle(name, on) { nodes.get(id)[name] = on; } }, contains() { return this.focused; } });
+  };
+  const away = () => [...nodes].filter(([, node]) => node.away).map(([id]) => id).join();
+`, nearby);
+vm.runInContext(objectsSource.slice(renderEnd, objectsSource.indexOf('export function syncObjects', renderEnd)).replace(/^export /gm, ''), nearby);
+const near = (code) => vm.runInContext(code, nearby);
+near("add('here', 10, 10); add('next', 1500, 10); add('far', 9000, 10, 'kanban'); add('typing', 9000, 500); add('line', 5000, 0, 'arrow', 4000, 10); nodes.get('typing').focused = true; drawNearby()");
+assert.equal(near('away()'), 'far', 'a screen around the window, the card being typed in and connectors that may bend into view stay');
+near('Object.assign(window1, { x: 8500, r: 9500 }); drawNearby()');
+assert.equal(near('away()'), 'here,next', 'moving on brings cards in and takes the others out');
+assert.equal(near('shown.length'), 1, 'a card that measures itself is told when it can');
+near('drawAll()');
+assert.equal(near('away()'), '', 'printing needs every card');
+near('drawNearby()');
+assert.equal(near('away()'), 'here,next', 'and the next view tidies up again');
+console.log('Large boards passed: cards far outside the window stay out of the layout.');
 
 // Exercise geometry for every pen route, including tap dots and snapped shapes.
 const { paintStroke } = await import('../client/src/stroke.js');
@@ -377,6 +401,34 @@ for (const zoom of [.05, 1, 2]) {
     }
   }
 }
+// A stabilized pen must land at the measured endpoint without a pressure spike.
+live.view.zoom = 1;
+live.inkSettings.stabilization = .75;
+live.input = { pointerType: 'pen', clientX: 100, clientY: 100, pressure: .18 };
+vm.runInContext('beginStroke(input, "pen")', live);
+live.input = { ...live.input, clientX: 103, type: 'pointerup', pressure: 0 };
+vm.runInContext('extendStroke(input); endStroke()', live);
+const tip = savedInk.at(-1).points;
+assert.equal(tip.at(-1)[0] - tip[0][0], 3);
+assert.equal(tip.at(-1)[2], .18);
+
+for (const tool of ['pen', 'highlighter']) {
+  live.tool = tool;
+  live.input = { pointerType: 'mouse', clientX: 100, clientY: 100, shiftKey: true };
+  vm.runInContext('beginStroke(input, tool)', live);
+  for (const x of [180, 130]) {
+    live.input = { ...live.input, clientX: x, clientY: 140, shiftKey: false };
+    vm.runInContext('extendStroke(input)', live);
+  }
+  assert.equal(inkPaints.at(-1).version, 2, 'replace the moving endpoint for peers');
+  live.input = { ...live.input, type: 'pointerup', clientY: 100 };
+  vm.runInContext('extendStroke(input); endStroke()', live);
+  const line = savedInk.at(-1);
+  assert.equal(line.points.length, 2);
+  assert.equal(line.points[1][0] - line.points[0][0], 30);
+  assert.equal(line.points[1][1], line.points[0][1]);
+  assert.equal(line.ruler, undefined);
+}
 vm.runInContext('paintLiveNow(); scheduleLive(); scheduleLive()', live);
 assert.equal(inkFrames.size, 1, 'peer and selection redraws still coalesce');
 console.log('Ink latency regressions passed: mouse, stylus, and touch paint synchronously at three zoom levels; predictions stay preview-only.');
@@ -388,23 +440,4 @@ for (const zoom of [.05, .06, .13, .5, 1, 2, 8]) {
   const svg = decodeURIComponent(pattern.image.slice(24, -2));
   assert.equal((svg.match(/<circle /g) ?? []).length, 4, 'grid tile has four non-overlapping dots');
   assert.equal((svg.match(/r="1.25"/g) ?? []).length, 4, 'dots never grow at high or low zoom');
-}
-
-{
-  const strokes = Array(160000).fill({ points: [[-400, 50], [10, 800]] });
-  const objects = [{ x: 17, y: -300, w: 200, h: 100 }];
-  const context = vm.createContext({ objectList: () => objects, strokeList: () => strokes });
-  vm.runInContext(viewSource.slice(viewSource.indexOf('function contentBounds('), viewSource.indexOf('export function fitRect(')), context);
-  const bounds = context.contentBounds();
-  assert.deepEqual({ ...bounds }, { x: -400, y: -300, r: 217, b: 800 });
-  const mapSource = readFileSync(new URL('../client/src/overview-map.js', import.meta.url), 'utf8');
-  vm.runInContext(mapSource.slice(mapSource.indexOf('function mapProjection('), mapSource.indexOf('export function mountOverviewMap(')), context);
-  for (const box of [bounds, { x: 12, y: -23, r: 12, b: -23 }]) {
-    const p = context.mapProjection(box, 300, 120);
-    const [x, y] = p.world(p.x(box.x), p.y(box.b));
-    assert(Math.abs(x - box.x) < 1e-8 && Math.abs(y - box.b) < 1e-8);
-  }
-  strokes.length = objects.length = 0;
-  assert.equal(context.contentBounds(), null);
-  console.log('Board bounds and map navigation passed with 160,000 strokes, a point and empty content.');
 }

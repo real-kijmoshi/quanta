@@ -1,15 +1,11 @@
 import { openLive } from "./live-helper.mjs";
-import { stopServer } from "./stop-server.mjs";
+import { launch, stop as stopServer } from "./server-under-test.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep, basename } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { request } from "node:http";
-import { promisify } from "node:util";
-import { execFile } from "node:child_process";
 
 const work = await mkdtemp(join(tmpdir(), "quanta-hosted-test-"));
 const dataDir = join(work, "data");
@@ -17,16 +13,12 @@ const reservation = createServer();
 await new Promise((done) => reservation.listen(0, "127.0.0.1", done));
 const port = reservation.address().port;
 await new Promise((done) => reservation.close(done));
-const preload = join(work, "preload.mjs");
-await writeFile(preload, "globalThis.fetch = async () => Response.json({ data: [], models: [] });");
-let child, closed;
+let child;
 const password = "test-only-password-2026";
 async function start() {
-  child = spawn(process.execPath, ["--import", pathToFileURL(preload).href, fileURLToPath(new URL("../server/index.mjs", import.meta.url))], {
-    windowsHide: true, stdio: ["ignore", "pipe", "pipe", "ipc"],
+  child = launch({
     env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", QUANTA_DATA: dataDir, QUANTA_AUTH: "1", QUANTA_PUBLIC_URL: "https://quanta.test", QUANTA_ADMIN_EMAIL: "owner@example.com", QUANTA_ADMIN_PASSWORD: password, ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", OPENROUTER_API_KEY: "" },
   });
-  closed = new Promise((done) => child.once("close", done));
   let log = "";
   child.stderr.on("data", (chunk) => { log += chunk; });
   await new Promise((done, reject) => {
@@ -36,7 +28,7 @@ async function start() {
     child.once("close", () => { clearTimeout(timer); reject(new Error(log)); });
   });
 }
-async function stop() { await stopServer(child, closed); child = null; }
+async function stop() { await stopServer(child); child = null; }
 async function call(path, { cookie, body, method = "GET", headers = {} } = {}) {
   return new Promise((done, reject) => {
     const req = request(`http://127.0.0.1:${port}${path}`, { method, headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...headers } }, (res) => {
@@ -116,6 +108,10 @@ try {
   assert.equal((await call(`/api/boards/${board.id}`, { cookie: alice })).status, 403, "revoked membership immediately removes board access");
   assert.deepEqual((await call("/api/workspace", { cookie: alice })).data.access.folderIds, [b.id]);
   assert.equal((await post("/api/auth/accept", alice, { token: invite.token })).status, 403);
+  const upload = async () => (await call("/api/assets", { cookie: alice, method: "POST", body: {}, headers: { "content-type": "image/png" } })).status;
+  assert.equal(await upload(), 200, "still a member of one folder");
+  assert.equal((await call(`/api/folders/${b.id}/invitations/${other.id}`, { cookie: owner, method: "DELETE" })).status, 200);
+  assert.equal(await upload(), 403, "without any membership there is nothing to upload to");
   assert.equal((await post("/api/auth/password", alice, { currentPassword: password, password: "updated-test-password-2026" })).status, 200);
   assert.equal((await call("/api/workspace", { cookie: alice })).status, 401, "password changes revoke sessions");
   assert.equal((await post("/api/auth/login", null, { email: "alice@example.com", password })).status, 401);
@@ -128,9 +124,6 @@ try {
   const persisted = await readFile(join(dataDir, "accounts.json"), "utf8");
   for (const secret of [password, "updated-test-password-2026", alice.split("=")[1], invite.token]) assert.ok(!persisted.includes(secret), "plaintext passwords, cookies, and invitations are not persisted");
   await stop();
-  await promisify(execFile)(process.execPath, [fileURLToPath(new URL("../scripts/reset-password.mjs", import.meta.url)), "alice@example.com"], { windowsHide: true, env: { ...process.env, QUANTA_DATA: dataDir, QUANTA_AUTH: "1", QUANTA_PUBLIC_URL: "https://quanta.test", QUANTA_RESET_PASSWORD: "recovered-password-2026" } });
-  await start();
-  assert.equal((await post("/api/auth/login", null, { email: "alice@example.com", password: "recovered-password-2026" })).status, 200, "administrator password recovery works offline");
   const storage = new Map();
   globalThis.localStorage = { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) };
   const { prefs, setPrefs } = await import("../client/src/core.js");

@@ -5,8 +5,6 @@
 // Three canvases: highlighter ink (multiply-blended so text shows through, like
 // a real marker), pen ink, and a live layer painted on input for the stroke
 // being drawn, the lasso, and other people's in-progress strokes.
-import { icon } from "./icons.js";
-import { stabilizePoint } from "./writing-model.js";
 import { $, app, el, emit, on, prefs, setPrefs, uid } from "./core.js";
 import { displayInk, drawnTheme } from "./theme.js";
 import {
@@ -31,6 +29,7 @@ import {
   pointInPolygon,
   recognizeShape,
   splitStroke,
+  stabilizePoint,
   strokeBounds,
   strokeHits,
   strokeInPolygon,
@@ -50,7 +49,7 @@ const DEFAULTS = {
   eraser: "stroke",
   eraserSize: 14,
   snap: true,
-  stabilization: 0,
+  stabilization: 0.35,
   fingerDraws: false,
 };
 
@@ -136,12 +135,9 @@ export function mountInk() {
     } else if (lasso && ids?.some((id) => lasso.objectIds.includes(id))) refreshLassoBounds();
   });
   on("board:opened", () => {
-    clearTimeout(holdTimer);
-    active = activeBounds = null;
     clearInkSelection();
     peerInk.clear();
     scheduleRedraw();
-    scheduleLive();
   });
   on("theme", () => {
     for (const swatch of lassoBar.querySelectorAll("[data-color]")) swatch.style.setProperty("--ink", displayInk(swatch.dataset.color));
@@ -373,7 +369,8 @@ export function beginStroke(event, tool) {
   const first = active.points[0];
   activeBounds = { x: first[0], y: first[1], r: first[0], b: first[1] };
   holdAnchor = { x: event.clientX, y: event.clientY };
-  armHold();
+  if (event.shiftKey) active.ruler = true;
+  else armHold();
   paintLiveNow();
   sendPresence({ inkStroke: active }, { urgent: true });
 }
@@ -400,21 +397,36 @@ function snapActive() {
 
 export function extendStroke(event) {
   if (!active || active.shape) return;
-  const events = typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : [];
+  // Shift at pen-down locks the origin. Keep the end editable until lift.
+  const lift = event.type === "pointerup";
+  const ruler = active.ruler;
+  const events = !ruler && !lift ? event.getCoalescedEvents?.() : null;
   const minGap = 0.35 / view.zoom;
-  for (const e of events.length ? events : [event]) {
-    const last = active.points[active.points.length - 1];
-    const point = active.tool === "pen" ? stabilizePoint(last, pointFrom(e), inkSettings.stabilization, view.zoom) : pointFrom(e);
+  for (const e of events?.length ? events : [event]) {
+    const previous = active.points.at(-1);
+    const raw = pointFrom(e);
+    // Pointer-up reports zero pressure. Do not invent a heavy final dab.
+    if (lift && e.pointerType === "pen" && !e.pressure) raw[2] = previous[2];
+    const point = !lift && !ruler && active.tool === "pen"
+      ? stabilizePoint(previous, raw, inkSettings.stabilization, view.zoom) : raw;
+    if (ruler) {
+      // Peer previews stream appended points. A moving end replaces both.
+      active.version += 1;
+      active.points.length = 1;
+      const [x, y] = active.points[0];
+      activeBounds = { x, y, r: x, b: y };
+    }
+    const last = active.points.at(-1);
     if (Math.hypot(point[0] - last[0], point[1] - last[1]) > minGap) {
       active.points.push(point);
       activeBounds.x = Math.min(activeBounds.x, point[0]); activeBounds.y = Math.min(activeBounds.y, point[1]);
       activeBounds.r = Math.max(activeBounds.r, point[0]); activeBounds.b = Math.max(activeBounds.b, point[1]);
-    }
-    else if (point[2] > last[2]) last[2] = point[2];
+    } else if (point[2] > last[2]) last[2] = point[2];
   }
-  const predicted = typeof event.getPredictedEvents === "function" ? event.getPredictedEvents() : [];
+  if (lift) return;
+  const predicted = ruler ? [] : event.getPredictedEvents?.() ?? [];
   active.predicted = predicted.slice(0, 2).map(pointFrom);
-  if (holdAnchor && Math.hypot(event.clientX - holdAnchor.x, event.clientY - holdAnchor.y) > 3) {
+  if (!ruler && holdAnchor && Math.hypot(event.clientX - holdAnchor.x, event.clientY - holdAnchor.y) > 3) {
     holdAnchor = { x: event.clientX, y: event.clientY };
     armHold();
   }
@@ -434,7 +446,7 @@ export function cancelStroke() {
 export function endStroke() {
   clearTimeout(holdTimer);
   if (!active) return;
-  const { predicted, version, ...stroke } = active;
+  const { predicted, version, ruler, ...stroke } = active;
   active = null;
   activeBounds = null;
   if (stroke.points.length) {
@@ -484,7 +496,7 @@ export function eraseAt(point) {
 
 // -------------------------------------------------------------------- lasso
 //
-// The lasso selects ink and cards together, like a notebook app: draw a loop,
+// The lasso selects ink and cards together, like a notes app: draw a loop,
 // then drag inside it to move, drag the corner to scale, or use the bar.
 
 let lassoBar = null;
@@ -516,22 +528,22 @@ export function clearInkSelection() {
 }
 
 function selectionBox() {
-  let x = Infinity, y = Infinity, r = -Infinity, b = -Infinity;
-  function include(box) {
-    x = Math.min(x, box.x);
-    y = Math.min(y, box.y);
-    r = Math.max(r, box.r);
-    b = Math.max(b, box.b);
-  }
+  const boxes = [];
   for (const id of lasso.strokeIds) {
     const stroke = state.board.strokes[id];
-    if (stroke) include(strokeBounds(stroke));
+    if (stroke) boxes.push(strokeBounds(stroke));
   }
   for (const id of lasso.objectIds) {
     const o = object(id);
-    if (o) include({ x: o.x, y: o.y, r: o.x + o.w, b: o.y + o.h });
+    if (o) boxes.push({ x: o.x, y: o.y, r: o.x + o.w, b: o.y + o.h });
   }
-  return x === Infinity ? null : { x, y, r, b };
+  if (!boxes.length) return null;
+  return {
+    x: Math.min(...boxes.map((b) => b.x)),
+    y: Math.min(...boxes.map((b) => b.y)),
+    r: Math.max(...boxes.map((b) => b.r)),
+    b: Math.max(...boxes.map((b) => b.b)),
+  };
 }
 
 function refreshLassoBounds() {
@@ -674,6 +686,17 @@ export function endLasso() {
   return lasso.strokeIds.length + lasso.objectIds.length;
 }
 
+/** Put the lasso back as it was before the current drag. The cards themselves come back with cancelGesture. */
+export function cancelLasso() {
+  if (!lasso || lasso.mode === "idle") return;
+  if (lasso.mode === "drawing") return clearInkSelection();
+  hidden = new Set();
+  lasso.mode = "idle";
+  lasso.offset = { dx: 0, dy: 0, scale: 1 };
+  refreshLassoBounds();
+  scheduleRedraw();
+}
+
 function drawLasso(c) {
   const z = view.zoom;
   c.save();
@@ -727,8 +750,6 @@ function mountLassoBar() {
       el("button", { class: "ink-color small", style: `--ink:${displayInk(color)}`, title: "Recolour ink", dataset: { act: "color", color }, type: "button" }),
     )),
     el("div", { class: "tb-group" }, [
-      el("button", { class: "tb-btn tb-icon", dataset: { act: "fit" }, type: "button", title: "Zoom to selection (Shift+2)", "aria-label": "Zoom to selection" }, [icon("fit")]),
-      el("button", { class: "tb-btn", dataset: { act: "recognize" }, type: "button", title: "Convert selected handwriting to text", text: "To text" }),
       el("button", { class: "tb-btn", dataset: { act: "duplicate" }, type: "button", title: "Duplicate (Ctrl+D)", text: "Duplicate" }),
       el("button", { class: "tb-btn danger", dataset: { act: "delete" }, type: "button", title: "Delete (Del)", text: "Delete" }),
     ]),
@@ -739,10 +760,8 @@ function mountLassoBar() {
     if (!button || !lasso) return;
     if (button.dataset.act === "color") {
       updateStrokes(lasso.strokeIds, (s) => (s.tool === "highlighter" ? {} : { color: button.dataset.color }));
-    } else if (button.dataset.act === "recognize") emit("notes:recognize");
-    else if (button.dataset.act === "fit") emit("selection:fit");
-    else if (button.dataset.act === "duplicate") duplicateInkSelection();
-    else if (button.dataset.act === "delete") emit("selection:delete");
+    } else if (button.dataset.act === "duplicate") duplicateInkSelection();
+    else if (button.dataset.act === "delete") deleteInkSelection();
   });
   on("view", positionLassoBar);
 }
@@ -753,18 +772,16 @@ function positionLassoBar() {
   lassoBar.hidden = !show;
   if (!show) return;
   const b = lasso.bounds;
-  lassoBar.style.setProperty("--anchor-left", `${((b.x + b.r) / 2) * view.zoom + view.x}px`);
-  lassoBar.style.setProperty("--anchor-top", `${Math.max(56, b.y * view.zoom + view.y - 18)}px`);
+  lassoBar.style.left = `${((b.x + b.r) / 2) * view.zoom + view.x}px`;
+  lassoBar.style.top = `${Math.max(56, b.y * view.zoom + view.y - 18)}px`;
 }
 
 export function deleteInkSelection() {
   if (!lasso || lasso.mode === "drawing") return 0;
-  // Removing the final stroke can synchronously clear the live selection.
-  const { strokeIds, objectIds } = lasso;
-  const count = strokeIds.length + objectIds.length;
+  const count = lasso.strokeIds.length + lasso.objectIds.length;
   transact(() => {
-    removeStrokes(strokeIds);
-    removeObjects(objectIds);
+    removeStrokes(lasso.strokeIds);
+    removeObjects(lasso.objectIds);
   });
   clearInkSelection();
   return count;
@@ -776,7 +793,8 @@ export function duplicateInkSelection() {
   const strokes = lasso.strokeIds
     .map((id) => state.board.strokes[id])
     .filter(Boolean)
-    .map((s) => ({ ...structuredClone(s), id: uid("ink"), points: s.points.map(([x, y, p]) => [x + offset, y + offset, p]) }));
+    // A copy is not in the original's group.
+    .map((s) => ({ ...structuredClone(s), id: uid("ink"), group: undefined, points: s.points.map(([x, y, p]) => [x + offset, y + offset, p]) }));
   let objects = [];
   transact(() => {
     if (strokes.length) addStrokes(strokes);

@@ -1,14 +1,11 @@
 // Concrete examples transcribed from quanta-ad.mp4, rather than feature names.
 import assert from "node:assert/strict";
-import { readFile, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import { evaluateCard, evaluate, parse, makeScope } from "../client/src/math.js";
 import { buildPlot, renderPlot, setParamInText } from "../client/src/plot.js";
 import { recognizeShape } from "../client/src/stroke.js";
 import { resultSeries, resultChart } from "../shared/result-series.js";
-import { runCode, splitHarnessOutput } from "../server/exec.mjs";
 
 const source = "θ = 30°\nm = 2\nF = m g sin(θ)\na = F / m";
 const rows = evaluateCard(source);
@@ -92,18 +89,6 @@ const worker = vm.createContext({ self: { postMessage(result) { jsResult = resul
 vm.runInContext((await readFile(new URL("../client/src/js-worker.js", import.meta.url), "utf8")).replace(/^import .*;\n/gm, ""), worker);
 await worker.self.onmessage({ data: { id: "trailer-js", code: "const t = [0, .5, 1, 1.5, 2]; t.map(x => Math.round(.5 * 4.903 * x ** 2 * 100) / 100)" } });
 assert.equal(jsResult.ok, true); assert.deepEqual(jsResult.series, points);
-const python = await runCode("python", "import numpy as np\nt = np.linspace(0, 2, 5)\nx = 0.5 * 4.903 * t**2\nx.round(2)");
-if (python.ok) {
-  assert.match(python.value, /9\.81/); assert.deepEqual(python.series, points);
-} else if (/No module named ['"]numpy/.test(python.stderr || "")) {
-  const basic = await runCode("python", "[0, .61, 2.45, 5.52, 9.81]");
-  assert.equal(basic.ok, true); assert.deepEqual(basic.series, points);
-  console.log("Local NumPy unavailable; automatic browser fallback is checked below.");
-} else if (/not installed on this machine/.test(python.error || "")) {
-  console.log("Local Python unavailable; browser fallback is checked below.");
-} else assert.fail(python.error || python.stderr);
-assert.deepEqual(splitHarnessOutput('\u001eSERIES:[[0,1],[1,2]]\nhello').series, [[0, 1], [1, 2]]);
-assert.equal(splitHarnessOutput('\u001eSERIES:broken\nhello').stdout, "hello");
 // Real runner fallback: an installed Python missing NumPy needs no pip setup.
 let browserCalls = 0;
 const doc = { id: "board", objects: { code: { id: "code", type: "code", text: "import numpy as np", props: { lang: "python" } } } };
@@ -113,18 +98,9 @@ const runner = vm.createContext({
   setTimeout, clearTimeout, Date, performance,
   fakePython: async () => { browserCalls++; return { ok: true, value: "array([0., 9.81])", series: [[0, 0], [1, 9.81]] }; },
 });
-vm.runInContext((await readFile(new URL("../client/src/run.js", import.meta.url), "utf8")).replace(/^import .*;\n/gm, "").replace(/^export /gm, "").replaceAll('new URL("./js-worker.js", import.meta.url)', '"js-worker.js"').replaceAll('new URL("./py-worker.js", import.meta.url)', '"py-worker.js"'), runner);
+vm.runInContext((await readFile(new URL("../client/src/run.js", import.meta.url), "utf8")).replace(/^import .*;\n/gm, "").replace(/^export /gm, "").replaceAll('new URL("./js-worker.js", import.meta.url)', '"js-worker.js"').replaceAll('new URL("./py-worker.js", import.meta.url)', '"py-worker.js"').replaceAll("import.meta.url", '"http://localhost/src/run.js"'), runner);
 vm.runInContext("runPythonInBrowser = fakePython", runner);
-await vm.runInContext("runCodeObject('code')", runner);
+await vm.runInContext("trustCode('import numpy as np'); runCodeObject('code')", runner);
 assert.equal(browserCalls, 1); assert.equal(doc.objects.code.props.output.where, "browser"); assert.equal(doc.objects.code.props.output.ok, true);
 assert.deepEqual(doc.objects.code.props.output.series, [[0, 0], [1, 9.81]]);
-console.log("PASS: actual Python/JS numeric output, inline charts, bounded/safe data and automatic scientific-package fallback");
-
-const work = await mkdtemp(join(tmpdir(), "quanta-trailer-")); process.env.QUANTA_DATA = work;
-const store = await import("../server/store.mjs");
-try {
-  await store.init();
-  for (let i = 0; i < 4; i++) await store.createBoard({ name: `Trailer ${i}` });
-  assert.ok((await store.listWorkspace()).boards.length > 3, "there is no three-board quota");
-} finally { await store.close(); await rm(work, { recursive: true, force: true }); }
-console.log("PASS: trailer's unlimited-board workspace claim");
+console.log("PASS: actual JavaScript numeric output, inline charts, bounded/safe data and automatic scientific-package fallback");

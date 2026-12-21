@@ -130,7 +130,7 @@ export function initials(name) {
 }
 
 let toastTimer = null;
-export function toast(message, kind = "", action = null) {
+export function toast(message, kind = "") {
   const node = $("#toast");
   if (!node) return;
   // A popover sits in the top layer, so messages show above open dialogs.
@@ -139,25 +139,11 @@ export function toast(message, kind = "", action = null) {
   node.textContent = message;
   node.className = `toast show ${kind}`;
   clearTimeout(toastTimer);
-  const dismiss = () => {
-    if (action && !node.contains(button)) return;
-    node.className = "toast";
-    node.querySelector?.(".toast-action")?.remove();
-    clearTimeout(toastTimer);
-  };
-  let button;
-  if (action) {
-    button = el("button", { class: "toast-action", text: action.label, type: "button", onclick: () => {
-      dismiss();
-      action.run();
-    } });
-    node.append(button);
-    toastTimer = setTimeout(dismiss, 6500);
-    return dismiss;
-  }
   // Longer messages and failures stay long enough to read.
   const time = Math.min(8000, Math.max(2800, String(message).length * 60)) + (kind === "bad" ? 2000 : 0);
-  toastTimer = setTimeout(dismiss, time);
+  toastTimer = setTimeout(() => {
+    node.className = "toast";
+  }, time);
 }
 
 export function download(filename, text, type = "application/json") {
@@ -212,8 +198,14 @@ export function peerInk(color) {
   return 1.05 / (luminance + 0.05) >= 4.5 ? "#fff" : "#15171a";
 }
 
-/** Inline custom properties for anything drawn in a person's colour. */
-export const peerStyle = (color) => `--peer:${color};--peer-ink:${peerInk(color)}`;
+/**
+ * Inline custom properties for anything drawn in a person's colour. The colour comes from
+ * that person's browser: anything but a plain one could bring its own style rules along.
+ */
+export function peerStyle(color) {
+  const plain = /^#[0-9a-f]{6}$/i.test(color ?? "") ? color : PEER_COLORS[0];
+  return `--peer:${plain};--peer-ink:${peerInk(plain)}`;
+}
 
 export const PEER_NAMES = ["Indigo", "Coral", "Amber", "Green", "Violet", "Teal", "Pink", "Slate"];
 export const colorName = (color) => PEER_NAMES[PEER_COLORS.indexOf(color)] ?? "Custom";

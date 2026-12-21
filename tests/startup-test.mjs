@@ -1,16 +1,14 @@
 // Server startup summary and failure checks: node tests/startup-test.mjs
 import assert from "node:assert/strict";
-import { stopServer } from "./stop-server.mjs";
-import { spawn } from "node:child_process";
+import { launch, stop as stopServer } from "./server-under-test.mjs";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const server = fileURLToPath(new URL("../server/index.mjs", import.meta.url));
-const root = dirname(dirname(server));
+const root = fileURLToPath(new URL("../", import.meta.url));
 const work = await mkdtemp(join(tmpdir(), "quanta-startup-"));
 const baseEnv = { ...process.env, NO_COLOR: "1", TERM: "dumb", QUANTA_SKIP_UPDATE: "1" };
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -20,8 +18,8 @@ const freePort = () => new Promise(resolve => {
 });
 
 function start(env = {}) {
-  const child = spawn(process.execPath, [server], {
-    cwd: root, env: { ...baseEnv, ...env }, stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true,
+  const child = launch({
+    cwd: root, env: { ...baseEnv, ...env }, stdio: ["ignore", "pipe", "pipe"],
   });
   const output = { stdout: "", stderr: "" };
   child.stdout.setEncoding("utf8").on("data", text => { output.stdout += text; });
@@ -46,7 +44,7 @@ async function waitExit(run, timeout = 30000) {
   return status;
 }
 
-async function stop(run) { await stopServer(run.child, run.exited); }
+async function stop(run) { await stopServer(run.child); }
 const lines = text => text.trimEnd().split(/\r?\n/).filter(Boolean);
 
 // A healthy start prints one summary: both URLs on the same host, an absolute
@@ -86,7 +84,7 @@ const lines = text => text.trimEnd().split(/\r?\n/).filter(Boolean);
     const shareLine = lines(text).find(line => line.startsWith("Share"));
     assert.ok(shareLine?.includes(shareUrl), `share URL is printed: ${shareLine}`);
     assert.match(text, new RegExp(`^MCP endpoint\\s+http://localhost:${port}/mcp$`, "m"));
-    assert.match(text, /Let others in: open a board, then Share > Create invite link\./);
+    assert.match(text, /Let others in: open a board, then Share > Copy link\./);
   } finally { await stop(run); }
 }
 

@@ -5,7 +5,7 @@ import { clearInkSelection } from "./ink.js";
 import { select } from "./objects.js";
 import { setMode } from "./canvas.js";
 import { contentBounds, fitRect } from "./view.js";
-import { rememberView } from "./saved-views.js";
+import { bounds } from "./geometry.js";
 import { closeModal, createDialog, openModal } from "./dialog.js";
 import { outlineLayout } from "./outline-layout.js";
 import { renderOutlinePreview } from "./outline-preview.js";
@@ -13,9 +13,9 @@ import { renderOutlinePreview } from "./outline-preview.js";
 const example = "Field trip\n  Before\n    Pick a route\n    Check the weather\n  On the day\n    Meet at the station\n    Take photos\n  After\n    Share notes";
 
 function insertMap(nodes) {
-  const bounds = contentBounds();
-  const x = (bounds?.r ?? -120) + 120;
-  const y = bounds?.y ?? 0;
+  const boardBounds = contentBounds();
+  const x = (boardBounds?.r ?? -120) + 120;
+  const y = boardBounds?.y ?? 0;
   const cards = [];
   const colours = ["blue", "green", "pink", "plain"];
   let branch = 0;
@@ -34,15 +34,16 @@ function insertMap(nodes) {
       }
     }
   });
+  if (!cards.length) return;
   if (app.following) {
     app.following = null;
     emit("follow", null);
   }
-  rememberView();
   clearInkSelection();
   setMode("select");
   select(cards.map(card => card.id));
-  fitRect(contentBounds(cards, []), 96, 1.1);
+  const rect = bounds(cards);
+  fitRect({ ...rect, r: rect.x + rect.w, b: rect.y + rect.h }, 96, 1.1);
   $("#canvasShell").focus({ preventScroll: true });
 }
 

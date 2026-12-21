@@ -1,13 +1,16 @@
-// "Your assistants" in Workspace settings (hosted accounts): bring your own provider
-// key for the in-app assistant, or connect your own assistant to this workspace over MCP.
+// The Assistant section in Settings: your own provider key for the assistant panel, and
+// how to let your own AI program work on these boards over MCP.
 import { copyText, el, toast } from "./core.js";
 import { api } from "./doc.js";
 
-const PROVIDERS = {
-  openai: { name: "OpenAI", placeholder: "sk-…", note: "An OpenAI API key. ChatGPT subscriptions do not include API access." },
-  anthropic: { name: "Anthropic", placeholder: "sk-ant-…", note: "An Anthropic API key from console.anthropic.com." },
-  openrouter: { name: "OpenRouter", placeholder: "sk-or-…", note: "One key for many models." },
+export const PROVIDERS = {
+  openai: { name: "OpenAI", placeholder: "sk-…", note: "An OpenAI API key. ChatGPT subscriptions do not include API access.", url: "https://platform.openai.com/api-keys" },
+  anthropic: { name: "Anthropic", placeholder: "sk-ant-…", note: "An Anthropic API key. Claude subscriptions do not include API access.", url: "https://console.anthropic.com/settings/keys" },
+  openrouter: { name: "OpenRouter", placeholder: "sk-or-…", note: "One key for many models.", url: "https://openrouter.ai/keys" },
 };
+
+/** Connect a provider with a key, or disconnect it with null. */
+export const saveKey = (id, key) => api(`/api/connections/providers/${id}`, key === null ? { method: "DELETE" } : { method: "PUT", body: { key } });
 
 const when = (time) => (time ? new Date(time).toLocaleDateString() : "never");
 
@@ -15,6 +18,37 @@ async function copy(text, label) {
   if (await copyText(text)) toast(`${label} copied`);
   else toast("Copy failed. Select the text and press Ctrl+C.", "bad");
 }
+
+/** What to paste where, per program: [name, steps, what to copy]. */
+function recipes(data, token = null) {
+  const url = data.mcpUrl;
+  const json = (value) => JSON.stringify({ mcpServers: { quanta: value } }, null, 2);
+  const remote = { url, ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) };
+  return [
+    data.program
+      ? ["Claude Desktop", "In Claude, open Settings → Developer → Edit Config. Paste this into the file it shows; if the file already has “mcpServers”, add only the “quanta” part to it. Then quit Claude completely and open it again. Quanta starts by itself when Claude needs it.", json(data.program)]
+      : ["Claude or ChatGPT", "Add a custom connector and paste this address. Anyone who has it can change your boards, so treat it like a password.", `${url}/${token}`],
+    ["Claude Code", "Run this once in a terminal.", `claude mcp add --transport http quanta ${url}${token ? ` --header "Authorization: Bearer ${token}"` : ""}`],
+    ["Cursor", "Paste this into the file .cursor/mcp.json in your home folder or project.", json(remote)],
+    ["Other", `Any program that can use MCP over HTTP. Enter this address${token ? ` and the header “Authorization: Bearer ${token}”` : ""}.`, url],
+  ];
+}
+
+function recipePicker(data, token = null) {
+  const list = recipes(data, token);
+  const box = el("div", { class: "assistant-recipe" });
+  const tabs = el("div", { class: "settings-seg", role: "radiogroup", "aria-label": "Program" });
+  const show = (index) => {
+    const [name, steps, text] = list[index];
+    [...tabs.children].forEach((tab, at) => tab.setAttribute("aria-checked", String(at === index)));
+    box.replaceChildren(el("p", { class: "hint", text: steps }), el("pre", { text }), el("button", { class: "ghost-btn small", type: "button", text: "Copy", onclick: () => copy(text, `${name} setup`) }));
+  };
+  tabs.append(...list.map(([name], index) => el("button", { type: "button", role: "radio", text: name, onclick: () => show(index) })));
+  show(0);
+  return el("div", { class: "assistant-reveal" }, [tabs, box]);
+}
+
+const EXAMPLES = "Then ask, for example: “Make a board for my trip with a kanban list”, “Tidy up the cards on my Physics board” or “Turn these notes into a flowchart in Quanta”.";
 
 export function assistantSettings() {
   const root = el("section", { class: "assistant-settings" });
@@ -40,11 +74,18 @@ export function assistantSettings() {
     form.onsubmit = (event) => {
       event.preventDefault();
       if (!input.value.trim()) return;
-      run(save, async () => { changed(await api(`/api/connections/providers/${provider.id}`, { method: "PUT", body: { key: input.value } })); toast(`${meta.name} connected`); });
+      run(save, async () => { changed(await saveKey(provider.id, input.value)); toast(`${meta.name} connected`); });
     };
-    const remove = provider.connected ? el("button", { class: "folder-action danger", type: "button", text: "Disconnect", onclick: (event) => run(event.currentTarget, async () => changed(await api(`/api/connections/providers/${provider.id}`, { method: "DELETE" }))) }) : null;
+    const remove = provider.connected ? el("button", { class: "folder-action danger", type: "button", text: "Disconnect", onclick: (event) => run(event.currentTarget, async () => changed(await saveKey(provider.id, null))) }) : null;
     return el("div", { class: "assistant-row" }, [el("strong", { text: meta.name }), el("p", { class: "hint", text: meta.note }), form, remove]);
   };
+
+  const localSection = (data) => [
+    el("h3", { text: "Let your own AI program use your boards" }),
+    el("p", { class: "hint", text: "Claude, Cursor and others can read and change the boards on this computer, with the subscription you already have. You see every change at once, and can tell it to undo." }),
+    recipePicker(data),
+    el("p", { class: "hint", text: EXAMPLES }),
+  ];
 
   const tokenSection = (data) => {
     const name = el("input", { class: "folder-input", placeholder: "Name, for example ChatGPT", "aria-label": "Connection name", maxlength: 60, required: true });
@@ -57,16 +98,10 @@ export function assistantSettings() {
       el("span", {}, [el("strong", { text: token.name }), el("small", { text: ` · last used ${when(token.lastUsedAt)}` })]),
       el("button", { class: "folder-action danger", type: "button", text: "Revoke", onclick: (event) => run(event.currentTarget, async () => { if (fresh?.id === token.id) fresh = null; changed(await api(`/api/connections/tokens/${token.id}`, { method: "DELETE" })); }) }),
     ]));
-    const reveal = fresh ? el("div", { class: "assistant-reveal", role: "status" }, [
+    const reveal = fresh ? el("div", { role: "status" }, [
       el("strong", { text: `“${fresh.name}” is ready. Copy it now; it is shown only once.` }),
-      el("p", { class: "hint", text: "Claude Code, Cursor, Codex and other clients that accept headers:" }),
-      el("code", { text: data.mcpUrl }),
-      el("button", { class: "ghost-btn small", type: "button", text: "Copy URL", onclick: () => copy(data.mcpUrl, "URL") }),
-      el("code", { text: `Authorization: Bearer ${fresh.token}` }),
-      el("button", { class: "ghost-btn small", type: "button", text: "Copy token", onclick: () => copy(fresh.token, "Token") }),
-      el("p", { class: "hint", text: "ChatGPT and Claude custom connectors that cannot send headers: use this single URL. Anyone holding it can edit your boards, so treat it like a password." }),
-      el("code", { text: `${data.mcpUrl}/${fresh.token}` }),
-      el("button", { class: "ghost-btn small", type: "button", text: "Copy connector URL", onclick: () => copy(`${data.mcpUrl}/${fresh.token}`, "Connector URL") }),
+      recipePicker(data, fresh.token),
+      el("p", { class: "hint", text: EXAMPLES }),
     ]) : null;
     return [el("h3", { text: "Connect your own assistant" }),
       el("p", { class: "hint", text: "Let ChatGPT, Claude, Cursor or any MCP client read and edit the boards you can open, using your own subscription. It cannot see other people's folders." }),
@@ -76,9 +111,9 @@ export function assistantSettings() {
   function render(data) {
     root.replaceChildren(
       el("h3", { text: "Your assistants" }),
-      el("p", { class: "hint", text: "Use your own API key for Tutor and Board assistant. Keys are encrypted on the server and only used for your requests." }),
+      el("p", { class: "hint", text: `Use your own API key for the assistant panel. Keys are stored encrypted on ${data.program ? "this computer" : "the server"} and only used for your requests.` }),
       ...data.providers.map((provider) => providerRow(data, provider)),
-      ...tokenSection(data),
+      ...(data.program ? localSection(data) : tokenSection(data)),
     );
   }
 

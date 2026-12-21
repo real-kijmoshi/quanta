@@ -5,26 +5,19 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { networkInterfaces, tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { request } from "node:http";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { openLive } from "./live-helper.mjs";
-import { waitForName } from "../scripts/cloudflared.mjs";
+import { launch, stop as stopServer } from "./server-under-test.mjs";
 
 const work = await mkdtemp(join(tmpdir(), "quanta-sharing-test-"));
 const home = join(work, "home");
 const runFile = join(work, "run.json");
-const preload = join(work, "preload.mjs");
 const cloudflared = join(work, "cloudflared.mjs");
 const broken = join(work, "cloudflared-broken");
 const seenConfig = join(work, "cloudflared-config-seen");
 const TUNNEL_HOST = "fake-quanta-test.trycloudflare.com";
-// No provider calls; and since Windows cannot deliver SIGTERM to a child, a
-// message asks the server to run its own shutdown.
-await writeFile(preload, `globalThis.fetch = async () => Response.json({ data: [], models: [] });
-if (process.send) process.on("message", (message) => { if (message === "shut down") process.emit("SIGTERM"); });
-`);
 // Stands in for cloudflared: prints a quick-tunnel address and keeps running.
 await writeFile(cloudflared, `import { existsSync, readFileSync, writeFileSync } from "node:fs";
 if (existsSync(${JSON.stringify(broken)})) { console.error("ERR failed to request quick Tunnel"); process.exit(1); }
@@ -45,15 +38,17 @@ const freePort = async () => {
   return port;
 };
 
-async function start(script, extra = {}, ipc = false) {
+async function start(extra = {}) {
   const port = await freePort();
   const env = { ...process.env };
   for (const name of ["HOST", "QUANTA_AUTH", "QUANTA_TUNNEL_URL", "QUANTA_TUNNEL_CHILD", "QUANTA_ALLOWED_HOSTS", "QUANTA_OWNER_TOKEN", "QUANTA_RUN_FILE"]) delete env[name];
   Object.assign(env, {
     PORT: String(port), QUANTA_DATA: join(work, `data-${port}`), QUANTA_HOME: home, QUANTA_CLI: "1", QUANTA_CLOUDFLARED: cloudflared,
-    NODE_OPTIONS: `--import ${pathToFileURL(preload).href}`, ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", OPENROUTER_API_KEY: "", OPENAI_API_KEY: "",
+    ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", OPENROUTER_API_KEY: "", OPENAI_API_KEY: "",
   }, extra);
-  const child = spawn(process.execPath, [fileURLToPath(new URL(script, import.meta.url))], { env, windowsHide: true, stdio: ["ignore", "pipe", "pipe", ...(ipc ? ["ipc"] : [])], detached: process.platform !== "win32" });
+  const stdio = ["ignore", "pipe", "pipe"];
+  const detached = process.platform !== "win32";
+  const child = launch({ env, stdio, detached });
   children.push(child);
   let log = "", errors = "";
   child.stderr.on("data", (chunk) => { errors += chunk; });
@@ -100,7 +95,7 @@ const note = (id, text) => ({ id, type: "note", x: 0, y: 0, w: 200, h: 120, text
 
 try {
   await writeFile(runFile, JSON.stringify({ pid: process.pid, mode: "local" }));
-  const { base, port, child: server } = await start("../server/index.mjs", { QUANTA_RUN_FILE: runFile }, true);
+  const { base, port, child: server } = await start({ QUANTA_RUN_FILE: runFile });
   const lanIp = Object.values(networkInterfaces()).flat().find((a) => a.family === "IPv4" && !a.internal)?.address;
 
   // ------------------------------------------- a folder and a board, as the UI makes them
@@ -236,25 +231,6 @@ try {
   assert.equal((await share(base, { mode: "local" })).data.mode, "local");
   assert.equal((await viaTunnel("/api/workspace", { cookie })).status, 403, "the public address stops working");
 
-  // ------------------------------------------- the link waits for its DNS name
-  const answers = (...codes) => {
-    const asked = [];
-    return { asked, resolve4: async (name) => {
-      asked.push(name);
-      const code = codes[Math.min(asked.length, codes.length) - 1];
-      if (code) throw Object.assign(new Error(code), { code });
-      return ["192.0.2.1"];
-    } };
-  };
-  const late = answers("ENOTFOUND", "ENOTFOUND", null);
-  assert.equal(await waitForName(TUNNEL_HOST, { resolver: late, interval: 5 }), true);
-  assert.equal(late.asked.length, 3, "a name that is not there yet is asked for again");
-  const blocked = answers("ETIMEOUT");
-  assert.equal(await waitForName(TUNNEL_HOST, { resolver: blocked, interval: 5 }), false);
-  assert.equal(blocked.asked.length, 3, "a network that cannot be asked is given up on");
-  assert.equal(await waitForName(TUNNEL_HOST, { resolver: answers("ENOTFOUND"), interval: 5, timeout: 30 }), false);
-  assert.equal(await waitForName(TUNNEL_HOST, { resolver: answers("ENOTFOUND"), stopped: () => true }), false);
-
   // ------------------------------------------- cloudflared unavailable
   await writeFile(broken, "");
   await share(base, { mode: "tunnel" });
@@ -267,27 +243,16 @@ try {
   await share(base, { mode: "tunnel" });
   assert.equal((await finished(base)).mode, "tunnel");
   const open = await openLive(`${base}/api/events?client=last`);
-  const stopped = new Promise((done) => server.once("close", done));
-  server.send("shut down");
+  const stopped = stopServer(server);
   assert.equal((await open.pumping).code, 1001);
   assert.equal(await stopped, 0, "graceful shutdown, tunnel included");
 
   // ------------------------------------------- an address set by the operator stays put
-  const pinned = await start("../server/index.mjs", { HOST: "127.0.0.1" });
+  const pinned = await start({ HOST: "127.0.0.1" });
   const fixed = (await call(`${pinned.base}/api/sharing`)).data;
   assert.equal(fixed.canControl, false);
   assert.match(fixed.reason, /HOST/);
   assert.equal((await share(pinned.base, { mode: "lan" })).status, 409);
-
-  // ------------------------------------------- `quanta --tunnel`: stop from the dialog
-  const cli = await start("../scripts/tunnel.mjs");
-  const running = (await call(`${cli.base}/api/sharing`)).data;
-  assert.equal(running.mode, "tunnel");
-  assert.equal(running.canControl, true);
-  assert.equal((await share(cli.base, { mode: "local" })).data.mode, "local");
-  await new Promise((done) => setTimeout(done, 500));
-  assert.equal((await call(`${cli.base}/health`)).data.tunnelUrl, null, "the server keeps running without the tunnel");
-  assert.equal(cli.child.exitCode, null);
 
   console.log("PASS: folder and board, live LAN share and stop without restart, invited guest drawing together, owner-only CSRF-safe sharing, saved default, tunnel start/stop/failure, graceful shutdown");
 } finally {

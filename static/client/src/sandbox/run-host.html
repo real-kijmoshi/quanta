@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!--
+  The code-card sandbox. The app frames this page with sandbox="allow-scripts"
+  and no allow-same-origin, so it runs in an opaque origin: no IndexedDB, no
+  localStorage, no cookies, and no way into the app's window. Code runs in
+  workers made here, which inherit this policy: eval (JavaScript cards), wasm
+  and Pyodide from jsDelivr (Python cards), and no other network.
+  The script hash must match the inline script below (tests/p2p-validate-test.mjs checks it).
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-u3OMnsdo/U6uuXsidtN2AWKFRN4VwYYdaMrxgdOgheo=' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src blob:; connect-src https://cdn.jsdelivr.net; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Quanta code sandbox</title>
+</head>
+<body>
+<script>
+"use strict";
+// Relays runs between the app (over one MessagePort) and the workers. Only the
+// app that framed this page gets the port: it is sent once, with the sources.
+let port = null;
+let sources = null;
+const jobs = new Map(); // run id -> JavaScript worker
+let python = null;
+const pythonJobs = new Set();
+
+const blobUrl = (text) => URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+const reply = (message) => port.postMessage(message);
+
+function finish(id, result) {
+  const worker = jobs.get(id);
+  if (worker) worker.terminate();
+  jobs.delete(id);
+  reply({ id, done: true, result });
+}
+
+function runJavaScript(id, code) {
+  let worker;
+  try { worker = new Worker(sources.js); }
+  catch (error) { reply({ id, done: true, result: { ok: false, error: `Worker unavailable: ${error.message}`, logs: [] } }); return; }
+  jobs.set(id, worker);
+  worker.onmessage = (event) => finish(id, event.data);
+  worker.onerror = (event) => { event.preventDefault(); finish(id, { ok: false, error: event.message || "Worker error", logs: [] }); };
+  worker.postMessage({ code, id });
+}
+
+function stopPython(error) {
+  python?.terminate();
+  python = null;
+  for (const id of pythonJobs) reply({ id, done: true, result: { ok: false, error } });
+  pythonJobs.clear();
+}
+
+function runPython(id, code) {
+  if (!python) {
+    python = new Worker(sources.py);
+    python.onmessage = (event) => {
+      const data = event.data;
+      if (!pythonJobs.has(data?.id)) return;
+      if (data.status) reply({ id: data.id, status: String(data.status) });
+      else if (data.done) { pythonJobs.delete(data.id); reply({ id: data.id, done: true, result: data }); }
+    };
+    python.onerror = (event) => { event.preventDefault(); stopPython(event.message || "Python worker failed"); };
+  }
+  pythonJobs.add(id);
+  python.postMessage({ id, code });
+}
+
+function handle(message) {
+  if (!message || typeof message.id !== "string") return;
+  if (message.op === "stop") {
+    if (jobs.has(message.id)) { jobs.get(message.id).terminate(); jobs.delete(message.id); }
+    if (pythonJobs.has(message.id)) { pythonJobs.delete(message.id); stopPython("Stopped"); }
+    return;
+  }
+  if (message.op !== "run" || typeof message.code !== "string") return;
+  if (message.lang === "python") runPython(message.id, message.code);
+  else runJavaScript(message.id, message.code);
+}
+
+addEventListener("message", (event) => {
+  if (port || event.source !== parent || event.data?.quantaSandbox !== "init" || !event.ports[0]) return;
+  sources = { js: blobUrl(event.data.sources.js), py: blobUrl(event.data.sources.py) };
+  port = event.ports[0];
+  port.onmessage = (message) => handle(message.data);
+  reply({ ready: true });
+});
+// Carries nothing: the app answers with the sources and the port.
+parent.postMessage({ quantaSandbox: "ready" }, "*");
+</script>
+</body>
+</html>

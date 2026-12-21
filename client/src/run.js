@@ -4,6 +4,7 @@
 // collaborator sees the same result.
 import { app, uid } from "./core.js";
 import { state, updateObject, uploadAsset } from "./doc.js";
+import { confirmSheet } from "./ui.js";
 
 const JS_TIMEOUT = 8000;
 const PY_TIMEOUT = 120000;
@@ -34,6 +35,13 @@ export function runJavaScript(code) {
     };
     worker.postMessage({ code, id });
   });
+}
+
+// The worker itself may only reach the Python download, so the page hands it this file.
+let harnessText = null;
+function pythonHarness() {
+  harnessText ??= fetch(new URL("../../shared/harness.py", import.meta.url)).then((r) => r.text());
+  return harnessText;
 }
 
 // One long-lived Pyodide worker, so packages load once per tab.
@@ -78,7 +86,7 @@ export function runPythonInBrowser(code, onStatus) {
       resolve({ ok: false, error: `Stopped after ${PY_TIMEOUT / 1000} s` });
     }, PY_TIMEOUT);
     pyPending.set(id, { resolve, timer, onStatus });
-    worker.postMessage({ id, code });
+    pythonHarness().then((harness) => worker.postMessage({ id, code, harness }));
   });
 }
 
@@ -127,11 +135,57 @@ async function storeImages(images = []) {
   return urls;
 }
 
+// Code that runs as a program on this computer can touch your files. Anyone you invite
+// to edit can write a code card, so code that was not typed here is run only after a yes.
+const TRUSTED_KEY = "quanta:trusted-code";
+const fingerprint = (text) => {
+  let a = 0x811c9dc5;
+  let b = 5381;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 0x01000193) >>> 0;
+    b = (Math.imul(b, 33) + code) >>> 0;
+  }
+  return `${text.length}.${a.toString(36)}.${b.toString(36)}`;
+};
+let trusted = null;
+let saveTrusted = 0;
+const trustedCode = () => {
+  if (!trusted) {
+    try { trusted = new Set(JSON.parse(localStorage.getItem(TRUSTED_KEY) ?? "[]")); } catch { trusted = new Set(); }
+  }
+  return trusted;
+};
+
+/** This exact code was typed or approved in this browser. */
+export function trustCode(text) {
+  const set = trustedCode();
+  const key = fingerprint(text);
+  set.delete(key);
+  set.add(key);
+  clearTimeout(saveTrusted);
+  saveTrusted = setTimeout(() => {
+    try { localStorage.setItem(TRUSTED_KEY, JSON.stringify([...set].slice(-400))); } catch { /* asked again next time */ }
+  }, 400);
+}
+
+function askBeforeRunning(text) {
+  return new Promise((resolve) => {
+    confirmSheet("Run this code on your computer?", "It was not written in this browser. Python cards run as a program here and can read and change your files. Read the code first, and run it only if you trust it.", async () => {
+      trustCode(text);
+      resolve(true);
+    }, "Run it");
+    document.querySelector("#confirmOverlay").addEventListener("close", () => setTimeout(() => resolve(false)), { once: true });
+  });
+}
+
 /** Runs a code object and stores the output on the object itself. */
 export async function runCodeObject(id) {
   const obj = state.board?.objects[id];
   if (!obj || obj.type !== "code") return null;
   const lang = obj.props?.lang || "javascript";
+  const onThisComputer = lang !== "javascript" && !(lang === "python" && pythonWhere() === "browser");
+  if (onThisComputer && !trustedCode().has(fingerprint(obj.text)) && !(await askBeforeRunning(obj.text))) return null;
   const setOutput = (output) => {
     const current = state.board?.objects[id];
     if (current) updateObject(id, { props: { ...current.props, output } }, { history: false });

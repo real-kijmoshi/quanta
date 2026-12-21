@@ -1,8 +1,7 @@
-import { documentKind } from "../shared/document-kind.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { EventEmitter } from "node:events";
 import vm from "node:vm";
+import { mergeCard, same } from "../client/src/merge.js";
 
 // Two browser tabs share profile storage, but must have distinct live IDs.
 const storage = new Map([["quanta:identity", JSON.stringify({ id: "legacy", name: "Sam", color: "#123456" })]]);
@@ -44,7 +43,6 @@ class BrowserSocket {
 const doc = (await readFile(new URL("../client/src/doc.js", import.meta.url), "utf8"))
   .replace(/^import .*;\r?\n/gm, "").replace(/^export /gm, "");
 const context = vm.createContext({
-  documentKind,
   Date: class extends Date { static now() { return now; } },
   app: { selection: new Set(), peers: new Map(), online: true },
   identity: () => ({ id: "sam-tab", name: "Sam", color: "#123456" }),
@@ -52,7 +50,7 @@ const context = vm.createContext({
   cacheBoard: async () => {}, readCachedBoard: async () => null,
   queueChanges: () => true, acknowledgeChanges() {}, readOutbox: () => null,
   readRenames: () => ({}), queueRename: () => true, settleRename() {},
-  structuredClone, console, AbortSignal, URL,
+  mergeCard, same, structuredClone, console, AbortSignal, URL,
   location: { href: "https://tunnel.test/", protocol: "https:", reload() { events.push(["reload"]); } },
   window: { addEventListener() {} }, document: { addEventListener() {} },
   setTimeout(fn, delay) { timers.set(++timerId, { fn, delay }); return timerId; },
@@ -134,36 +132,4 @@ tick("heartbeatTimer");
 assert.equal(run("app.online"), false, "a half-open socket expires");
 assert.ok(run("reconnectTimer"));
 
-// Closing an old server socket after a board switch cannot erase new presence.
-const server = await readFile(new URL("../server/index.mjs", import.meta.url), "utf8");
-const live = server.slice(server.indexOf("const clients = new Set();"), server.indexOf("// ------------------------------------------------------------------- routes"));
-const intervals = [];
-const serverContext = vm.createContext({ Date, URL, WebSocket: { OPEN: 1 }, store: { events: { on() {} }, uid: () => "generated" },
-  setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval() {},
-  accessFor: () => ({ owner: true }), canBoard: () => true, requireBoard() {}, visibleWorkspace: () => ({ boards: [] }), validateJson() {},
-});
-vm.runInContext(live, serverContext);
-function stream(board) {
-  const req = { socket: { setNoDelay() {} } };
-  const ws = new EventEmitter();
-  Object.assign(ws, { readyState: 1, bufferedAmount: 0, writes: [], send(raw, cb) { this.writes.push(JSON.parse(raw)); cb?.(); },
-    terminate() { this.destroyed = true; this.readyState = 3; this.emit("close"); },
-    close(code) { this.code = code; this.terminate(); }, ping() {} });
-  Object.assign(serverContext, { testReq: req, testWs: ws, testUrl: new URL(`http://localhost/api/events?client=sam&board=${board}`) });
-  vm.runInContext("openLiveSocket(testReq, testWs, testUrl)", serverContext);
-  return ws;
-}
-const previous = stream("a"), replacement = stream("b");
-vm.runInContext("presence.set('sam', { boardId: 'b', at: Date.now() })", serverContext);
-previous.emit("close");
-assert.equal(vm.runInContext("presence.has('sam')", serverContext), true);
-replacement.emit("close");
-assert.equal(vm.runInContext("presence.has('sam')", serverContext), false);
-const slow = stream("b");
-slow.bufferedAmount = 1024 * 1024 + 1;
-vm.runInContext("broadcast({ type: 'test' })", serverContext);
-assert.equal(slow.destroyed, true, "stalled viewers cannot grow server memory without bound");
-const unresponsive = stream("b");
-intervals.at(-1)(); intervals.at(-1)();
-assert.equal(unresponsive.destroyed, true, "missing protocol pongs terminate half-open peers");
-console.log("PASS: tab identities, WSS URLs, ordered/coalesced ink, reconnect snapshots, initial-load gap, settings recovery, stale socket isolation, browser watchdog, server heartbeat and backpressure");
+console.log("PASS: tab identities, WSS URLs, ordered/coalesced ink, reconnect snapshots, initial-load gap, settings recovery, stale socket isolation, browser watchdog");

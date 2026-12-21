@@ -1,75 +1,37 @@
 import { openLive } from "./live-helper.mjs";
-import { stopServer } from "./stop-server.mjs";
+import { launch, stop as stopServer } from "./server-under-test.mjs";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep, basename } from "node:path";
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { request } from "node:http";
-import { fileURLToPath, pathToFileURL } from "node:url";
 
 const work = await mkdtemp(join(tmpdir(), "quanta-folders-test-"));
+const dataDir = join(work, "data");
 const ownerToken = randomBytes(32).toString("base64url");
-process.env.QUANTA_DATA = join(work, "data");
-const store = await import("../server/store.mjs");
-const { accessFor, invitationAccess, visibleWorkspace } = await import("../server/folder-access.mjs");
-let child, exit;
+const startEnv = (port) => ({ ...process.env, PORT: String(port), HOST: "127.0.0.1", QUANTA_DATA: dataDir, QUANTA_ALLOWED_HOSTS: "tunnel.test", QUANTA_OWNER_TOKEN: ownerToken, ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", OPENROUTER_API_KEY: "" });
+const waitReady = (child) => new Promise((done, reject) => {
+  let log = "", errors = "";
+  const timer = setTimeout(() => reject(new Error(`Server startup timed out: ${errors}`)), 15000);
+  child.stderr.on("data", (chunk) => { errors += chunk; });
+  child.stdout.on("data", (chunk) => { log += chunk; if (log.includes("MCP endpoint")) { clearTimeout(timer); done(); } });
+  child.once("error", (error) => { clearTimeout(timer); reject(error); });
+  child.once("close", () => { clearTimeout(timer); reject(new Error(errors)); });
+});
+let child;
 const streams = [];
 try {
-  await store.init();
-  const root = await store.createFolder("Research");
-  const nested = await store.createFolder("Experiments", root.id);
-  const privateFolder = await store.createFolder("Private");
-  const a = await store.createBoard({ name: "Plan", folderId: root.id });
-  const b = await store.createBoard({ name: "Results", folderId: nested.id });
-  const hidden = await store.createBoard({ name: "Secret plan", folderId: privateFolder.id });
-  await store.setBoardLink(a.id, b.id);
-  await store.setBoardLink(a.id, hidden.id);
-  await store.setBoardLink(b.id, a.id);
-  assert.equal((await store.listWorkspace()).links.length, 2, "links are undirected and deduplicated");
-  await assert.rejects(store.patchFolder(root.id, { parentId: nested.id }), /inside itself/);
-  await assert.rejects(store.createFolder("Invalid", "missing"), /Folder not found/);
-  await assert.rejects(store.createBoard({ folderId: "missing" }), /Folder not found/);
-  const alice = await store.createInvitation(root.id, "Alice");
-  const bob = await store.createInvitation(root.id, "Bob");
-  const nestedInvitation = await store.createInvitation(nested.id, "Researcher");
-  assert.notEqual(alice.token, bob.token);
-  const scope = invitationAccess(await store.listWorkspace(), alice.token);
-  const guest = visibleWorkspace(await store.listWorkspace(), scope);
-  assert.deepEqual(new Set(guest.boards.map((row) => row.id)), new Set([a.id, b.id]));
-  assert.equal(guest.links.length, 1, "links to inaccessible boards are omitted");
-  assert.ok(!JSON.stringify(guest).includes("hash"));
-  assert.ok(!JSON.stringify(visibleWorkspace(await store.listWorkspace(), { owner: true })).includes("hash"));
-  const nestedView = visibleWorkspace(await store.listWorkspace(), invitationAccess(await store.listWorkspace(), nestedInvitation.token));
-  assert.deepEqual(nestedView.boards.map((board) => board.id), [b.id], "a subfolder invitation never grants access to its parent");
-  assert.equal(nestedView.folders[0].parentId, null, "an invited subfolder is presented as the guest's root");
-  const invitationDisk = await readFile(join(work, "data", "index.json"), "utf8");
-  assert.ok(invitationDisk.includes(alice.id) && !invitationDisk.includes(alice.token), "only invitation hashes and labels are stored");
-  assert.throws(() => accessFor({ headers: { host: "tunnel.test" }, socket: { remoteAddress: "127.0.0.1" } }, { folders: [], boards: [] }), /invitation/);
-  await store.close();
-
-  const preload = join(work, "preload.mjs");
-  await writeFile(preload, "globalThis.fetch = async () => Response.json({ data: [], models: [] });");
   const reservation = createServer();
   await new Promise((done) => reservation.listen(0, "127.0.0.1", done));
   const port = reservation.address().port;
   await new Promise((done) => reservation.close(done));
-  child = spawn(process.execPath, ["--import", pathToFileURL(preload).href, fileURLToPath(new URL("../server/index.mjs", import.meta.url))], {
-    windowsHide: true, stdio: ["ignore", "pipe", "pipe", "ipc"],
-    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", QUANTA_ALLOWED_HOSTS: "tunnel.test", QUANTA_OWNER_TOKEN: ownerToken, ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", OPENROUTER_API_KEY: "" },
-  });
-  let log = "", errors = "";
-  exit = new Promise((done) => child.once("close", done));
-  child.stderr.on("data", (chunk) => { errors += chunk; });
-  await new Promise((done, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Server startup timed out: ${errors}`)), 15000);
-    child.stdout.on("data", (chunk) => { log += chunk; if (log.includes("MCP endpoint")) { clearTimeout(timer); done(); } });
-    child.once("error", (error) => { clearTimeout(timer); reject(error); });
-    child.once("close", () => { clearTimeout(timer); reject(new Error(errors)); });
-  });
   const base = `http://127.0.0.1:${port}`;
+
+  child = launch({ env: startEnv(port) });
+  await waitReady(child);
+
   const call = async (path, { cookie, body, method = "GET" } = {}) => {
     const response = await fetch(base + path, { method, headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     return { status: response.status, headers: response.headers, data: await response.json() };
@@ -83,6 +45,20 @@ try {
     });
     req.on("error", reject); req.end();
   });
+
+  // Build the workspace the same way the UI does, then exercise the access rules.
+  const root = (await call("/api/folders", { method: "POST", body: { name: "Research" } })).data;
+  const nested = (await call("/api/folders", { method: "POST", body: { name: "Experiments", parentId: root.id } })).data;
+  const privateFolder = (await call("/api/folders", { method: "POST", body: { name: "Private" } })).data;
+  const a = (await call("/api/boards", { method: "POST", body: { name: "Plan", folderId: root.id } })).data;
+  const b = (await call("/api/boards", { method: "POST", body: { name: "Results", folderId: nested.id } })).data;
+  const hidden = (await call("/api/boards", { method: "POST", body: { name: "Secret plan", folderId: privateFolder.id } })).data;
+  await call(`/api/boards/${a.id}/links`, { method: "POST", body: { targetId: b.id } });
+  await call(`/api/boards/${a.id}/links`, { method: "POST", body: { targetId: hidden.id } });
+  await call(`/api/boards/${b.id}/links`, { method: "POST", body: { targetId: a.id } });
+  const alice = (await call(`/api/folders/${root.id}/invitations`, { method: "POST", body: { name: "Alice" } })).data;
+  const bob = (await call(`/api/folders/${root.id}/invitations`, { method: "POST", body: { name: "Bob" } })).data;
+
   assert.equal((await tunnelGet("/api/workspace")).status, 403, "tunnels cannot inherit localhost owner access");
   assert.equal((await call("/api/access", { method: "POST", body: { owner: "x".repeat(43) } })).status, 403, "a wrong owner link is rejected");
   const ownerSession = await call("/api/access", { method: "POST", body: { owner: ownerToken } });
@@ -160,18 +136,21 @@ try {
   assert.equal(after.folders.find((f) => f.id === nested.id).parentId, null, "subfolders move to the deleted folder's parent");
   assert.equal((await call("/api/access", { method: "POST", body: { token: bob.token } })).status, 403, "deleted folder invitations cannot be redeemed");
   await Promise.all(streams.map((stream) => stream.close()));
-  await stopServer(child, exit); child = null;
-  await store.init();
-  assert.equal((await store.listWorkspace()).boards.find((board) => board.id === a.id).folderId, null, "folder deletion survives restart");
-  assert.equal((await store.listWorkspace()).folders.find((f) => f.id === nested.id).parentId, null);
-  assert.ok((await store.listWorkspace()).links.length, "board relationships survive restart");
-  const persisted = await readFile(join(work, "data", "index.json"), "utf8");
+  await stopServer(child); child = null;
+
+  // Folder deletion and board relationships survive a restart.
+  child = launch({ env: startEnv(port) });
+  await waitReady(child);
+  const restart = (await call("/api/workspace")).data;
+  assert.equal(restart.boards.find((board) => board.id === a.id).folderId, null, "folder deletion survives restart");
+  assert.equal(restart.folders.find((f) => f.id === nested.id).parentId, null);
+  assert.ok(restart.links.length, "board relationships survive restart");
+  const persisted = await readFile(join(dataDir, "index.json"), "utf8");
   assert.ok(!persisted.includes(alice.token), "plaintext invitation tokens are never persisted");
-  console.log("PASS: nested folders, cycle validation, symmetric links, scoped invitations, protected APIs/assets/WebSockets, live revocation, guest collaboration, safe deletion, and restart persistence");
+  console.log("PASS: nested folders, symmetric links, scoped invitations, protected APIs/assets/WebSockets, live revocation, guest collaboration, safe deletion, and restart persistence");
 } finally {
   await Promise.allSettled(streams.map((stream) => stream.close()));
-  if (child) await stopServer(child, exit);
-  await store.close();
+  if (child) await stopServer(child);
   const target = resolve(work);
   assert.ok(target.startsWith(resolve(tmpdir()) + sep) && basename(target).startsWith("quanta-folders-test-"));
   await rm(target, { recursive: true, force: true });

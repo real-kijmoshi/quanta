@@ -3,6 +3,10 @@
 import { $, $$, el } from "./core.js";
 
 const phone = globalThis.matchMedia?.("(max-width: 760px)");
+// iPhones enlarge the page when a small text field gets the focus, also inside a card, and leave
+// it that way. This stops that; people can still pinch, which iOS always allows.
+if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[name="viewport"]')?.setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover");
+
 const SHEETS = ".panel:not([hidden]), #moreMenu:not([hidden]), #toolsMore:not([hidden])";
 let scrim;
 
@@ -26,14 +30,6 @@ function placeMenu() {
   if (phone.matches) document.body.append(menu);
   else $(".menu-wrap").append(menu);
   sync();
-}
-
-function syncStar() {
-  const star = $("#favoriteBoardBtn");
-  const tile = $('[data-proxy="favoriteBoardBtn"]');
-  const on = star.getAttribute("aria-pressed") === "true";
-  tile.classList.toggle("on", on);
-  tile.lastChild.textContent = on ? "Starred" : "Star";
 }
 
 // Drag a sheet down by its top edge to dismiss it.
@@ -69,9 +65,8 @@ export function mountMobile() {
   document.body.append(scrim);
   scrim.addEventListener("click", () => $$(SHEETS).forEach(closeSheet));
   new MutationObserver(sync).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
-  new MutationObserver(syncStar).observe($("#favoriteBoardBtn"), { attributes: true, attributeFilter: ["aria-pressed"] });
   document.addEventListener("pointerdown", swipeToClose, true);
   phone.addEventListener("change", placeMenu);
   placeMenu();
-  syncStar();
+  sync();
 }

@@ -7,11 +7,10 @@ const MARK = "\x1e";
 
 let ready = null;
 
-function boot() {
+function boot(harness) {
   ready ??= (async () => {
     importScripts(`${PYODIDE}pyodide.js`);
     const pyodide = await loadPyodide({ indexURL: PYODIDE });
-    const harness = await fetch(new URL("../../shared/harness.py", self.location.href)).then((r) => r.text());
     pyodide.runPython(harness);
     return pyodide;
   })();
@@ -19,14 +18,14 @@ function boot() {
 }
 
 self.onmessage = async (event) => {
-  const { id, code } = event.data;
+  const { id, code, harness } = event.data;
   const started = performance.now();
   let stdout = "";
   let stderr = "";
   try {
     const firstRun = !ready;
     if (firstRun) self.postMessage({ id, status: "Loading Python (first run downloads ~10 MB)…" });
-    const pyodide = await boot();
+    const pyodide = await boot(harness);
     pyodide.setStdout({ batched: (text) => (stdout += `${text}\n`) });
     pyodide.setStderr({ batched: (text) => (stderr += `${text}\n`) });
     try {

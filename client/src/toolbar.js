@@ -2,35 +2,36 @@
 // order. Tools taken off the bar stay one tap away in the "More" popover and
 // keep their keyboard shortcuts.
 import { $, app, el, emit, on, prefs, setPrefs } from "./core.js";
+import { canEdit } from "./doc.js";
+import { iconMarkup } from "./icons.js";
 
 // Separators go where neighbouring tools belong to different groups.
 const GROUPS = { select: 0, hand: 0, pen: 1, highlighter: 1, eraser: 1, lasso: 1, note: 2, text: 2, shape: 2, arrow: 2, frame: 2, portal: 2, window: 2, math: 3, plot: 3, code: 3, comment: 4, lock: 5 };
-const DEFAULT_HIDDEN = ["portal", "window", "code", "plot", "frame", "comment", "lock"];
+const DEFAULT_HIDDEN = ["highlighter", "lasso", "portal", "window", "frame", "comment", "lock", "laser"];
+// Tools that change nothing: all a view-only guest gets (comments are read in their panel).
+const VIEW_ONLY_TOOLS = new Set(["select", "hand", "laser"]);
 // Phones keep their own layout: the everyday tools on the bar, the rest under More.
 const phone = globalThis.matchMedia?.("(max-width: 760px)");
-const PHONE_BAR = ["select", "hand", "pen", "highlighter", "eraser", "note", "text"];
+const PHONE_BAR = ["select", "pen", "eraser", "note", "text"];
 const layoutKey = () => (phone?.matches ? "toolbarLayoutPhone" : "toolbarLayout");
 const defaultHidden = () => (phone?.matches ? [...buttons.keys()].filter((id) => !PHONE_BAR.includes(id)) : DEFAULT_HIDDEN);
 
 const buttons = new Map(); // tool id -> its button in #toolbar
-let bar, more, popover;
+let bar, more, popover, insert;
 
 const idOf = (button) => (button.id === "stickyToolBtn" ? "lock" : button.dataset.tool);
 
 export function toolInfo(id) {
   const button = buttons.get(id);
   if (!button) return null;
-  const title = button.getAttribute("aria-label") || button.title;
-  return { id, label: button.querySelector("span")?.textContent ?? id, key: title.match(/\(([^)]+)\)/)?.[1] ?? "", svg: button.querySelector("svg")?.outerHTML ?? "", title };
+  return { id, label: button.querySelector("span")?.textContent ?? id, key: button.title.match(/\(([^)]+)\)/)?.[1] ?? "", svg: button.querySelector("svg")?.outerHTML ?? "", title: button.title };
 }
 
 export function toolbarLayout() {
   const saved = prefs(layoutKey(), null);
   const all = [...buttons.keys()];
-  const stored = Array.isArray(saved?.order) ? saved.order : [];
-  const order = [...new Set([...stored.filter(id => buttons.has(id)), ...all])];
-  const hidden = Array.isArray(saved?.hidden) ? saved.hidden : defaultHidden();
-  return { order, hidden: new Set(hidden.filter(id => buttons.has(id))) };
+  const order = [...(saved?.order ?? []).filter((id) => buttons.has(id)), ...all.filter((id) => !saved?.order?.includes(id))];
+  return { order, hidden: new Set((saved?.hidden ?? defaultHidden()).filter((id) => buttons.has(id))) };
 }
 
 export function setToolbarLayout({ order, hidden }) {
@@ -45,9 +46,13 @@ export function resetToolbarLayout() {
 
 export function mountToolbar() {
   bar = $("#toolbar");
-  for (const button of bar.querySelectorAll(".tool")) buttons.set(idOf(button), button);
+  insert = bar.querySelector("#insertToolBtn");
+  for (const button of bar.querySelectorAll(".tool")) {
+    const id = idOf(button);
+    if (id) buttons.set(id, button);
+  }
   more = el("button", {
-    class: "tool more-tool", id: "moreToolsBtn", type: "button", title: "More tools", "aria-haspopup": "menu", "aria-expanded": "false",
+    class: "tool more-tool", id: "moreToolsBtn", type: "button", title: "More tools", "aria-label": "More tools", "aria-haspopup": "menu", "aria-expanded": "false",
     html: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg><span>More</span>',
   });
   // Handled here; the toolbar's own click handler would treat it as a tool.
@@ -58,36 +63,11 @@ export function mountToolbar() {
     const item = event.target.closest("[data-more]");
     if (!item) return;
     closePopover();
-    if (item.dataset.more === "customize") emit("settings:open", "toolbar");
+    if (item.dataset.more === "customize") emit("settings:open", "canvas");
     else buttons.get(item.dataset.more)?.click();
   });
   bar.after(popover);
-  mountToolHints();
-  for (const container of [bar, popover]) {
-    container.addEventListener("keydown", (event) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      // Let the focused button activate without editing a selected card or panning.
-      if (event.key === "Enter" || event.key === " ") {
-        event.stopPropagation();
-        return;
-      }
-      if (container === bar && app.selection?.size && event.key.startsWith("Arrow")) return;
-      const items = [...container.querySelectorAll("button:not([hidden]):not(:disabled)")];
-      const index = items.indexOf(event.target);
-      if (index < 0) return;
-      const last = items.length - 1;
-      const next = new Map([
-        ["Home", 0], ["End", last], ["ArrowLeft", index ? index - 1 : last],
-        ["ArrowUp", index ? index - 1 : last], ["ArrowRight", index === last ? 0 : index + 1],
-        ["ArrowDown", index === last ? 0 : index + 1],
-      ]).get(event.key);
-      if (next === undefined) return;
-      event.preventDefault();
-      event.stopPropagation();
-      items[next].focus();
-    });
-  }
-  bar.addEventListener("contextmenu", (event) => { event.preventDefault(); emit("settings:open", "toolbar"); });
+  bar.addEventListener("contextmenu", (event) => { event.preventDefault(); emit("settings:open", "canvas"); });
   document.addEventListener("pointerdown", (event) => { if (!popover.hidden && !event.target.closest("#toolsMore, #moreToolsBtn")) closePopover(); });
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || popover.hidden) return;
@@ -95,8 +75,6 @@ export function mountToolbar() {
     more.focus();
   });
   window.addEventListener("resize", closePopover);
-  window.addEventListener("resize", stackBars);
-  new MutationObserver(stackBars).observe(document.body, { attributes: true, attributeFilter: ["data-dock"] });
   // Side docks place the ink options next to the bar, whatever its width.
   const sized = new ResizeObserver(() => {
     document.body.style.setProperty("--dock-w", `${bar.offsetWidth}px`);
@@ -104,21 +82,11 @@ export function mountToolbar() {
   });
   sized.observe(bar);
   const shell = bar.closest(".canvas-shell");
-  if (shell) {
-    sized.observe(shell);
-    const zoom = shell.querySelector(".zoom-bar");
-    if (zoom) sized.observe(zoom);
-    // Keep contextual tools inside the canvas without measuring on every pan.
-    const actionSizes = new ResizeObserver(entries => {
-      for (const { target } of entries) {
-        if (target.hidden) continue;
-        target.style.setProperty("--half-width", target.offsetWidth / 2 + "px");
-        target.style.setProperty("--bar-height", target.offsetHeight + "px");
-      }
-    });
-    for (const actions of shell.querySelectorAll(".obj-toolbar")) actionSizes.observe(actions);
-  }
+  if (shell) sized.observe(shell);
   on("mode", markMore);
+  // Access arrives with the workspace, and can change when a link is revoked.
+  on("workspace", applyLayout);
+  on("board:opened", applyLayout);
   phone?.addEventListener("change", applyLayout);
   applyLayout();
 }
@@ -128,32 +96,51 @@ function stackBars() {
   const shell = bar.closest(".canvas-shell");
   if (!shell) return;
   const tools = bar.getBoundingClientRect();
-  const zoom = shell.querySelector(".zoom-bar");
-  if (tools.height) shell.style.setProperty("--dock-h", tools.height + "px");
-  if (zoom?.offsetHeight) shell.style.setProperty("--zoom-h", zoom.offsetHeight + "px");
   const edge = (selector, side) => shell.querySelector(selector)?.getBoundingClientRect()[side];
   const zoomLeft = edge(".zoom-bar", "left");
-  const helpRight = edge(".help-hint", "right");
+  const historyRight = edge(".history-bar", "right");
   const crowded = (document.body.dataset.dock ?? "bottom") === "bottom"
-    && ((zoomLeft && tools.right > zoomLeft - 8) || (helpRight && tools.left < helpRight + 8));
+    && ((zoomLeft && tools.right > zoomLeft - 8) || (historyRight && tools.left < historyRight + 8));
   shell.classList.toggle("bars-stacked", Boolean(crowded));
 }
 
 function applyLayout() {
   const { order, hidden } = toolbarLayout();
+  const viewOnly = !canEdit();
+  const hiddenNow = new Set(hidden);
+  if (viewOnly) {
+    for (const id of order) {
+      if (VIEW_ONLY_TOOLS.has(id)) hiddenNow.delete(id);
+      else hiddenNow.add(id);
+    }
+  }
   const nodes = [];
   let group = null;
   for (const id of order) {
     const button = buttons.get(id);
-    button.hidden = hidden.has(id);
+    button.hidden = hiddenNow.has(id);
     if (!button.hidden) {
       if (group !== null && GROUPS[id] !== group) nodes.push(el("i", { class: "tool-sep" }));
       group = GROUPS[id];
     }
     nodes.push(button);
   }
-  more.hidden = hidden.size === 0;
-  bar.replaceChildren(...nodes, ...(more.hidden ? [] : [el("i", { class: "tool-sep" }), more]));
+  const tail = [];
+  if (!viewOnly && insert) {
+    insert.hidden = false;
+    tail.push(insert);
+  } else if (insert) {
+    insert.hidden = true;
+  }
+  const moreShown = !viewOnly && hiddenNow.size > 0;
+  if (nodes.length && (tail.length || moreShown)) nodes.push(el("i", { class: "tool-sep" }));
+  nodes.push(...tail);
+  if (moreShown) {
+    if (nodes.length) nodes.push(el("i", { class: "tool-sep" }));
+    nodes.push(more);
+  }
+  more.hidden = !moreShown;
+  bar.replaceChildren(...nodes);
   markMore();
   emit("toolbar:layout");
 }
@@ -163,8 +150,8 @@ function markMore() {
   const { hidden } = toolbarLayout();
   const active = hidden.has(app.mode) ? toolInfo(app.mode) : null;
   more.classList.toggle("active", Boolean(active));
+  more.setAttribute("aria-label", active ? `${active.label} tool, more tools` : "More tools");
   // Show the active hidden tool in place of the dots, so it is clear what is on.
-  more.setAttribute("aria-label", active ? `More tools · ${active.label}` : "More tools");
   more.innerHTML = active ? `${active.svg}<span>${active.label}</span>` : '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg><span>More</span>';
   if (!popover.hidden) renderPopover();
 }
@@ -179,7 +166,7 @@ function renderPopover() {
         el("span", { class: "more-icon", html: info.svg }), el("span", { class: "more-label", text: info.label }), info.key ? el("kbd", { text: info.key }) : null,
       ]);
     }),
-    el("button", { class: "more-item more-customize", type: "button", role: "menuitem", dataset: { more: "customize" } }, [el("span", { class: "more-icon", text: "⚙" }), el("span", { class: "more-label", text: "Customize toolbar…" })]),
+    el("button", { class: "more-item more-customize", type: "button", role: "menuitem", dataset: { more: "customize" } }, [el("span", { class: "more-icon", html: iconMarkup("sliders") }), el("span", { class: "more-label", text: "Customize toolbar" })]),
   );
 }
 
@@ -209,41 +196,4 @@ function closePopover() {
   if (!popover || popover.hidden) return;
   popover.hidden = true;
   more.setAttribute("aria-expanded", "false");
-}
-
-function mountToolHints() {
-  const hint = el("div", { class: "tool-hint", hidden: true, "aria-hidden": "true" });
-  bar.after(hint);
-  const hide = () => { hint.hidden = true; };
-  for (const button of [...buttons.values(), more]) {
-    button.setAttribute("aria-label", button.title);
-    button.removeAttribute("title");
-    const show = () => {
-      if (!popover.hidden || phone?.matches) return;
-      const [name, detail] = button.getAttribute("aria-label").split(" — ");
-      const key = name.match(/\(([^)]+)\)$/)?.[1];
-      hint.replaceChildren(el("strong", { text: name.split(" (")[0] }));
-      if (key) hint.append(el("kbd", { text: key }));
-      if (detail) hint.append(el("small", { text: detail }));
-      hint.hidden = false;
-      const rect = button.getBoundingClientRect();
-      const dock = document.body.dataset.dock;
-      const { offsetWidth: w, offsetHeight: h } = hint;
-      let x = rect.left + (rect.width - w) / 2;
-      let y = dock === "top" ? rect.bottom + 14 : rect.top - h - 14;
-      if (dock === "left" || dock === "right") {
-        x = dock === "left" ? rect.right + 14 : rect.left - w - 14;
-        y = rect.top + (rect.height - h) / 2;
-      }
-      hint.style.left = Math.max(6, Math.min(x, innerWidth - w - 6)) + "px";
-      hint.style.top = Math.max(6, Math.min(y, innerHeight - h - 6)) + "px";
-    };
-    button.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") show(); });
-    button.addEventListener("focus", () => { if (button.matches(":focus-visible")) show(); });
-    for (const event of ["pointerleave", "pointerdown", "blur", "click"]) button.addEventListener(event, hide);
-  }
-  bar.addEventListener("scroll", hide);
-  window.addEventListener("resize", hide);
-  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
-  on("toolbar:layout", hide);
 }

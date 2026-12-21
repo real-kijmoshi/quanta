@@ -1,17 +1,13 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { createServer as createHttpServer, request } from "node:http";
 import { createConnection, createServer } from "node:net";
 import { openLive } from "./live-helper.mjs";
-import { stopServer } from "./stop-server.mjs";
+import { launch, stop as stopServer } from "./server-under-test.mjs";
 
 const work = await mkdtemp(join(tmpdir(), "quanta-websocket-test-"));
-const preload = join(work, "preload.mjs");
-await writeFile(preload, 'globalThis.fetch = async () => Response.json({ data: [], models: [] });');
 const reservation = createServer();
 await new Promise((resolve) => reservation.listen(0, "127.0.0.1", resolve));
 const port = reservation.address().port;
@@ -21,8 +17,7 @@ const sockets = [];
 let child, exited, proxy;
 const proxySockets = new Set();
 async function start() {
-  child = spawn(process.execPath, ["--import", pathToFileURL(preload).href, fileURLToPath(new URL("../server/index.mjs", import.meta.url))], {
-    stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true,
+  child = launch({
     env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", QUANTA_DATA: join(work, "data"), QUANTA_AUTH: "0", QUANTA_ALLOWED_HOSTS: "tunnel.test", QUANTA_OWNER_TOKEN: "test-owner-token", ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "", OPENROUTER_API_KEY: "" },
   });
   exited = new Promise((resolve) => child.once("close", resolve));
@@ -36,7 +31,7 @@ async function start() {
   });
 }
 async function stop() {
-  const code = await stopServer(child, exited);
+  const code = await stopServer(child);
   child = null;
   assert.equal(code, 0, "graceful server shutdown");
 }

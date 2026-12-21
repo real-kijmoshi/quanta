@@ -1,4 +1,4 @@
-import { $, el, emit, on, prefs, setPrefs, toast } from "./core.js";
+import { $, el, on, prefs, setPrefs, toast } from "./core.js";
 import { api, createBoard, createFolder, deleteFolder, flushSave, loadWorkspace, moveBoard, openBoard, state } from "./doc.js";
 import { restoreView } from "./view.js";
 import { confirmSheet, openPanel } from "./ui.js";
@@ -92,61 +92,24 @@ export function editFolder(folder = null, parentId = null) {
   ]);
   parent.value = folder?.parentId ?? parentId ?? "";
   const save = el("button", { class: "solid-btn", type: "submit", text: folder ? "Save folder" : "Create folder" });
-  const path = el("strong");
-  const access = el("small");
-  const preview = el("div", { class: "folder-preview" }, [icon("folder"), el("div", {}, [path, access])]);
-  const error = el("p", { class: "folder-error", role: "alert" });
-  const update = () => {
-    const target = parent.value;
-    const shared = target && state.workspace.folders.some(f => f.sharedWith > 0 && inside(target, f.id));
-    path.textContent = [folderPath(target) || "Workspace", name.value.trim() || "New folder"].join(" / ");
-    access.textContent = shared ? "Shared destination. Members of the parent folder will have access to everything inside."
-      : target ? "Members of the parent folder also get access to this folder." : "Top level of your workspace";
-    preview.classList.toggle("shared", Boolean(shared));
-    error.textContent = "";
-    name.removeAttribute("aria-invalid");
-  };
-  name.addEventListener("input", update);
-  parent.addEventListener("change", update);
-  update();
-  const cancel = el("button", { class: "ghost-btn", type: "button", text: "Cancel", onclick: () => closeModal(box) });
-  const close = box.querySelector(".panel-close");
-  const form = el("form", { class: "folder-form" }, [
-    el("label", {}, ["Name", name]), el("label", {}, ["Location", parent]), preview, error,
-    el("div", { class: "folder-actions" }, [cancel, save]),
+  const form = el("form", { class: "folder-form" }, [el("label", { text: "Name" }), name, el("label", { text: "Location" }), parent,
+    folder ? el("p", { class: "hint", text: "Members of the parent folder also get access to everything inside it." }) : null,
+    save,
   ]);
-  form.addEventListener("submit", async event => {
+  form.addEventListener("submit", safe(async (event) => {
     event.preventDefault();
-    if (save.disabled) return;
-    if (!name.value.trim()) {
-      error.textContent = "Enter a folder name.";
-      name.setAttribute("aria-invalid", "true");
-      return name.focus();
-    }
-    const target = parent.value || null;
-    const title = name.value.trim();
-    save.disabled = cancel.disabled = close.disabled = name.disabled = parent.disabled = true;
-    save.textContent = "Saving…";
+    if (!name.value.trim()) return name.focus();
+    save.disabled = true;
     try {
       if (folder) {
-        await api(`/api/folders/${folder.id}`, { method: "PATCH", body: { name: title, parentId: target } });
+        await api(`/api/folders/${folder.id}`, { method: "PATCH", body: { name: name.value.trim(), parentId: parent.value || null } });
         await loadWorkspace();
-      } else await createFolder(title, target);
-      if (target) {
-        setPrefs(`folderOpen:${target}`, true);
-        emit("workspace", state.workspace);
-      }
+      } else await createFolder(name.value.trim(), parent.value || null);
       closeModal(box);
-      toast(folder ? "Folder updated" : "Folder created");
-    } catch (reason) {
-      error.textContent = reason.message;
-    } finally {
-      save.disabled = cancel.disabled = close.disabled = name.disabled = parent.disabled = false;
-      save.textContent = folder ? "Save folder" : "Create folder";
-    }
-  });
+    } finally { save.disabled = false; }
+  }));
   box.append(form);
-  openModal(box, { focus: name, canDismiss: () => !save.disabled });
+  openModal(box, { focus: name });
 }
 
 export const shareFolder = (folder) => openShare({ folderId: folder.id });
@@ -161,7 +124,6 @@ async function newBoardIn(folder) {
 export function folderActions(folder, anchor) {
   openMenu(anchor, [
     { label: "New board here", icon: "plus", run: safe(() => newBoardIn(folder)) },
-    { label: "New notebook here", icon: "notebook", run: () => emit("notebook:new", folder.id) },
     owner() ? { label: "New subfolder", icon: "folder", run: () => editFolder(null, folder.id) } : null,
     owner() ? { label: "Share folder…", icon: "share", run: safe(() => shareFolder(folder)) } : null,
     owner() ? { label: "Rename or move…", icon: "edit", run: () => editFolder(folder) } : null,
@@ -170,7 +132,7 @@ export function folderActions(folder, anchor) {
   ], { label: `Actions for folder ${folder.name}` });
 }
 
-export function folderTree(boards, boardRow, refresh, sharedOnly = false, filledOnly = false) {
+export function folderTree(boards, boardRow, refresh, sharedOnly = false) {
   const folders = state.workspace.folders;
   const roots = folders.filter((f) => !f.parentId || !folders.some((p) => p.id === f.parentId));
   const render = (folder) => {
@@ -178,8 +140,6 @@ export function folderTree(boards, boardRow, refresh, sharedOnly = false, filled
     const shared = folder.sharedWith > 0 || folders.some((f) => f.sharedWith > 0 && inside(folder.id, f.id)) || !owner();
     if (sharedOnly && !shared && !folders.some((f) => f.sharedWith > 0 && inside(f.id, folder.id))) return [];
     const count = boards.filter((b) => inside(b.folderId, folder.id)).length;
-    // A filtered list shows only the folders that hold a match.
-    if (filledOnly && !count) return [];
     const header = el("div", { class: `folder-row${shared ? " is-shared" : ""}`, dataset: { folder: folder.id }, draggable: owner() ? "true" : null }, [
       el("button", { type: "button", class: "folder-open", "aria-expanded": String(open), title: folderPath(folder.id), dataset: { key: `folder:${folder.id}` }, onclick: () => { setPrefs(`folderOpen:${folder.id}`, !open); refresh(); } }, [
         icon("chevron", "folder-toggle"),
@@ -195,24 +155,14 @@ export function folderTree(boards, boardRow, refresh, sharedOnly = false, filled
     header.addEventListener("dragover", (event) => {
       if (event.dataTransfer.types.includes("text/quanta-board") || (owner() && event.dataTransfer.types.includes("text/quanta-folder"))) { event.preventDefault(); header.classList.add("drop"); }
     });
-    header.addEventListener("dragleave", event => { if (!header.contains(event.relatedTarget)) header.classList.remove("drop"); });
+    header.addEventListener("dragleave", () => header.classList.remove("drop"));
     header.addEventListener("drop", safe(async (event) => {
       event.preventDefault(); event.stopPropagation(); header.classList.remove("drop");
       const boardId = event.dataTransfer.getData("text/quanta-board"), folderId = event.dataTransfer.getData("text/quanta-folder");
-      if (boardId) {
-        const board = boards.find(item => item.id === boardId);
-        if (!board || board.folderId === folder.id) return;
-        await moveBoard(boardId, folder.id);
-      } else if (folderId && owner()) {
-        const source = folders.find(item => item.id === folderId);
-        if (!source || source.parentId === folder.id) return;
-        if (inside(folder.id, folderId)) return toast("Choose a destination outside this folder.", "bad");
-        await api(`/api/folders/${folderId}`, { method: "PATCH", body: { parentId: folder.id } });
-        await loadWorkspace();
-      } else return;
+      if (boardId) await moveBoard(boardId, folder.id);
+      else if (folderId) await api(`/api/folders/${folderId}`, { method: "PATCH", body: { parentId: folder.id } });
       setPrefs(`folderOpen:${folder.id}`, true);
-      refresh();
-      toast(`Moved to ${folder.name}`);
+      await loadWorkspace();
     }));
     const rows = [header];
     if (open) {
@@ -225,99 +175,26 @@ export function folderTree(boards, boardRow, refresh, sharedOnly = false, filled
   return roots.flatMap(render);
 }
 
-const LINK_BATCH = 50;
-let candidateLimit = LINK_BATCH;
-
-async function changeLink(id, board, connect) {
-  if (state.board?.id !== id) return;
-  await api(`/api/boards/${id}/links`, { method: connect ? "POST" : "DELETE", body: { targetId: board.id } });
-  await loadWorkspace();
-  if (state.board?.id !== id) return;
-  const message = connect ? "Connected to " : "Disconnected from ";
-  toast(message + board.name, "", connect ? null : {
-    label: "Undo", run: safe(() => changeLink(id, board, true)),
-  });
-}
-
 function renderLinks() {
-  const panel = $("#linksPanel");
-  if (!state.board || panel.hidden) return;
+  if (!state.board || $("#linksPanel").hidden) return;
   const id = state.board.id;
-  const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.linkKey : null;
-  const neighbors = new Set((state.workspace.links ?? []).filter(pair => pair.includes(id)).map(pair => pair.find(other => other !== id)));
-  const words = $("#boardLinkSearch").value.trim().toLowerCase().split(/\s+/);
-  const linked = [], candidates = [];
-  for (const board of state.workspace.boards) {
-    if (board.id === id) continue;
-    const path = folderPath(board.folderId) || "Workspace";
-    const text = (board.name + " " + path).toLowerCase();
-    if (!words.every(word => text.includes(word))) continue;
-    if (neighbors.has(board.id)) {
-      const label = el("span", { class: "link-title" }, [el("strong", { text: board.name }), el("small", { text: path })]);
-      linked.push(el("div", { class: "linked-board" }, [
-        el("button", { class: "linked-board-open", type: "button", dataset: { linkKey: "open:" + board.id },
-          onclick: safe(() => go(board.id)) }, [el("span", { class: "link-glyph" }, [icon("open")]), label]),
-        el("button", { class: "ghost-btn small", type: "button", title: "Remove connection", "aria-label": "Unlink " + board.name,
-          dataset: { linkKey: "unlink:" + board.id }, onclick: safe(() => changeLink(id, board, false)) }, [icon("minus")]),
-      ]));
-    } else candidates.push({ board, path });
-  }
-  $("#boardLinkStatus").textContent = `${linked.length} connected · ${candidates.length} available`;
-  const list = $("#boardLinksList");
-  list.replaceChildren(...linked);
-  if (!linked.length) list.append(el("p", { class: "panel-empty", text: words[0] ? "No matching connections."
-    : "Choose a board below to link it here. The connection appears on both boards." }));
-  const options = $("#boardLinkCandidates");
-  options.replaceChildren(...candidates.slice(0, candidateLimit).map(({ board, path }) =>
-    el("button", { class: "link-candidate", type: "button", "aria-label": `Connect to ${board.name} in ${path}`,
-      dataset: { linkKey: "connect:" + board.id }, onclick: safe(() => changeLink(id, board, true)) }, [
-      el("span", { class: "link-title" }, [el("strong", { text: board.name }), el("small", { text: path })]),
-      icon("plus"),
-    ])));
-  if (!candidates.length) options.append(el("p", { class: "hint", text: words[0] ? "No other matching boards."
-    : linked.length ? "All available boards are connected." : "Create another board to add a connection." }));
-  if (candidates.length > candidateLimit) options.append(el("button", {
-    class: "ghost-btn", type: "button", text: `Show more (${candidates.length - candidateLimit} left)`,
-    onclick: () => {
-      const firstNew = candidateLimit;
-      candidateLimit += LINK_BATCH;
-      renderLinks();
-      options.children[firstNew]?.focus();
-    },
-  }));
-  if (focused) {
-    const buttons = [...panel.querySelectorAll("[data-link-key]")];
-    const next = buttons.find(button => button.dataset.linkKey === focused)
-      ?? buttons.find(button => button.dataset.linkKey === focused.replace(/^connect:/, "open:"));
-    (next ?? $("#boardLinkSearch")).focus({ preventScroll: true });
-  }
+  const neighbors = (state.workspace.links ?? []).filter((pair) => pair.includes(id)).map((pair) => pair.find((other) => other !== id));
+  const linked = state.workspace.boards.filter((b) => neighbors.includes(b.id));
+  $("#boardLinksList").replaceChildren(...linked.map((board) => el("div", { class: "linked-board" }, [
+    el("button", { class: "linked-board-open", onclick: safe(() => go(board.id)) }, [el("span", { class: "link-glyph", text: "↗" }), el("span", {}, [el("strong", { text: board.name }), el("small", { text: folderPath(board.folderId) || "Workspace" })])]),
+    el("button", { class: "ghost-btn small", text: "×", "aria-label": `Unlink ${board.name}`, onclick: safe(async () => { await api(`/api/boards/${id}/links`, { method: "DELETE", body: { targetId: board.id } }); await loadWorkspace(); }) }),
+  ])));
+  if (!linked.length) $("#boardLinksList").append(el("p", { class: "panel-empty", text: "Connect related boards to move between ideas, plans, and notes. Connections appear on both boards." }));
+  const query = $("#boardLinkSearch").value.trim().toLowerCase();
+  const candidates = state.workspace.boards.filter((b) => b.id !== id && !neighbors.includes(b.id) && `${b.name} ${folderPath(b.folderId)}`.toLowerCase().includes(query));
+  $("#boardLinkCandidates").replaceChildren(...candidates.slice(0, 50).map((board) => el("button", { class: "link-candidate", onclick: safe(async () => { await api(`/api/boards/${id}/links`, { method: "POST", body: { targetId: board.id } }); await loadWorkspace(); }) }, [el("span", {}, [el("strong", { text: board.name }), el("small", { text: folderPath(board.folderId) || "Workspace" })]), el("span", { text: "+" })])));
+  if (!candidates.length) $("#boardLinkCandidates").append(el("p", { class: "hint", text: query ? "No matching boards." : "Create another board to add a connection." }));
 }
 
 export function mountFolders() {
   $("#boardLinksBtn").onclick = () => openPanel("linksPanel");
-  const search = $("#boardLinkSearch");
-  const resetLinks = () => {
-    candidateLimit = LINK_BATCH;
-    renderLinks();
-    $(".board-links-body").scrollTop = 0;
-  };
-  search.oninput = resetLinks;
-  $("#linksPanel").addEventListener("keydown", event => {
-    if (event.isComposing || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
-    if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
-    const rows = [search, ...document.querySelectorAll("#linksPanel .linked-board-open, #boardLinkCandidates button")];
-    const index = rows.indexOf(event.target);
-    if (index < 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    rows[index + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
-  });
-  on("panel:open", id => {
-    if (id !== "linksPanel") return;
-    search.value = "";
-    resetLinks();
-    if (!matchMedia("(pointer: coarse)").matches) search.focus();
-  });
+  $("#boardLinkSearch").oninput = renderLinks;
+  on("panel:open", (id) => { if (id === "linksPanel") renderLinks(); });
   const update = () => {
     const current = state.workspace.boards.find((b) => b.id === state.board?.id);
     const folderId = current ? current.folderId : state.board?.folderId;

@@ -1,4 +1,4 @@
-# Runs one Python code card. Shared by the local runner (server/exec.mjs) and the
+# Runs one Python code card. Shared by the local runner (src/exec.rs) and the
 # in-browser Pyodide runner (client/src/py-worker.js), so both behave the same:
 #   - the value of a trailing expression is shown, like a notebook cell
 #   - tracebacks only mention the card's own lines

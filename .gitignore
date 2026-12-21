@@ -12,3 +12,4 @@ dist/
 .claude/
 .commandcode/
 .playwright-mcp/
+target/

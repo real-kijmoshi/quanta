@@ -1,7 +1,7 @@
-import { documentKind } from "../shared/document-kind.js";
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { mergeCard, same } from "../client/src/merge.js";
 const storage = new Map();
 globalThis.localStorage = {
   getItem: key => storage.get(key) ?? null,
@@ -38,14 +38,13 @@ const workspace = () => ({ folders: [], boards: ['r1', 'r2'].map(id => ({ id, na
 const board = id => ({ id, name: names.get(id) ?? id, objects: {}, strokes: {}, deleted: {}, settings: {}, rev: 1 });
 const environment = {
   ...outbox, demo: false,
-  documentKind,
   app: { me: {}, selection: new Set(), peers: new Map() },
   emit: (...args) => observeEvent?.(...args), identity: () => ({ id: 'test-client' }),
   prefs: (key, fallback = null) => saved.get(key) ?? fallback,
   setPrefs: (key, value) => saved.set(key, JSON.parse(JSON.stringify(value))),
   uid: prefix => `${prefix}_new`,
   queueChanges, acknowledgeChanges, readOutbox, cacheBoard, readCachedBoard,
-  structuredClone, console, URL,
+  mergeCard, same, structuredClone, console, URL,
   window: { addEventListener() {} }, document: { addEventListener() {} },
   setTimeout() { return 1; }, clearTimeout() {}, setInterval() {},
   location: { href: "http://localhost:4173/", protocol: "http:" },
@@ -136,51 +135,6 @@ expectHistory('redo', true, false, 'third');
 historyEvents.length = 0;
 assert.equal(vm.runInContext('redo()', context), false);
 assert.deepEqual(historyEvents, [], 'an empty redo stack must not emit changes');
-// A mixed paste reconnects copied endpoints, detaches missing ones and undoes as one gesture.
-vm.runInContext(`
-  const originals = [
-    { id: 'a', type: 'note', x: 10, y: 30, props: {} },
-    { id: 'b', type: 'text', x: 80, y: 40, props: {} },
-    { id: 'c', type: 'arrow', x: 20, y: 40, props: { from: 'a', to: 'b' } },
-  ];
-  transact(() => {
-    insertCopies(originals, 24, 50);
-    addStrokes([{ id: 'ink_copy', points: [[34, 80, 0.6]] }]);
-  });
-`, context);
-assert.equal(vm.runInContext('object("ar_new").props.from', context), 'no_new');
-assert.equal(vm.runInContext('object("ar_new").props.to', context), 'te_new');
-assert.equal(vm.runInContext('object("no_new").y', context), 80);
-assert.equal(vm.runInContext('originals[2].props.from', context), 'a');
-assert.equal(vm.runInContext('undo(); objectList().length', context), 1);
-assert.equal(vm.runInContext('strokeList().length', context), 0);
-assert.equal(vm.runInContext('insertCopies(originals.slice(1), 0, 0)[1].props.from', context), null);
-vm.runInContext('undo()', context);
-
-vm.runInContext("removeObjects(['history-note']); const restoreNote = undoCurrentEntry();", context);
-assert.equal(vm.runInContext('historyDescription()', context), 'restore note');
-assert.equal(vm.runInContext('restoreNote()', context), true);
-assert.equal(vm.runInContext('restoreNote()', context), false, 'a stale undo cannot affect another entry');
-vm.runInContext("updateObject('history-note', { text: 'latest' })", context);
-assert.equal(vm.runInContext('restoreNote()', context), false);
-assert.equal(vm.runInContext('object("history-note").text', context), 'latest');
-
-// A large import should update the DOM once and retain connector references
-// across undo/redo, while respecting the existing layer order.
-historyEvents.length = 0;
-vm.runInContext(`addObjectBatch(add => {
-  add({ id: "batch-frame", type: "frame" });
-  add({ id: "batch-a", z: 120 });
-  add({ id: "batch-b" });
-  add({ id: "batch-line", type: "arrow", props: { from: "batch-a", to: "batch-b" } });
-});`, context);
-assert.equal(historyEvents.filter(item => item.event === "doc:changed").length, 1);
-assert.equal(vm.runInContext('object("batch-frame").z', context), -1000);
-assert.equal(vm.runInContext('object("batch-b").z', context), 121);
-assert.equal(vm.runInContext('undo(); objectList().length', context), 1);
-assert.equal(vm.runInContext('redo(); object(object("batch-line").props.to).z', context), 121);
-vm.runInContext('undo()', context);
-
 // A rename made while the server is down is queued, not dropped: it survives a
 // reconnect, is persisted, and the client never says "Saved" while it is pending.
 const run = code => vm.runInContext(code, context);

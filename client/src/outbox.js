@@ -3,10 +3,20 @@
 import { prefs, storageKey } from './core.js';
 const key = id => storageKey(`outbox:${id}`);
 export const readOutbox = id => prefs(`outbox:${id}`, null);
-export function queueChanges(id, ops) {
+// For each card, `base` is the version it was changed from and `sent` the times of versions
+// sent without an answer: what it takes to merge the change with newer ones later.
+export function queueChanges(id, ops, { base = {}, sent = {} } = {}) {
   const queued = readOutbox(id) ?? { objects: {}, strokes: {}, deleted: {} };
   for (const kind of ['objects', 'strokes', 'deleted']) Object.assign(queued[kind], ops[kind]);
   if (ops.settings) queued.settings = ops.settings;
+  queued.base ??= {};
+  queued.sent ??= {};
+  for (const card of Object.keys(ops.objects ?? {})) {
+    for (const [kept, now] of [[queued.base, base], [queued.sent, sent]]) {
+      if (now[card]) kept[card] = now[card];
+      else delete kept[card];
+    }
+  }
   try { localStorage.setItem(key(id), JSON.stringify(queued)); return true; }
   catch { return false; }
 }
@@ -15,7 +25,12 @@ export function acknowledgeChanges(id, sent) {
   if (!queued) return;
   for (const kind of ['objects', 'strokes', 'deleted']) {
     for (const [id, value] of Object.entries(sent[kind] ?? {})) {
-      if (JSON.stringify(queued[kind][id]) === JSON.stringify(value)) delete queued[kind][id];
+      // Anything else is newer, perhaps from another tab, and keeps what it was based on.
+      if (JSON.stringify(queued[kind][id]) !== JSON.stringify(value)) continue;
+      delete queued[kind][id];
+      if (kind !== 'objects') continue;
+      delete queued.base?.[id];
+      delete queued.sent?.[id];
     }
   }
   if (sent.settings && JSON.stringify(queued.settings) === JSON.stringify(sent.settings)) delete queued.settings;

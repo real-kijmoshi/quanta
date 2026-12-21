@@ -27,7 +27,7 @@ for (const board of boards) {
       assert.ok(obj.props.thread.length, `${obj.id} has messages`);
       for (const message of obj.props.thread) assert.ok(message.at <= 0 && message.author && message.text, `${obj.id} messages are relative and signed`);
     }
-    if (obj.type === "frame" && board.kind === "notebook") assert.ok(obj.props.page, `${obj.id} is a notebook page`);
+    if (obj.type === "frame" && obj.props.page) assert.ok(obj.props.paper, `${obj.id} is a paper frame`);
   }
   for (const stroke of Object.values(board.strokes)) {
     assert.ok(stroke.points.length >= 2, `${stroke.id} has points`);

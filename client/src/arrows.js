@@ -1,8 +1,11 @@
 // Connector arrows. An arrow is stored as a bounding box plus which corner it
 // starts from (`props.flip`), so generic move/resize/duplicate just work. When
 // an end is attached to a card (`props.from` / `props.to`), it is re-routed to
-// that card's edge whenever the card moves.
+// that card's edge whenever the card moves. `props.route` (straight, curve or
+// elbow) and `props.bend` shape the path; the path maths lives in connectors.js.
+import { prefs } from "./core.js";
 import { object } from "./doc.js";
+import { branchSides, connectorGeometry, connectorSvg, pickSides, rayEdgePoint, sidePoint, sideToward } from "./connectors.js";
 
 export function endpoints(obj) {
   const flip = obj.props?.flip ?? {};
@@ -26,76 +29,69 @@ export function fromEndpoints(a, b) {
   };
 }
 
-const center = (o) => ({ x: o.x + o.w / 2, y: o.y + o.h / 2 });
-
-/** Where the ray from a card's centre towards `toward` leaves the card. */
-function edgePoint(o, toward, gap = 6) {
-  const c = center(o);
-  const dx = toward.x - c.x;
-  const dy = toward.y - c.y;
-  if (!dx && !dy) return c;
-  const sx = dx ? (o.w / 2 + gap) / Math.abs(dx) : Infinity;
-  const sy = dy ? (o.h / 2 + gap) / Math.abs(dy) : Infinity;
-  const s = Math.min(sx, sy);
-  return { x: c.x + dx * s, y: c.y + dy * s };
-}
-
 /** Recompute an attached arrow's geometry; returns a patch or null. */
 export function routeArrow(arrow) {
   const from = arrow.props?.from ? object(arrow.props.from) : null;
   const to = arrow.props?.to ? object(arrow.props.to) : null;
   if (!from && !to) return null;
+  const route = arrow.props?.route ?? "straight";
   const ends = endpoints(arrow);
   let a = ends.a;
   let b = ends.b;
-  if (from && to) {
-    a = edgePoint(from, center(to));
-    b = edgePoint(to, center(from));
+  let sa = null;
+  let sb = null;
+  if (route === "straight") {
+    const kind = (o) => (o.type === "shape" ? o.props?.kind : null);
+    const centre = (o) => ({ x: o.x + o.w / 2, y: o.y + o.h / 2 });
+    if (from && to) {
+      a = rayEdgePoint(from, centre(to), 6, kind(from));
+      b = rayEdgePoint(to, centre(from), 6, kind(to));
+    } else if (from) a = rayEdgePoint(from, b, 6, kind(from));
+    else b = rayEdgePoint(to, a, 6, kind(to));
+  } else if (from && to) {
+    [sa, sb] = from.props?.mind && to.props?.mind ? branchSides(from, to) : pickSides(from, to);
+    a = sidePoint(from, sa);
+    b = sidePoint(to, sb);
   } else if (from) {
-    a = edgePoint(from, b);
-  } else if (to) {
-    b = edgePoint(to, a);
+    sa = sideToward(from, b);
+    a = sidePoint(from, sa);
+  } else {
+    sb = sideToward(to, a);
+    b = sidePoint(to, sb);
   }
   const box = fromEndpoints(a, b);
   const same =
     box.x === arrow.x && box.y === arrow.y && box.w === arrow.w && box.h === arrow.h &&
-    box.flip.x === Boolean(arrow.props?.flip?.x) && box.flip.y === Boolean(arrow.props?.flip?.y);
+    box.flip.x === Boolean(arrow.props?.flip?.x) && box.flip.y === Boolean(arrow.props?.flip?.y) &&
+    (arrow.props?.sa ?? null) === sa && (arrow.props?.sb ?? null) === sb;
   if (same) return null;
-  return { x: box.x, y: box.y, w: box.w, h: box.h, props: { ...arrow.props, flip: box.flip } };
+  const props = { ...arrow.props, flip: box.flip };
+  if (sa) props.sa = sa;
+  else delete props.sa;
+  if (sb) props.sb = sb;
+  else delete props.sb;
+  return { x: box.x, y: box.y, w: box.w, h: box.h, props };
+}
+
+/** Path, label position and head angles for an arrow, from the arrow alone. */
+export function arrowGeometry(obj) {
+  const { a, b } = endpoints(obj);
+  const props = obj.props ?? {};
+  const geometry = connectorGeometry(a, b, { route: props.route, sa: props.sa ?? null, sb: props.sb ?? null, bend: props.bend ?? 0 });
+  return { a, b, geometry };
 }
 
 /** SVG markup for an arrow inside its own box (with padding for the head);
  *  `paint` maps the saved colour to the one drawn under the current theme. */
 export function arrowSvg(obj, pad, paint = (color) => color) {
-  const { a, b } = endpoints(obj);
-  const ax = a.x - obj.x + pad;
-  const ay = a.y - obj.y + pad;
-  const bx = b.x - obj.x + pad;
-  const by = b.y - obj.y + pad;
-  const color = paint(obj.props?.color ?? "#3a3f45");
-  const width = obj.props?.width ?? 2;
-  const dash = obj.props?.dash ? `stroke-dasharray="${width * 4} ${width * 3}"` : "";
-  const head = obj.props?.head ?? "end";
-  const angle = Math.atan2(by - ay, bx - ax);
-  const size = 10 + width * 2;
-  const tip = (x, y, dir) => {
-    const l = [x - size * Math.cos(dir - 0.42), y - size * Math.sin(dir - 0.42)];
-    const r = [x - size * Math.cos(dir + 0.42), y - size * Math.sin(dir + 0.42)];
-    return `<path d="M${l[0].toFixed(1)} ${l[1].toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}L${r[0].toFixed(1)} ${r[1].toFixed(1)}Z" fill="${color}" stroke="${color}" stroke-width="${width}" stroke-linejoin="round"/>`;
-  };
-  const line = `M${ax.toFixed(1)} ${ay.toFixed(1)}L${bx.toFixed(1)} ${by.toFixed(1)}`;
-  return [
-    `<path class="arrow-hit" d="${line}"/>`,
-    `<path d="${line}" stroke="${color}" stroke-width="${width}" stroke-linecap="round" fill="none" ${dash}/>`,
-    head === "end" || head === "both" ? tip(bx, by, angle) : "",
-    head === "both" ? tip(ax, ay, angle + Math.PI) : "",
-    `<circle class="arrow-end" data-end="a" cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="6"/>`,
-    `<circle class="arrow-end" data-end="b" cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="6"/>`,
-  ].join("");
+  const { a, b, geometry } = arrowGeometry(obj);
+  return connectorSvg(obj, geometry, a, b, pad, paint);
 }
 
-/** Midpoint of an arrow, for its label. */
+/** Midpoint of an arrow's path, for its label. */
 export function arrowMid(obj) {
-  const { a, b } = endpoints(obj);
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  return arrowGeometry(obj).geometry.mid;
 }
+
+/** Style for a connector you are about to draw: the last route you chose, an arrow at the end. */
+export const connectorDefaults = () => ({ route: prefs("connector:route", "straight"), startHead: "none", endHead: "arrow" });

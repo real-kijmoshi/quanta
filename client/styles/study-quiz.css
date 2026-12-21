@@ -29,3 +29,5 @@
 .study-quiz-choice[data-result="incorrect"] { border-color: var(--red); }
 .study-quiz-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .study-quiz-body > button { justify-self: start; }
+.flashcard-preview { overflow-wrap: anywhere; }
+.flashcard-preview strong { margin-right: 1em; }
