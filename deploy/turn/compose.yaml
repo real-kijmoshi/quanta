@@ -1,0 +1,84 @@
+# A TURN server for Quanta P2P. Read README.md first.
+#   docker compose up -d      (from this directory, with .env and certs/ in place)
+# The settings are inline so the secret stays out of the process list.
+# Needs Docker Compose 2.23.1 or newer (inline configs).
+
+services:
+  coturn:
+    image: coturn/coturn:4.19.2
+    restart: unless-stopped
+    # Publishing a UDP port range through Docker is slow and breaks client addresses.
+    network_mode: host
+    command: ["-c", "/etc/coturn/turnserver.conf"]
+    configs:
+      - source: turnserver
+        target: /etc/coturn/turnserver.conf
+    volumes:
+      - ./certs:/certs:ro
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE] # the image's turnserver binary carries this capability
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+configs:
+  turnserver:
+    content: |
+      listening-port=3478
+      tls-listening-port=5349
+      cert=/certs/fullchain.pem
+      pkey=/certs/privkey.pem
+      min-port=49152
+      max-port=49651
+
+      realm=${TURN_REALM:?set TURN_REALM in .env}
+      server-name=${TURN_REALM}
+      external-ip=${TURN_EXTERNAL_IP:?set TURN_EXTERNAL_IP in .env}
+
+      # Never an open relay: only time-limited credentials made from the shared secret.
+      use-auth-secret
+      static-auth-secret=${TURN_SECRET:?set TURN_SECRET in .env}
+      fingerprint
+      stale-nonce=600
+      unauthorized-ratelimit=enforce
+      no-software-attribute
+
+      # Limits. Bandwidth is in bytes per second.
+      user-quota=100
+      total-quota=300
+      max-bps=1000000
+      bps-capacity=12500000
+
+      # WebRTC data channels relay over UDP only.
+      no-tcp-relay
+      no-multicast-peers
+
+      # A relay must not become a way into this host or the networks around it.
+      denied-peer-ip=0.0.0.0-0.255.255.255
+      denied-peer-ip=10.0.0.0-10.255.255.255
+      denied-peer-ip=100.64.0.0-100.127.255.255
+      denied-peer-ip=127.0.0.0-127.255.255.255
+      denied-peer-ip=169.254.0.0-169.254.255.255
+      denied-peer-ip=172.16.0.0-172.31.255.255
+      denied-peer-ip=192.0.0.0-192.0.0.255
+      denied-peer-ip=192.0.2.0-192.0.2.255
+      denied-peer-ip=192.88.99.0-192.88.99.255
+      denied-peer-ip=192.168.0.0-192.168.255.255
+      denied-peer-ip=198.18.0.0-198.19.255.255
+      denied-peer-ip=198.51.100.0-198.51.100.255
+      denied-peer-ip=203.0.113.0-203.0.113.255
+      denied-peer-ip=224.0.0.0-255.255.255.255
+      denied-peer-ip=::
+      denied-peer-ip=::1
+      denied-peer-ip=::ffff:0.0.0.0-::ffff:255.255.255.255
+      denied-peer-ip=64:ff9b::-64:ff9b:1:ffff:ffff:ffff:ffff:ffff
+      denied-peer-ip=100::-100::ffff:ffff:ffff:ffff
+      denied-peer-ip=2001::-2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff
+      denied-peer-ip=2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff
+      denied-peer-ip=2002::-2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      denied-peer-ip=ff00::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+
+      log-file=stdout
+      simple-log
