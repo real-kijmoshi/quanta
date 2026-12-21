@@ -7,7 +7,7 @@ const signatures = {
   "p2p-sync": { createBoardSync: 1 },
   "local-library": {
     listBoards: 0, loadBoard: 1, saveBoard: 1, renameBoard: 2, deleteBoard: 1,
-    listTrash: 0, restoreBoard: 1, exportLibrary: 0, importLibrary: 1,
+    listTrash: 0, restoreBoard: 2, // (id, key?) per contract 5.3 as amended exportLibrary: 0, importLibrary: 1,
     requestPersistence: 0, storageEstimate: 0,
   },
   "p2p-share": { openP2PShareDialog: 1, createStatusPill: 1, showGuestWaiting: 1, askGuestName: 1 },
