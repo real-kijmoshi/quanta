@@ -2,9 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(node -p "require('./package.json').version")
-test "$version" = "$(node -p "require('./static/package.json').version")"
-export QUANTA_P2P_TEST=0
-npm --prefix static run build:site
-mkdir -p dist
-tar -czf "dist/Quanta-$version-static.tar.gz" -C static/dist/site . -C ../../ LICENSE
-tar -czf "dist/Quanta-$version-relay.tar.gz" -C static signal docs/P2P_PROTOCOL.md LICENSE package.json package-lock.json tests/signal-test.mjs
+test "$version" = "$(node -p "require('./apps/relay/package.json').version")"
+QUANTA_P2P_TEST=0 npm run build:site
+tar -czf "dist/Quanta-$version-static.tar.gz" LICENSE -C dist/site .
+tar -czf "dist/Quanta-$version-relay.tar.gz" LICENSE -C apps/relay server.mjs Dockerfile README.md package.json package-lock.json

@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { studyDeckHtml } from "../client/src/study-deck.js";
+import { studyDeckHtml } from "../packages/client/src/study-deck.js";
 import { chromiumExecutable, resolvePlaywright } from "./study-browser-helper.mjs";
 
 assert.equal(studyDeckHtml(null), null);

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
-import { mergeCard, same } from "../client/src/merge.js";
+import { mergeCard, same } from "../packages/client/src/merge.js";
 
 // Two browser tabs share profile storage, but must have distinct live IDs.
 const storage = new Map([["quanta:identity", JSON.stringify({ id: "legacy", name: "Sam", color: "#123456" })]]);
-const core = (await readFile(new URL("../client/src/core.js", import.meta.url), "utf8")).replace(/^export /gm, "");
+const core = (await readFile(new URL("../packages/client/src/core.js", import.meta.url), "utf8")).replace(/^export /gm, "");
 function tab() {
   const context = vm.createContext({ EventTarget, CustomEvent, console, localStorage: {
     getItem: (key) => storage.get(key) ?? null,
@@ -40,7 +40,7 @@ class BrowserSocket {
   close() { this.readyState = 3; this.onclose?.(); }
   message(data) { this.onmessage({ data: JSON.stringify(data) }); }
 }
-const doc = (await readFile(new URL("../client/src/doc.js", import.meta.url), "utf8"))
+const doc = (await readFile(new URL("../packages/client/src/doc.js", import.meta.url), "utf8"))
   .replace(/^import .*;\r?\n/gm, "").replace(/^export /gm, "");
 const context = vm.createContext({
   Date: class extends Date { static now() { return now; } },

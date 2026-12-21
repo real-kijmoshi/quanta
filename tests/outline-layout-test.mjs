@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { outlineLayout } from "../client/src/outline-layout.js";
+import { outlineLayout } from "../packages/client/src/outline-layout.js";
 
 test("lays out an outline forest with centered parents and no overlapping cards", () => {
   const cards = outlineLayout("1. Root\r\n  - First\r\n    + Detail\r\n  * Second\r\n\r\nAnother root");

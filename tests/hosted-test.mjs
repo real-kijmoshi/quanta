@@ -126,9 +126,9 @@ try {
   await stop();
   const storage = new Map();
   globalThis.localStorage = { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) };
-  const { prefs, setPrefs } = await import("../client/src/core.js");
-  const { queueChanges, readOutbox } = await import("../client/src/outbox.js");
-  const { cacheBoard, readCachedBoard } = await import("../client/src/local-cache.js");
+  const { prefs, setPrefs } = await import("../packages/client/src/core.js");
+  const { queueChanges, readOutbox } = await import("../packages/client/src/outbox.js");
+  const { cacheBoard, readCachedBoard } = await import("../packages/client/src/local-cache.js");
   globalThis.quantaAccountId = "alice";
   setPrefs("cache:workspace", { private: true });
   queueChanges("same-board", { objects: { note: { text: "private" } }, strokes: {}, deleted: {} });

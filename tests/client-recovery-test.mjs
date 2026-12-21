@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { mergeCard, same } from "../client/src/merge.js";
+import { mergeCard, same } from "../packages/client/src/merge.js";
 const storage = new Map();
 globalThis.localStorage = {
   getItem: key => storage.get(key) ?? null,
   setItem: (key, value) => storage.set(key, value),
   removeItem: key => storage.delete(key),
 };
-const outbox = await import('../client/src/outbox.js');
+const outbox = await import('../packages/client/src/outbox.js');
 const { queueChanges, acknowledgeChanges, readOutbox } = outbox;
-const { cacheBoard, readCachedBoard } = await import('../client/src/local-cache.js');
+const { cacheBoard, readCachedBoard } = await import('../packages/client/src/local-cache.js');
 const entity = (id, text, updatedAt) => ({ id, type: 'note', x: 0, y: 0, w: 100, h: 80, text, updatedAt });
 const ops = value => ({ objects: { [value.id]: value }, strokes: {}, deleted: {} });
 const first = ops(entity('n1', 'first', 1));
@@ -70,7 +70,7 @@ const environment = {
   },
 };
 const context = vm.createContext(environment);
-const source = (await readFile(new URL('../client/src/doc.js', import.meta.url), 'utf8')).replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
+const source = (await readFile(new URL('../packages/client/src/doc.js', import.meta.url), 'utf8')).replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
 vm.runInContext(source, context);
 vm.runInContext(`state.board = ${JSON.stringify(board('a'))}; state.board.objects.n1 = ${JSON.stringify(entity('n1', 'before request', 1))}; dirty.objects.add('n1');`, context);
 const initialFlush = vm.runInContext('flushSave()', context);

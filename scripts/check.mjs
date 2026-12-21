@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const SOURCE_DIRS = ["client", "shared", "site", "scripts", "tests"];
+const SOURCE_DIRS = ["packages/client", "packages/shared", "website", "scripts", "tests"];
 
 async function walk(dir) {
   const files = [];
@@ -35,7 +35,7 @@ console.log(`${files.length - failed}/${files.length} files parse cleanly`);
 // locked package's: a dependency upgrade must change the URL.
 const lock = JSON.parse(await readFile(join(root, "package-lock.json"), "utf8"));
 const PACKAGES = { katex: "katex", pdfjs: "pdfjs-dist" };
-for (const file of files.filter((name) => name.startsWith(join(root, "client")))) {
+for (const file of files.filter((name) => name.startsWith(join(root, "packages/client")))) {
   const source = await readFile(file, "utf8");
   for (const [url, dir, version] of source.matchAll(/vendor\/([\w-]+)\/[^"'`\s]*\?v=([\w.-]+)/g)) {
     const expected = lock.packages[`node_modules/${PACKAGES[dir]}`]?.version;

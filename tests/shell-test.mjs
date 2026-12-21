@@ -95,11 +95,11 @@ globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v
 globalThis.matchMedia = () => media;
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { platform: 'Win32', clipboard: { writeText: async () => { throw new Error('blocked'); } } } });
 
-const core = await import('../client/src/core.js');
-const dialogs = await import('../client/src/dialog.js');
-const theme = await import('../client/src/theme.js');
+const core = await import('../packages/client/src/core.js');
+const dialogs = await import('../packages/client/src/dialog.js');
+const theme = await import('../packages/client/src/theme.js');
 
-const source = (name) => readFileSync(new URL(`../client/src/${name}`, import.meta.url), 'utf8')
+const source = (name) => readFileSync(new URL(`../packages/client/src/${name}`, import.meta.url), 'utf8')
   .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
 const button = (text) => document.querySelectorAll('button').find((node) => node.textContent === text);
 const press = (node, key, shiftKey = false) => node.dispatch('keydown', { key, shiftKey });
@@ -144,7 +144,7 @@ const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(setIm
   assert.equal(theme.activeTheme(), 'paper', 'a saved choice wins');
 
   // The before-first-paint script in index.html must agree.
-  const html = readFileSync(new URL('../client/index.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../packages/client/index.html', import.meta.url), 'utf8');
   const inline = /<script>([\s\S]*?)<\/script>/.exec(html)[1];
   for (const [saved, expected] of [[null, 'studio'], ['paper', 'paper'], ['system', 'studio']]) {
     const root = { dataset: {} };
@@ -178,13 +178,13 @@ assert.equal(await core.copyText('x'), false);
   notice().querySelectorAll('button').find((node) => node.textContent === 'Roadmap').dispatch('click');
   assert.equal(await chosen, 'b1');
 
-  const main = readFileSync(new URL('../client/src/main.js', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../packages/client/src/main.js', import.meta.url), 'utf8');
   assert.match(main, /await showMissingBoard\(/, 'boot shows the notice');
 }
 
 // ------------------------------------------------- labels, presence, filters
 {
-  const read = (path) => readFileSync(new URL(`../client/${path}`, import.meta.url), 'utf8');
+  const read = (path) => readFileSync(new URL(`../packages/client/${path}`, import.meta.url), 'utf8');
   const html = read('index.html');
   for (const [id, label] of [['commentsBtn', 'Comments'], ['sessionBtn', 'Session tools'], ['presentBtn', 'Present'], ['aiBtn', 'Assistant']]) {
     const markup = new RegExp(`<button[^>]*id="${id}"[^>]*>[\\s\\S]*?</button>`).exec(html)[0];

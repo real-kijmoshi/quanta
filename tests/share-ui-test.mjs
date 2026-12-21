@@ -235,12 +235,12 @@ class Document {
 
 // -------------------------------------------------------------- test harness
 
-const core = await import("../client/src/core.js");
+const core = await import("../packages/client/src/core.js");
 try { setMaxListeners(200, core.bus); } catch { core.bus.setMaxListeners?.(200); }
-const dialogs = await import("../client/src/dialog.js");
-const { encodeQR, qrSvg } = await import("../client/src/qr.js");
+const dialogs = await import("../packages/client/src/dialog.js");
+const { encodeQR, qrSvg } = await import("../packages/client/src/qr.js");
 
-const source = (name) => readFileSync(new URL(`../client/src/${name}`, import.meta.url), "utf8")
+const source = (name) => readFileSync(new URL(`../packages/client/src/${name}`, import.meta.url), "utf8")
   .replace(/^import .*;\r?\n/gm, "")
   .replace(/^export /gm, "");
 
@@ -1220,14 +1220,14 @@ function makeScreensContext({ hostname = "localhost", state: stateOverrides = {}
 // ------------------------------------------------------------ static wiring
 
 {
-  const html = readFileSync(new URL("../client/index.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../packages/client/index.html", import.meta.url), "utf8");
   assert.match(html, /styles\/chrome\.css[\s\S]*styles\/share\.css[\s\S]*styles\/mobile\.css/, "share.css is mounted in order");
-  const main = readFileSync(new URL("../client/src/main.js", import.meta.url), "utf8");
+  const main = readFileSync(new URL("../packages/client/src/main.js", import.meta.url), "utf8");
   assert.match(main, /promptJoinName/);
   assert.match(main, /showJoinError/);
   assert.match(main, /mountViewOnlyLabel/);
   assert.match(main, /history\.replaceState\([^)]*\);\s*await api\("\/api\/access"/s, "invite token is cleared from the address bar before joining");
-  const css = readFileSync(new URL("../client/styles/share.css", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../packages/client/styles/share.css", import.meta.url), "utf8");
   assert.match(css, /var\(--ink\)/);
   assert.match(css, /@media \(max-width: 420px\)/);
   assert.match(css, /@media \(pointer: coarse\)/);

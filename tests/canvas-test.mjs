@@ -2,12 +2,12 @@
 // spacing, arranging, groups, connectors, shapes and text fitting. All of it is
 // pure code, so nothing here needs a browser.
 import assert from 'node:assert/strict';
-import { SpatialIndex, alignedGuides, bounds, gridStep, placeNeighbor, snapMove, snapPoint, snapResize, snapToGrid, spacingHints } from '../client/src/geometry.js';
-import { align, closeOverGroups, distribute, groupIndex, matchSize, readingOrder, regroupCopies, tidy } from '../client/src/arrange.js';
-import { bendFromPointer, branchSides, connectorGeometry, connectorSvg, headsOf, pickSides, rayEdgePoint, sidePoint, sideToward } from '../client/src/connectors.js';
-import { SHAPES, shapeMarkup, textInsets } from '../client/src/shapes.js';
-import { boardToPicture, minimapLayout, pictureToBoard } from '../client/src/minimap-math.js';
-import { countLines, estimateWidth, fitFontSize, noteBaseSize } from '../client/src/fit-text.js';
+import { SpatialIndex, alignedGuides, bounds, gridStep, placeNeighbor, snapMove, snapPoint, snapResize, snapToGrid, spacingHints } from '../packages/client/src/geometry.js';
+import { align, closeOverGroups, distribute, groupIndex, matchSize, readingOrder, regroupCopies, tidy } from '../packages/client/src/arrange.js';
+import { bendFromPointer, branchSides, connectorGeometry, connectorSvg, headsOf, pickSides, rayEdgePoint, sidePoint, sideToward } from '../packages/client/src/connectors.js';
+import { SHAPES, shapeMarkup, textInsets } from '../packages/client/src/shapes.js';
+import { boardToPicture, minimapLayout, pictureToBoard } from '../packages/client/src/minimap-math.js';
+import { countLines, estimateWidth, fitFontSize, noteBaseSize } from '../packages/client/src/fit-text.js';
 
 const box = (id, x, y, w = 100, h = 60) => ({ id, x, y, w, h });
 const near = (actual, expected, message, tolerance = 0.51) => assert.ok(Math.abs(actual - expected) <= tolerance, `${message}: ${actual} is not ${expected}`);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { connectorGeometry } from "../client/src/connectors.js";
+import { connectorGeometry } from "../packages/client/src/connectors.js";
 import {
   branchInk,
   createMindMap,
@@ -10,7 +10,7 @@ import {
   mindArrowGeometry,
   mindRecords,
   tidyTree,
-} from "../client/src/mindmap.js";
+} from "../packages/client/src/mindmap.js";
 import {
   addCard,
   addColumn,
@@ -29,7 +29,7 @@ import {
   setCardText,
   shiftCardColumn,
   toggleCardDone,
-} from "../client/src/kanban.js";
+} from "../packages/client/src/kanban.js";
 import {
   MIN_COLUMN_WIDTH,
   addColumn as tableAddColumn,
@@ -45,7 +45,7 @@ import {
   setColumnTitle,
   tableText,
   toggleHeader,
-} from "../client/src/table.js";
+} from "../packages/client/src/table.js";
 import {
   EMOJI_STICKERS,
   STICKERS,
@@ -55,8 +55,8 @@ import {
   stickerById,
   stickerPropsFor,
   stickerText,
-} from "../client/src/stickers.js";
-import { defaultLinkProps, findFreeSpot, linkInfo, linkText, parseLinkAddress } from "../client/src/links.js";
+} from "../packages/client/src/stickers.js";
+import { defaultLinkProps, findFreeSpot, linkInfo, linkText, parseLinkAddress } from "../packages/client/src/links.js";
 
 const rectsOverlap = (a, b) =>
   a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -411,18 +411,18 @@ assert.ok(manyMs < 60, `free-space search is fast with 5000 objects (${manyMs.to
 
 // ---------------------------------------------------------------- integration
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-const html = read("client/index.html");
+const html = read("packages/client/index.html");
 assert.match(html, /styles\/library\.css/);
-const ui = read("client/src/ui.js");
+const ui = read("packages/client/src/ui.js");
 assert.match(ui, /import \{ handleLibraryKeys \} from "\.\/library\.js"/);
 const keysFn = ui.slice(ui.indexOf("function mountKeys()"), ui.indexOf("document.addEventListener(\"keyup\""));
 assert.ok(keysFn.indexOf("handleLibraryKeys(event)") < keysFn.indexOf("dialog[open]"), "library keys run at the top, before shared shortcuts");
 const toolKeys = ui.slice(ui.indexOf("const TOOL_KEYS"), ui.indexOf("let clipboard"));
 assert.ok(!/^\s*i:/m.test(toolKeys), "shortcut I is free of tool bindings");
-const objectsSource = read("client/src/objects.js");
+const objectsSource = read("packages/client/src/objects.js");
 assert.match(objectsSource, /export function registerCardType/);
 assert.ok(objectsSource.includes("cardTypes.get(obj.type)"));
-const librarySource = read("client/src/library.js");
+const librarySource = read("packages/client/src/library.js");
 assert.ok(!/template/i.test(librarySource), "the template gallery is gone");
 assert.ok(librarySource.includes("export async function newBoard"), "New board makes a board in one click");
 assert.ok(!librarySource.includes("fetch("), "library content never fetches remote pages");

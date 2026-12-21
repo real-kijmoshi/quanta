@@ -1,6 +1,6 @@
 {
   "name": "quanta-whiteboard",
-  "version": "1.0.0-beta.3",
+  "version": "1.0.0-beta.4",
   "private": true,
   "license": "MIT",
   "author": "igor rypniewski",
@@ -12,7 +12,14 @@
   "bugs": {
     "url": "https://github.com/real-kijmoshi/quanta/issues"
   },
-  "keywords": ["whiteboard", "handwriting", "math", "collaboration", "mcp", "self-hosted"],
+  "keywords": [
+    "whiteboard",
+    "handwriting",
+    "math",
+    "collaboration",
+    "mcp",
+    "self-hosted"
+  ],
   "engines": {
     "node": ">=22"
   },
@@ -45,7 +52,11 @@
     "test:connections": "node tests/connections-test.mjs",
     "test:library": "node tests/library-test.mjs",
     "test:shell": "node tests/shell-test.mjs",
-    "test:legacy": "node tests/legacy-test.mjs"
+    "test:legacy": "node tests/legacy-test.mjs",
+    "build:static": "node apps/web/scripts/build-site.mjs",
+    "p2p": "npm run build:static && node apps/web/scripts/p2p.mjs",
+    "signal": "node apps/relay/server.mjs",
+    "test:p2p": "npm run build:static && node apps/web/tests/p2p/static-smoke.mjs && node apps/web/tests/p2p/offline-test.mjs && node apps/web/tests/p2p-sync-test.mjs && node apps/web/tests/contract/run-all.mjs"
   },
   "dependencies": {
     "katex": "^0.19.1",

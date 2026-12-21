@@ -20,7 +20,7 @@ const assets = new URL("scripts/demo-assets/", root);
 // The browser worker, driven directly: it only needs `self`.
 const replies = [];
 globalThis.self = { postMessage: (message) => replies.push(message) };
-await import("../client/src/js-worker.js");
+await import("../packages/client/src/js-worker.js");
 async function runJavaScript(code) {
   replies.length = 0;
   await globalThis.self.onmessage({ data: { code, id: "bake" } });

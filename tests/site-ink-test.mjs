@@ -39,7 +39,7 @@ for (const reduced of [false, true]) {
     requestAnimationFrame: callback => { frame = callback; return 1; },
     penPath: points => ({ path: points.map(p => [...p]), dot: points.length === 1 }),
   });
-  const source = readFileSync(new URL('../site/hero-ink.js', import.meta.url), 'utf8').replace(/^import .*;\r?\n/, '');
+  const source = readFileSync(new URL('../website/hero-ink.js', import.meta.url), 'utf8').replace(/^import .*;\r?\n/, '');
   vm.runInContext(source, context);
   const paint = () => { const callback = frame; frame = null; callback(now); };
   paint();

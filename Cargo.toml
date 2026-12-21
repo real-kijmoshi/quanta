@@ -1,6 +1,6 @@
 [package]
 name = "quanta"
-version = "1.0.0-beta.3"
+version = "1.0.0-beta.4"
 edition = "2024"
 description = "Collaborative whiteboard in one file: handwriting, typeset maths, plots, runnable code, live sync and one-click sharing"
 license = "MIT"
@@ -9,11 +9,11 @@ publish = false
 
 [lib]
 name = "quanta"
-path = "src/lib.rs"
+path = "apps/server/src/lib.rs"
 
 [[bin]]
 name = "quanta"
-path = "src/main.rs"
+path = "apps/server/src/main.rs"
 
 [dependencies]
 aes-gcm = "0.10"

@@ -9,20 +9,34 @@
 [![Self-hosted](https://img.shields.io/badge/self--hosted-yes-e4ed87?style=flat-square&labelColor=252824)](docs/SELF_HOSTING.md)
 [![MCP](https://img.shields.io/badge/MCP-server-e4ed87?style=flat-square&labelColor=252824)](#ai-and-agents)
 
-**[Try it in your browser](https://real-kijmoshi.github.io/quanta/app/)** · **[Website](https://real-kijmoshi.github.io/quanta/)** · **[Download](https://github.com/real-kijmoshi/quanta/releases/latest)** · **[Self-hosting](docs/SELF_HOSTING.md)** · **[Changelog](CHANGELOG.md)** · **[Contributing](CONTRIBUTING.md)**
+**[Try it in your browser](https://quanta.kijmoshi.xyz/app/)** · **[Website](https://quanta.kijmoshi.xyz/)** · **[Download](https://github.com/real-kijmoshi/quanta/releases/latest)** · **[Self-hosting](docs/SELF_HOSTING.md)** · **[Changelog](CHANGELOG.md)** · **[Contributing](CONTRIBUTING.md)**
 
 </div>
 
 Quanta is a whiteboard for maths, physics, and code that you run yourself. Write by hand, typeset equations, plot functions, run code, and work together on an infinite canvas, with boards saved as plain JSON files on your disk.
 
-## 1.0.0-beta.3
+## 1.0.0-beta.4
 
-**[Download beta 3](https://github.com/real-kijmoshi/quanta/releases/tag/1.0.0-beta.3)**
+**[Download beta 4](https://github.com/real-kijmoshi/quanta/releases/tag/1.0.0-beta.4)**
 
 | Edition | Storage | Start here |
 | --- | --- | --- |
-| Static P2P | Local to each browser | [Host the site and configure sharing](static/README.md) |
+| Static P2P | Local to each browser | [Host the site and configure sharing](apps/web/README.md) |
 | Self-hosted | JSON files on your server | [Run the Rust binary](docs/SELF_HOSTING.md) |
+
+Install the beta on macOS or Linux x64
+
+```sh
+curl -fsSL https://quanta.kijmoshi.xyz/install.sh | sh
+```
+
+On Windows x64, run this in PowerShell
+
+```powershell
+irm https://quanta.kijmoshi.xyz/install.ps1 | iex
+```
+
+Run `quanta` to open a local workspace.
 
 Build the self-hosted beta from the checkout with a current Rust toolchain. The download links below follow the stable channel. Back up your boards before trying the beta.
 
@@ -179,7 +193,7 @@ Set these as environment variables. Everything is optional for local use.
 | `QUANTA_ADMIN_EMAIL` / `QUANTA_ADMIN_PASSWORD` | unset | First owner account for hosted mode |
 | `QUANTA_ALLOWED_HOSTS` | unset | Additional trusted Host header names, comma-separated |
 | `QUANTA_OWNER_TOKEN` | unset | Optional secret. When set, opening `/#owner=<token>` grants owner access. Keep it private |
-| `QUANTA_DEV` | unset | Set to `1` to read `client/`, `shared/`, and `vendor/` from disk |
+| `QUANTA_DEV` | unset | Set to `1` to read `packages/client/`, `packages/shared/`, and `apps/server/vendor/` from disk |
 | `QUANTA_TUNNEL_SERVICE` | unset | Use only `cloudflare` or only `srv.us` for internet links |
 | `QUANTA_CLOUDFLARED` | unset | Path to a specific `cloudflared` executable |
 | `QUANTA_RUN_TIMEOUT` | `20000` | Host code-run timeout in milliseconds |
@@ -213,7 +227,7 @@ npm ci --ignore-scripts
 npm test
 ```
 
-`QUANTA_DEV=1` serves the web app from `client/`, `shared/`, and `vendor/` so browser edits show on reload. The built binary embeds them. `cargo test --all-targets` and `cargo clippy --all-targets -- -D warnings` run the Rust checks. See [CONTRIBUTING.md](CONTRIBUTING.md) for the repository layout and release steps.
+`QUANTA_DEV=1` serves the web app from `packages/client/`, `packages/shared/`, and `apps/server/vendor/` so browser edits show on reload. The built binary embeds them. `cargo test --all-targets` and `cargo clippy --all-targets -- -D warnings` run the Rust checks. See [CONTRIBUTING.md](CONTRIBUTING.md) for the repository layout and release steps.
 
 Live board updates, cursors, in-progress ink, and session signals use one WebSocket at `/api/events`. Board writes use the HTTP API and are acknowledged after persistence. Clients reconnect with backoff, reload a snapshot after each handshake, and keep offline edits in an outbox. Reverse proxies must forward WebSocket upgrades to `/api/events`; Caddy and Cloudflare Tunnel do this automatically. For nginx, use HTTP/1.1 with `Upgrade` and `Connection` forwarding and a `proxy_read_timeout` longer than the 25-second heartbeat, for example 75 seconds.
 

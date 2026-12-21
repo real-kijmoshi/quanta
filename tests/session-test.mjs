@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 function load(file, names) {
-  const source = readFileSync(new URL(`../client/src/${file}`, import.meta.url), 'utf8')
+  const source = readFileSync(new URL(`../packages/client/src/${file}`, import.meta.url), 'utf8')
     .replace(/^import\b[\s\S]*?from "[^"\n]+";\r?\n/gm, '')
     .replace(/^export /gm, '');
   const context = vm.createContext({ console });

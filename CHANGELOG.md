@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.4
+
+- Ship the same offline P2P app on GitHub Pages and in the static download.
+- Add Windows x64, universal macOS and Linux x64 downloads with checksum-verified installers.
+- Share browser modules and site assets across editions and separate the relay from the web build.
+
 ## 1.0.0-beta.3
 
 - Choose a static, offline-capable WebRTC whiteboard or a self-hosted Rust workspace.

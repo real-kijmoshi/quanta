@@ -11,7 +11,7 @@ cargo build --release
 ./target/release/quanta --data ./data
 ```
 
-For interface work, run from source with `QUANTA_DEV=1`. The server then reads `client/`, `shared/`, and `vendor/` from disk, so edits show on reload.
+For interface work, run from source with `QUANTA_DEV=1`. The server then reads `packages/client/`, `packages/shared/`, and `apps/server/vendor/` from disk, so edits show on reload.
 
 ```sh
 QUANTA_DEV=1 cargo run -- --local --foreground --data ./data
@@ -36,26 +36,28 @@ bash tests/setup-test.sh
 - Keep changes focused.
 - Add a Rust test (`#[cfg(test)]` or `tests/*.rs`) or a browser check (`tests/*-test.mjs`) for behaviour you change.
 - Use random ports and temporary folders in tests. Do not touch `~/.quanta`, port 4173, or a running Quanta workspace.
-- Keep `shared/` independent of browser and server modules.
+- Keep `packages/shared/` independent of browser and server modules.
 - Use plain words, short sentences, sentence case, and no exclamation marks in interface text.
 
 ## Repository layout
 
 | Path | Purpose |
 | --- | --- |
-| `Cargo.toml`, `src/` | Rust crate: HTTP server, storage, authentication, sharing, live sync, AI, MCP, and the `quanta` CLI |
-| `client/index.html` | Application shell |
-| `client/src/` | Browser modules and workers |
-| `client/styles/` | Application stylesheets, in the order linked by the shell |
-| `shared/` | Shared helpers and the Python harness |
-| `vendor/` | Third-party browser libraries embedded in the binary |
+| `Cargo.toml`, `apps/server/src/` | Rust crate: HTTP server, storage, authentication, sharing, live sync, AI, MCP, and the `quanta` CLI |
+| `packages/client/index.html` | Application shell |
+| `packages/client/src/` | Browser modules and workers |
+| `packages/client/styles/` | Application stylesheets, in the order linked by the shell |
+| `packages/shared/` | Shared helpers and the Python harness |
+| `apps/server/vendor/` | Third-party browser libraries embedded in the binary |
 | `tests/` | Rust integration tests and browser checks |
-| `site/` | Public website |
+| `apps/web/` | Offline P2P client, WebRTC and browser tests |
+| `apps/relay/` | Independently deployable WebSocket signaling server |
+| `website/` | Public website |
 | `scripts/` | Website build and demo helpers |
-| `deploy/`, `install/` | Hosting configuration, server setup, and release installers |
+| `deployment/` | Hosting configuration, server setup, and release installers |
 | `docs/` | Operating, release, and feature guides |
 
-The server serves `client/` at `/`, shared files at `/shared/`, and selected dependencies at `/vendor/`. Browser module URLs stay under `/src/`. Server code and repository metadata are outside the static root.
+The server serves `packages/client/` at `/`, shared files at `/shared/`, and selected dependencies at `/vendor/`. Browser module URLs stay under `/src/`. Server code and repository metadata are outside the static root.
 
 Local boards live in `~/.quanta/data` by default, or in the folder from `--data` or `QUANTA_DATA`. Test folders, `data/`, `backups/`, `artifacts/`, `dist/`, `node_modules/`, and `target/` are ignored by Git.
 
@@ -67,4 +69,4 @@ Local boards live in `~/.quanta/data` by default, or in the folder from `--data`
 
 ## Website
 
-The website in `site/` deploys to GitHub Pages from `main` when its source or shared files change. Run `npm ci --ignore-scripts` and `npm run build:site` to assemble it in `dist/site/`, including the in-browser demo app and the browser libraries it uses. Run `node tests/demo-test.mjs` to check the demo boards. Serve `dist/site/` with a static HTTP server to preview it.
+The website in `website/` deploys to GitHub Pages from `main` when its source or shared files change. Run `npm ci --ignore-scripts` and `npm run build:site` to assemble it in `dist/site/`, including the offline P2P app and the browser libraries it uses. Run `node tests/demo-test.mjs` to check the demo boards. Serve `dist/site/` with a static HTTP server to preview it.

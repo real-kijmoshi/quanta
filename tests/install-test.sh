@@ -36,7 +36,7 @@ WANT="$("$PROGRAM" --version)"
 # Over a running old version: it is replaced, and a folder that only shares the name stays.
 mkdir -p "$Q/app.old"; echo keep > "$Q/app.old/mine.txt"
 start_old
-quiet sh "$ROOT/install/install.sh" || fail 'install over a running old version'
+quiet sh "$ROOT/deployment/install/install.sh" || fail 'install over a running old version'
 [ "$(version)" = "$WANT" ] || fail 'the old version is still running'
 [ -f "$Q/app.old/mine.txt" ] || fail 'removed a folder that is not ours'
 quiet "$WORK/.local/bin/quanta" --version || fail 'the old launcher was not replaced'
@@ -47,18 +47,18 @@ quiet node "$Q/app/bin/quanta.mjs" --version || fail 'no way back for the old up
 [ "$(cat "$WORK/output")" = "$WANT" ] || fail 'the old updater would see another version'
 quiet "$Q/bin/quanta" stop || fail stop
 start_old; kill "$OLD"; wait "$OLD" 2>/dev/null || true # the old updater stops the workspace before it installs
-quiet env QUANTA_VERSION="$WANT" QUANTA_HOME="$Q" sh "$ROOT/install/install.sh" || fail 'install from the old updater'
+quiet env QUANTA_VERSION="$WANT" QUANTA_HOME="$Q" sh "$ROOT/deployment/install/install.sh" || fail 'install from the old updater'
 if curl -fs "http://127.0.0.1:$PORT/health" > /dev/null; then fail 'started although the old updater does that'; fi
 
 # Once upgraded, the same two settings are an ordinary install, which does start.
-quiet env QUANTA_VERSION="$WANT" QUANTA_HOME="$Q" SHELL=/bin/zsh sh "$ROOT/install/install.sh" || fail 'install again'
+quiet env QUANTA_VERSION="$WANT" QUANTA_HOME="$Q" SHELL=/bin/zsh sh "$ROOT/deployment/install/install.sh" || fail 'install again'
 [ "$(version)" = "$WANT" ] || fail 'took its own leftover for the old version'
 grep -q "$Q/bin" "$WORK/.zshrc" || fail 'zsh would not find quanta'
 quiet "$Q/bin/quanta" stop || fail stop
 
 # Without starting, the old version still has to stop: its files are gone.
 start_old
-quiet env QUANTA_NO_START=1 sh "$ROOT/install/install.sh" || fail 'install without starting'
+quiet env QUANTA_NO_START=1 sh "$ROOT/deployment/install/install.sh" || fail 'install without starting'
 if curl -fs "http://127.0.0.1:$PORT/health" > /dev/null; then fail 'left the old version running without its files'; fi
 
 quiet "$Q/bin/quanta" uninstall --yes || fail uninstall

@@ -5,8 +5,8 @@ import vm from 'node:vm';
 
 const storage = new Map();
 globalThis.localStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) };
-const outbox = await import('../client/src/outbox.js');
-const { cacheBoard, readCachedBoard } = await import('../client/src/local-cache.js');
+const outbox = await import('../packages/client/src/outbox.js');
+const { cacheBoard, readCachedBoard } = await import('../packages/client/src/local-cache.js');
 const fixture = JSON.parse(await readFile(new URL('./fixtures/notebook-0.14.json', import.meta.url), 'utf8'));
 const strip = text => text.replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
 
@@ -37,7 +37,7 @@ const environment = {
 };
 const context = vm.createContext(environment);
 const run = code => vm.runInContext(code, context);
-run(strip(await readFile(new URL('../client/src/doc.js', import.meta.url), 'utf8')));
+run(strip(await readFile(new URL('../packages/client/src/doc.js', import.meta.url), 'utf8')));
 run("state.workspace = { folders: [], boards: [{ id: 'b_nb014', name: 'Physics lectures' }], access: { owner: true } };");
 
 // ---------------------------------------------------- a 0.14 notebook opens as a board
@@ -56,16 +56,16 @@ assert.ok(run('canEdit()'), 'a notebook is editable like any board');
 // Pages are ordinary frames, listed in reading order.
 let counter = 0;
 const frames = vm.createContext({ uid: prefix => `${prefix}_${counter++}`, objectList: () => Object.values(opened.objects).sort((a, b) => (a.z ?? 0) - (b.z ?? 0)), ...Object.fromEntries(['$', 'el', 'toast', 'addObject', 'state', 'strokeList', 'transact', 'uploadAsset', 'nodeFor', 'select', 'paintStroke', 'strokeBounds', 'boxesTouch', 'centerOn', 'contentBounds', 'fitRect', 'shellRect'].map(name => [name, () => {}])) });
-vm.runInContext(strip(await readFile(new URL('../client/src/frames.js', import.meta.url), 'utf8')), frames);
+vm.runInContext(strip(await readFile(new URL('../packages/client/src/frames.js', import.meta.url), 'utf8')), frames);
 const listed = vm.runInContext('frames().map((f) => f.id)', frames);
 assert.deepEqual(listed, ['fr_page1', 'fr_page2', 'fr_pdf'], 'pages show up as frames, top to bottom');
 assert.deepEqual(vm.runInContext('frames().filter((f) => f.props.page).map((f) => f.props.paper)', frames), ['ruled', 'graph', 'none'], 'paper is kept');
 
 
 // No client code reads the old markers.
-const files = (await readdir(new URL('../client/src/', import.meta.url))).filter(name => name.endsWith('.js'));
+const files = (await readdir(new URL('../packages/client/src/', import.meta.url))).filter(name => name.endsWith('.js'));
 for (const name of files) {
-  const text = await readFile(new URL(`../client/src/${name}`, import.meta.url), 'utf8');
+  const text = await readFile(new URL(`../packages/client/src/${name}`, import.meta.url), 'utf8');
   assert.doesNotMatch(text, /notesNotebook|isNotebook|documentKind|document-kind/, `${name} ignores notebook markers`);
 }
 

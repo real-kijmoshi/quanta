@@ -29,7 +29,7 @@ cat > "$WORK/bin/sudo" <<'EOF'
 exit 1
 EOF
 chmod +x "$WORK/bin/"*
-SETUP="$ROOT/deploy/install.sh"
+SETUP="$ROOT/deployment/server/install.sh"
 run_setup() { bash "$SETUP" --directory "$WORK/server config" "$@"; }
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 

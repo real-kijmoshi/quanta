@@ -11,7 +11,7 @@ the installed binary runs it directly, so the server host does not need Node.js.
 
 ## Deploy
 
-For beta 3, extract the self-hosted archive and run `./quanta` locally. For a server, use `./quanta setup` and review the plan before applying it. The download command below tracks the stable release.
+For beta 4, extract the self-hosted archive and run `./quanta` locally. For a server, use `./quanta setup` and review the plan before applying it. The download command below tracks the stable release.
 
 On a Debian or Ubuntu VPS, point your domain's DNS A record at the server (and
 AAAA only if IPv6 works). Allow inbound TCP 80 and 443; UDP 443 is optional for
@@ -255,7 +255,7 @@ cargo build --release
 ```
 
 For interface work, `QUANTA_DEV=1 cargo run -- --local --foreground --data ./data`
-serves `client/`, `shared/`, and `vendor/` from disk instead of the embedded copy.
+serves `packages/client/`, `packages/shared/`, and `apps/server/vendor/` from disk instead of the embedded copy.
 
 ## Without Docker
 

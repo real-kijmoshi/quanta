@@ -3,11 +3,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
-const { mergeCard, same } = await import("../client/src/merge.js");
-const { addCard, kanbanText, locateCard, moveCard, removeCard, setCardText } = await import("../client/src/kanban.js");
-const { addRow, removeRow, setCell, tableText } = await import("../client/src/table.js");
+const { mergeCard, same } = await import("../packages/client/src/merge.js");
+const { addCard, kanbanText, locateCard, moveCard, removeCard, setCardText } = await import("../packages/client/src/kanban.js");
+const { addRow, removeRow, setCell, tableText } = await import("../packages/client/src/table.js");
 
-const source = (await readFile(new URL("../client/src/doc.js", import.meta.url), "utf8"))
+const source = (await readFile(new URL("../packages/client/src/doc.js", import.meta.url), "utf8"))
   .replace(/^import .*;\r?\n/gm, "").replace(/^export /gm, "");
 
 let now, queue, serial, board, clients, random;
@@ -41,7 +41,7 @@ function serve(from, ops) {
 }
 
 // The real outbox.js, on storage of its own.
-const outboxSource = (await readFile(new URL("../client/src/outbox.js", import.meta.url), "utf8"))
+const outboxSource = (await readFile(new URL("../packages/client/src/outbox.js", import.meta.url), "utf8"))
   .replace(/^import .*;\r?\n/gm, "").replace(/^export /gm, "");
 function outbox(me) {
   const localStorage = { setItem: (_, value) => { me.outbox = JSON.parse(value); }, removeItem: () => { me.outbox = null; } };

@@ -2,10 +2,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
-import { evaluateCard, evaluate, parse, makeScope } from "../client/src/math.js";
-import { buildPlot, renderPlot, setParamInText } from "../client/src/plot.js";
-import { recognizeShape } from "../client/src/stroke.js";
-import { resultSeries, resultChart } from "../shared/result-series.js";
+import { evaluateCard, evaluate, parse, makeScope } from "../packages/client/src/math.js";
+import { buildPlot, renderPlot, setParamInText } from "../packages/client/src/plot.js";
+import { recognizeShape } from "../packages/client/src/stroke.js";
+import { resultSeries, resultChart } from "../packages/shared/result-series.js";
 
 const source = "θ = 30°\nm = 2\nF = m g sin(θ)\na = F / m";
 const rows = evaluateCard(source);
@@ -59,7 +59,7 @@ for (let i = 1; i < fitted.length - 1; i++) {
   if (Math.abs(u[0] * v[0] + u[1] * v[1]) < 1e-9 && Math.hypot(...u) > .01 && Math.hypot(...v) > .01) rightAngles++;
 }
 assert.ok(rightAngles >= 3, "rotated boxes get exact right angles, not arbitrary quad corners");
-const inkSource = await readFile(new URL("../client/src/ink.js", import.meta.url), "utf8");
+const inkSource = await readFile(new URL("../packages/client/src/ink.js", import.meta.url), "utf8");
 const events = [], timers = [];
 const hold = vm.createContext({
   active: { points: shapes.at(-1)[1], captureZoom: 1, version: 0 }, inkSettings: { snap: true }, view: { zoom: 1 }, holdTimer: null,
@@ -86,7 +86,7 @@ const many = resultSeries(Array.from({ length: 10000 }, (_, i) => i));
 assert.equal(many.length, 256); assert.deepEqual(many.at(-1), [9999, 9999]);
 let jsResult;
 const worker = vm.createContext({ self: { postMessage(result) { jsResult = result; } }, resultSeries, performance });
-vm.runInContext((await readFile(new URL("../client/src/js-worker.js", import.meta.url), "utf8")).replace(/^import .*;\n/gm, ""), worker);
+vm.runInContext((await readFile(new URL("../packages/client/src/js-worker.js", import.meta.url), "utf8")).replace(/^import .*;\n/gm, ""), worker);
 await worker.self.onmessage({ data: { id: "trailer-js", code: "const t = [0, .5, 1, 1.5, 2]; t.map(x => Math.round(.5 * 4.903 * x ** 2 * 100) / 100)" } });
 assert.equal(jsResult.ok, true); assert.deepEqual(jsResult.series, points);
 // Real runner fallback: an installed Python missing NumPy needs no pip setup.
@@ -98,7 +98,7 @@ const runner = vm.createContext({
   setTimeout, clearTimeout, Date, performance,
   fakePython: async () => { browserCalls++; return { ok: true, value: "array([0., 9.81])", series: [[0, 0], [1, 9.81]] }; },
 });
-vm.runInContext((await readFile(new URL("../client/src/run.js", import.meta.url), "utf8")).replace(/^import .*;\n/gm, "").replace(/^export /gm, "").replaceAll('new URL("./js-worker.js", import.meta.url)', '"js-worker.js"').replaceAll('new URL("./py-worker.js", import.meta.url)', '"py-worker.js"').replaceAll("import.meta.url", '"http://localhost/src/run.js"'), runner);
+vm.runInContext((await readFile(new URL("../packages/client/src/run.js", import.meta.url), "utf8")).replace(/^import .*;\n/gm, "").replace(/^export /gm, "").replaceAll('new URL("./js-worker.js", import.meta.url)', '"js-worker.js"').replaceAll('new URL("./py-worker.js", import.meta.url)', '"py-worker.js"').replaceAll("import.meta.url", '"http://localhost/src/run.js"'), runner);
 vm.runInContext("runPythonInBrowser = fakePython", runner);
 await vm.runInContext("trustCode('import numpy as np'); runCodeObject('code')", runner);
 assert.equal(browserCalls, 1); assert.equal(doc.objects.code.props.output.where, "browser"); assert.equal(doc.objects.code.props.output.ok, true);

@@ -11,5 +11,7 @@ artifacts
 .claude
 .commandcode
 tests
-site
-static
+website
+apps/web
+apps/relay
+target
