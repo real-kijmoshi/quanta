@@ -1,6 +1,6 @@
 // The Assistant section in Settings: your own provider key for the assistant panel, and
 // how to let your own AI program work on these boards over MCP.
-import { copyText, el, toast } from "./core.js";
+import { copyText, el, shortcut, toast } from "./core.js";
 import { api } from "./doc.js";
 
 export const PROVIDERS = {
@@ -16,7 +16,7 @@ const when = (time) => (time ? new Date(time).toLocaleDateString() : "never");
 
 async function copy(text, label) {
   if (await copyText(text)) toast(`${label} copied`);
-  else toast("Copy failed. Select the text and press Ctrl+C.", "bad");
+  else toast(shortcut("Copy failed. Select the text and press Ctrl+C."), "bad");
 }
 
 /** What to paste where, per program: [name, steps, what to copy]. */

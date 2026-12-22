@@ -1,6 +1,6 @@
 // The right-click menu. It offers what makes sense for what is under the
 // pointer: the board itself, one card, several cards, or a connector.
-import { app, el, emit, on, setPrefs, toast } from "./core.js";
+import { app, el, emit, on, setPrefs, shortcut, toast } from "./core.js";
 import { canEdit, object, objectList, raiseObjects, removeObjects, duplicateObjects, updateObjects } from "./doc.js";
 import { clearSelection, createObjectAt, NOTE_COLORS, select, selectAll, startEdit } from "./objects.js";
 import { addConnected } from "./quick-create.js";
@@ -62,11 +62,11 @@ function build(target, at) {
         item("Paste", () => {
           app.pointer = { x: target.x, y: target.y };
           document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true }));
-        }, { keys: "Ctrl V" }),
+        }, { keys: shortcut("Ctrl V") }),
       );
     }
     parts.push(
-      item("Select everything", selectAll, { keys: "Ctrl A", disabled: !objectList().length }),
+      item("Select everything", selectAll, { keys: shortcut("Ctrl A"), disabled: !objectList().length }),
       rule(),
       item("Fit the board", () => fitBoard({ animate: true }), { keys: "⇧ 1" }),
       item("Zoom to 100%", () => setZoom(1), { keys: "⇧ 0" }),
@@ -83,7 +83,7 @@ function build(target, at) {
   const only = items.length === 1 ? items[0] : null;
   const types = new Set(items.map((o) => o.type));
   if (only && ["note", "text", "shape", "math", "plot", "code"].includes(only.type)) parts.push(item("Edit", () => startEdit(only.id), { keys: "Enter" }));
-  if (only && ["note", "shape"].includes(only.type) && !only.props?.locked) parts.push(item("Add a connected card", () => addConnected(only, "right"), { keys: "Ctrl →" }));
+  if (only && ["note", "shape"].includes(only.type) && !only.props?.locked) parts.push(item("Add a connected card", () => addConnected(only, "right"), { keys: shortcut("Ctrl →") }));
   if (only?.type === "arrow") {
     parts.push(
       row("Line", ROUTES.map((route) => iconButton(`route-${route}`, { straight: "Straight line", curve: "Curved line", elbow: "Elbow line" }[route], () => {
@@ -109,9 +109,9 @@ function build(target, at) {
   }
   if (parts.length) parts.push(rule());
   parts.push(
-    item("Copy", () => press("c", { ctrlKey: true }), { keys: "Ctrl C" }),
-    item("Cut", () => press("x", { ctrlKey: true }), { keys: "Ctrl X" }),
-    item("Duplicate", () => select(duplicateObjects(ids).map((c) => c.id)), { keys: "Ctrl D" }),
+    item("Copy", () => press("c", { ctrlKey: true }), { keys: shortcut("Ctrl C") }),
+    item("Cut", () => press("x", { ctrlKey: true }), { keys: shortcut("Ctrl X") }),
+    item("Duplicate", () => select(duplicateObjects(ids).map((c) => c.id)), { keys: shortcut("Ctrl D") }),
   );
 
   const movable = items.filter((o) => o.type !== "arrow" && !o.props?.locked);
@@ -123,8 +123,8 @@ function build(target, at) {
     );
   }
   const groups = new Set(items.map((o) => o.props?.group ?? null));
-  if (items.length > 1 && !(groups.size === 1 && !groups.has(null))) parts.push(item("Group", groupSelection, { keys: "Ctrl G" }));
-  if (items.some((o) => o.props?.group)) parts.push(item("Ungroup", ungroupSelection, { keys: "Ctrl ⇧ G" }));
+  if (items.length > 1 && !(groups.size === 1 && !groups.has(null))) parts.push(item("Group", groupSelection, { keys: shortcut("Ctrl G") }));
+  if (items.some((o) => o.props?.group)) parts.push(item("Ungroup", ungroupSelection, { keys: shortcut("Ctrl ⇧ G") }));
   const locked = items.every((o) => o.props?.locked);
   parts.push(
     rule(),
@@ -135,7 +135,7 @@ function build(target, at) {
     item("Delete", () => {
       const count = removeObjects(ids);
       clearSelection();
-      toast(`${count} card${count === 1 ? "" : "s"} deleted · Ctrl+Z to undo`);
+      toast(shortcut(`${count} card${count === 1 ? "" : "s"} deleted · Ctrl+Z to undo`));
     }, { keys: "Del", danger: true }),
   );
   return parts;

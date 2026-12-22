@@ -5,7 +5,7 @@
 // Three canvases: highlighter ink (multiply-blended so text shows through, like
 // a real marker), pen ink, and a live layer painted on input for the stroke
 // being drawn, the lasso, and other people's in-progress strokes.
-import { $, app, el, emit, on, prefs, setPrefs, uid } from "./core.js";
+import { $, app, el, emit, on, prefs, setPrefs, shortcut, uid } from "./core.js";
 import { displayInk, drawnTheme } from "./theme.js";
 import {
   addStroke,
@@ -750,7 +750,7 @@ function mountLassoBar() {
       el("button", { class: "ink-color small", style: `--ink:${displayInk(color)}`, title: "Recolour ink", dataset: { act: "color", color }, type: "button" }),
     )),
     el("div", { class: "tb-group" }, [
-      el("button", { class: "tb-btn", dataset: { act: "duplicate" }, type: "button", title: "Duplicate (Ctrl+D)", text: "Duplicate" }),
+      el("button", { class: "tb-btn", dataset: { act: "duplicate" }, type: "button", title: shortcut("Duplicate (Ctrl+D)"), text: "Duplicate" }),
       el("button", { class: "tb-btn danger", dataset: { act: "delete" }, type: "button", title: "Delete (Del)", text: "Delete" }),
     ]),
   );

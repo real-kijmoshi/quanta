@@ -1,13 +1,12 @@
 .session-top {
   position: absolute;
   top: calc(var(--edge) + var(--island-h) + 8px);
-  left: 50%;
   z-index: 13;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  max-width: calc(100% - 24px);
+  max-width: calc(100% - 24px - var(--boards-space));
   transform: translateX(-50%);
   pointer-events: none;
 }

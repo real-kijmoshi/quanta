@@ -268,7 +268,7 @@ input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="pa
 /* A blank canvas doubles as the tool picker until a gesture starts. */
 .canvas-shell[data-mode]:not([data-mode="select"]) .empty-board,
 body.read-only .empty-board { display: none; }
-.empty-board { width: min(510px, calc(100% - 32px)); top: 46%; }
+.empty-board { width: min(510px, calc(100% - 32px - var(--boards-space))); top: 46%; }
 .empty-board h2 { font-size: clamp(23px, 3vw, 32px); line-height: 1.15; letter-spacing: -.04em; }
 .empty-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 24px auto 16px; }
 .empty-actions button {

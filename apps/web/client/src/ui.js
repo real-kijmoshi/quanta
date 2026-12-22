@@ -12,6 +12,7 @@ import {
   emit,
   identity,
   initials,
+  localizeShortcuts,
   on,
   PEER_COLORS,
   peerStyle,
@@ -19,6 +20,7 @@ import {
   relativeTime,
   setIdentity,
   setPrefs,
+  shortcut,
   slug,
   toast,
   uid,
@@ -106,6 +108,7 @@ export function mountUi() {
   });
   on("rename:failed", ({ name, message }) => toast(`Couldn’t rename to “${name}”: ${message}`, "bad"));
   on("recovery:pending", () => toast("Recovered local edits. They will sync when the server is available."));
+  localizeShortcuts();
   mountSidebar();
   mountTopbar();
   mountTools();
@@ -977,13 +980,13 @@ const viewCenter = () => {
 
 // Ordered by how often they are needed; `keys` shows the shortcut in the palette.
 const COMMANDS = [
-  { id: "switch-board", icon: "switch", title: "Switch board", keys: "Ctrl B", run: () => emit("switcher:open") },
-  { id: "new-board", icon: "plus", title: "New board", keys: "Ctrl ⇧ N", run: () => openNewFile() },
+  { id: "switch-board", icon: "switch", title: "Switch board", keys: shortcut("Ctrl B"), run: () => emit("switcher:open") },
+  { id: "new-board", icon: "plus", title: "New board", keys: shortcut("Ctrl ⇧ N"), run: () => openNewFile() },
   { id: "add-portal", icon: "portal", title: "Add a portal to another board", keys: "O", run: () => createObjectAt("portal", viewCenter()) },
   { id: "add-window", icon: "window", title: "Add a window into another board", keys: "W", run: () => createObjectAt("window", viewCenter()) },
   { id: "customize-toolbar", icon: "sliders", title: "Customize toolbar", run: () => emit("settings:open", "canvas") },
   { id: "theme", icon: "theme", title: "Switch theme: Paper / Studio", run: () => setTheme(activeTheme() === "studio" ? "paper" : "studio") },
-  { id: "settings", icon: "settings", title: "Settings", keys: "Ctrl ,", run: () => emit("settings:open") },
+  { id: "settings", icon: "settings", title: "Settings", keys: shortcut("Ctrl ,"), run: () => emit("settings:open") },
   { id: "add-page", icon: "page", title: "Add a page", run: () => addPage(pagePaper) },
   { id: "insert-image", icon: "image", title: "Insert image", run: () => $("#imageInput").click() },
   { id: "import-pdf", icon: "upload", title: "Import PDF to annotate", run: () => $("#pdfInput").click() },
@@ -996,14 +999,14 @@ const COMMANDS = [
   { id: "comments", icon: "comment", title: "Open comments", keys: "⇧ C", run: () => openPanel("commentsPanel") },
   { id: "assistant", icon: "sparkle", title: "Open assistant", keys: "⇧ A", run: () => openPanel("aiPanel") },
   { id: "star-board", icon: "star", title: "Star or unstar this board", run: () => toggleStar(state.board.id) },
-  { id: "print", icon: "print", title: "Print / save pages as PDF", keys: "Ctrl P", run: () => printPages() },
+  { id: "print", icon: "print", title: "Print / save pages as PDF", keys: shortcut("Ctrl P"), run: () => printPages() },
   { id: "python-card", icon: "code", title: "Add a Python card", run: () => createObjectAt("code", viewCenter(), { lang: "python", text: "# Python — Ctrl+Enter to run\nimport math\nmath.sqrt(2)" }) },
   { id: "js-card", icon: "code", title: "Add a JavaScript card", run: () => createObjectAt("code", viewCenter(), { lang: "javascript" }) },
   {
     id: "run-selected",
     icon: "play",
     title: "Run selected code cards",
-    keys: "Ctrl ↵",
+    keys: shortcut("Ctrl ↵"),
     run: () => {
       const ids = [...app.selection].filter((id) => object(id)?.type === "code");
       if (!ids.length) return toast("Select a code card first");
@@ -1025,7 +1028,7 @@ const COMMANDS = [
   { id: "study-cards", icon: "cards", title: "Study flashcards on this board", run: () => emit("notes:study") },
   { id: "notes-tools", icon: "edit", title: "Writing & learning tools", run: () => emit("notes:tools") },
   { id: "team", icon: "users", title: "People: follow a collaborator", run: () => togglePanel("teamPanel") },
-  { id: "select-all", icon: "select", title: "Select everything", keys: "Ctrl A", run: selectAll },
+  { id: "select-all", icon: "select", title: "Select everything", keys: shortcut("Ctrl A"), run: selectAll },
   { id: "rename-me", icon: "user", title: "Change my name", run: () => openNameSheet() },
   { id: "help", icon: "help", title: "Show shortcuts", keys: "?", run: () => toggleOverlay("helpOverlay") },
   ...(demo ? [
@@ -1081,7 +1084,7 @@ const COMMANDS = [
     title: "Erase all ink",
     run: () => {
       const count = clearAllInk();
-      toast(count ? `Erased ${count} strokes · Ctrl+Z to undo` : "No ink on this board");
+      toast(count ? shortcut(`Erased ${count} strokes · Ctrl+Z to undo`) : "No ink on this board");
     },
   },
   {
@@ -1232,7 +1235,7 @@ const SHORTCUTS = [
 ];
 
 function mountOverlays() {
-  $("#shortcutGrid").replaceChildren(...SHORTCUTS.flatMap(([keys, what]) => [el("kbd", { text: keys }), el("span", { text: what })]));
+  $("#shortcutGrid").replaceChildren(...SHORTCUTS.flatMap(([keys, what]) => [el("kbd", { text: shortcut(keys) }), el("span", { text: shortcut(what) })]));
   const notes = "Notes and text understand Markdown and LaTeX (<code>$x^2$</code>, <code>$$\\int f$$</code>). Math cards evaluate and typeset each line.";
   const where = () => (demo || state.serverless
     ? "Boards are saved in this browser."
@@ -1438,11 +1441,11 @@ function mountKeys() {
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
       const ink = deleteInkSelection();
-      if (ink) return toast(`${ink} item${ink === 1 ? "" : "s"} deleted · Ctrl+Z to undo`);
+      if (ink) return toast(shortcut(`${ink} item${ink === 1 ? "" : "s"} deleted · Ctrl+Z to undo`));
       if (app.selection.size) {
         const count = removeObjects([...app.selection]);
         clearSelection();
-        toast(`${count} card${count === 1 ? "" : "s"} deleted · Ctrl+Z to undo`);
+        toast(shortcut(`${count} card${count === 1 ? "" : "s"} deleted · Ctrl+Z to undo`));
       }
       return;
     }

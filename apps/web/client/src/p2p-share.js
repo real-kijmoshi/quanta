@@ -3,10 +3,10 @@
 // network-shaped comes from a controller that integration supplies (see
 // docs/P2P_PROTOCOL.md, section 5.4); this file only draws it.
 
-import { copyText, el, initials, peerStyle } from "./core.js";
+import { copyText, el, initials, peerStyle, shortcut } from "./core.js";
 import { closeModal, createDialog, openModal } from "./dialog.js";
 
-const copyKey = () => (/Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "") ? "⌘C" : "Ctrl+C");
+const copyKey = () => shortcut("Ctrl+C");
 const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/;
 const HINT_AFTER_MS = 15_000;
 

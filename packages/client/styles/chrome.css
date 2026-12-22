@@ -246,13 +246,13 @@ dialog.palette { width: min(620px, calc(100vw - 32px)); max-width: none; max-hei
 
 .toast {
   position: fixed;
-  inset: auto auto 96px 50%;
+  inset: auto auto 96px calc(50% + var(--boards-space) / 2);
   z-index: 90;
   display: flex;
   align-items: center;
   gap: var(--space-2);
   width: max-content;
-  max-width: min(560px, calc(100vw - 32px));
+  max-width: min(560px, calc(100vw - 32px - var(--boards-space)));
   height: auto;
   margin: 0;
   padding: var(--space-2) var(--space-4);

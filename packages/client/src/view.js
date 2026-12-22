@@ -61,7 +61,9 @@ export function usableRect() {
   const stacked = shell.classList?.contains("bars-stacked");
   const bottomInset = stacked ? 140 : box.width <= 760 ? 132 : INSET_BOTTOM;
   const bottom = Math.max(top + 1, box.height - Math.min(bottomInset, box.height / 4));
-  const left = side;
+  // The open boards panel covers the left of a wide canvas.
+  const panel = box.width > 760 && document.body?.classList?.contains("boards-open") ? 314 : 0;
+  const left = side + panel;
   const right = Math.max(left + 1, box.width - side);
   return { left, top, right, bottom, width: right - left, height: bottom - top, cx: (left + right) / 2, cy: (top + bottom) / 2 };
 }

@@ -1,6 +1,6 @@
 // "Your assistants" in Workspace settings (hosted accounts): bring your own provider
 // key for the in-app assistant, or connect your own assistant to this workspace over MCP.
-import { copyText, el, toast } from "./core.js";
+import { copyText, el, shortcut, toast } from "./core.js";
 import { api } from "./doc.js";
 
 const PROVIDERS = {
@@ -13,7 +13,7 @@ const when = (time) => (time ? new Date(time).toLocaleDateString() : "never");
 
 async function copy(text, label) {
   if (await copyText(text)) toast(`${label} copied`);
-  else toast("Copy failed. Select the text and press Ctrl+C.", "bad");
+  else toast(shortcut("Copy failed. Select the text and press Ctrl+C."), "bad");
 }
 
 export function assistantSettings() {

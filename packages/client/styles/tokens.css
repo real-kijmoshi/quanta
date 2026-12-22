@@ -99,6 +99,7 @@
   --control: 34px;
   --edge: 14px;
   --island-h: 50px;
+  --boards-space: 0px; /* room the open boards panel takes from the canvas */
 
   /* Motion that answers an action; prefers-reduced-motion cuts it to nothing. */
   --motion: .22s cubic-bezier(.2, .8, .2, 1);

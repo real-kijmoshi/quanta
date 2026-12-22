@@ -1,6 +1,6 @@
 // Board objects: DOM rendering, text editing, selection, and the selection
 // toolbar. Geometry lives in the document; this module only reflects it.
-import { $, demo, app, el, emit, on, peerStyle, relativeTime, toast } from "./core.js";
+import { $, app, demo, el, emit, on, peerStyle, relativeTime, shortcut, toast } from "./core.js";
 import { icon } from "./icons.js";
 import {
   addObject,
@@ -243,7 +243,7 @@ function build(obj) {
         el("span", { class: "run-where" }),
         el("div", { class: "head-right" }, [
           el("span", { class: "run-meta" }),
-          el("button", { class: "run-btn", type: "button", title: "Run (Ctrl+Enter)", text: demo ? "Run in sandbox" : "▶ Run", disabled: demo && obj.props?.lang === "python" }),
+          el("button", { class: "run-btn", type: "button", title: shortcut("Run (Ctrl+Enter)"), text: demo ? "Run in sandbox" : "▶ Run", disabled: demo && obj.props?.lang === "python" }),
         ]),
       ]),
       el("div", { class: "code-wrap" }, [el("pre", { class: "code-hl", "aria-hidden": "true" }), textArea(obj, "obj-code")]),
@@ -522,7 +522,7 @@ function renderCode(node, obj) {
   node.classList.toggle("running", Boolean(result?.running));
   if (!result) {
     output.className = "obj-output";
-    text.textContent = "Not run yet · Ctrl+Enter";
+    text.textContent = shortcut("Not run yet · Ctrl+Enter");
     text.hidden = false;
     images.replaceChildren();
     meta.textContent = "";
@@ -776,7 +776,7 @@ function toolbarContent(items) {
     parts.push(group([
       btn("lang", "JS", "JavaScript", "javascript", { cls: lang === "javascript" ? "on" : "" }),
       btn("lang", "Py", "Python", "python", { cls: lang === "python" ? "on" : "" }),
-      btn("run", "▶ Run", "Run (Ctrl+Enter)"),
+      btn("run", "▶ Run", shortcut("Run (Ctrl+Enter)")),
     ]));
   }
   if (only("frame")) {
@@ -815,7 +815,7 @@ function toolbarContent(items) {
       iconBtn("lock", locked ? "lock" : "unlock", locked ? "Unlock" : "Lock in place", locked ? "on" : ""),
       iconBtn("front", "front", "Bring to front"),
       iconBtn("back", "back", "Send to back"),
-      iconBtn("duplicate", "duplicate", "Duplicate (Ctrl+D)"),
+      iconBtn("duplicate", "duplicate", shortcut("Duplicate (Ctrl+D)")),
       iconBtn("delete", "trash", "Delete (Del)", "danger"),
     ]),
   );

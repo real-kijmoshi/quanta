@@ -2,7 +2,7 @@
 // preview, so old notes are one keypress away. Holding Ctrl and tapping B
 // cycles like Alt+Tab; releasing Ctrl opens the highlighted board. The same
 // overlay picks a destination for portals.
-import { $, el, emit, on, prefs, relativeTime, setPrefs, toast } from "./core.js";
+import { $, el, emit, on, prefs, relativeTime, setPrefs, shortcut, toast } from "./core.js";
 import { trapTab } from "./dialog.js";
 import { createBoard, object, objectList, state, updateObject } from "./doc.js";
 import { paintStroke, strokeBounds } from "./stroke.js";
@@ -34,7 +34,7 @@ export function mountSwitcher() {
   overlay = el("div", { class: "switcher", hidden: true }, [
     el("section", { class: "switcher-box", role: "dialog", "aria-modal": "true", "aria-label": "Switch board" }, [
       el("div", { class: "switcher-side" }, [
-        el("header", { class: "switcher-head" }, [title, el("kbd", { text: "Ctrl B" })]),
+        el("header", { class: "switcher-head" }, [title, el("kbd", { text: shortcut("Ctrl B") })]),
         el("div", { class: "switcher-search" }, [input]),
         list,
         el("footer", { class: "switcher-foot" }, [el("span", { html: "<kbd>↑</kbd><kbd>↓</kbd> move" }), el("span", { html: "<kbd>Enter</kbd> open" }), el("span", { html: "<kbd>Esc</kbd> close" })]),

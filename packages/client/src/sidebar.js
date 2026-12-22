@@ -37,6 +37,7 @@ function paint() {
   const pinLabel = pinned ? "Unpin boards panel" : "Pin boards panel";
   pin.title = pinLabel;
   pin.setAttribute("aria-label", pinLabel);
+  emit("boards:panel");
 }
 
 function setPanelOpen(value) {

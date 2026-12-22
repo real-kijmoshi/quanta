@@ -83,6 +83,9 @@ export function mountToolbar() {
   sized.observe(bar);
   const shell = bar.closest(".canvas-shell");
   if (shell) sized.observe(shell);
+  // The boards panel narrows the free canvas; measure again once the bar has moved.
+  on("boards:panel", stackBars);
+  bar.addEventListener("transitionend", (event) => { if (event.propertyName === "left") stackBars(); });
   on("mode", markMore);
   // Access arrives with the workspace, and can change when a link is revoked.
   on("workspace", applyLayout);

@@ -1,6 +1,6 @@
 // Board objects: DOM rendering, text editing, selection, and the selection
 // toolbar. Geometry lives in the document; this module only reflects it.
-import { $, app, el, emit, on, peerStyle, relativeTime, setPrefs, toast } from "./core.js";
+import { $, app, el, emit, on, peerStyle, relativeTime, setPrefs, shortcut, toast } from "./core.js";
 import { icon } from "./icons.js";
 import {
   addObject,
@@ -306,7 +306,7 @@ function build(obj) {
         el("span", { class: "run-where" }),
         el("div", { class: "head-right" }, [
           el("span", { class: "run-meta" }),
-          el("button", { class: "run-btn", type: "button", title: "Run (Ctrl+Enter)", text: "▶ Run" }),
+          el("button", { class: "run-btn", type: "button", title: shortcut("Run (Ctrl+Enter)"), text: "▶ Run" }),
         ]),
       ]),
       el("div", { class: "code-wrap" }, [el("pre", { class: "code-hl", "aria-hidden": "true" }), textArea(obj, "obj-code")]),
@@ -615,7 +615,7 @@ function renderCode(node, obj) {
   node.classList.toggle("running", Boolean(result?.running));
   if (!result) {
     output.className = "obj-output";
-    text.textContent = "Not run yet · Ctrl+Enter";
+    text.textContent = shortcut("Not run yet · Ctrl+Enter");
     text.hidden = false;
     images.replaceChildren();
     meta.textContent = "";
@@ -1001,7 +1001,7 @@ function toolbarContent(items) {
     parts.push(group([
       btn("lang", "JS", "JavaScript", "javascript", { cls: lang === "javascript" ? "on" : "" }),
       btn("lang", "Py", "Python", "python", { cls: lang === "python" ? "on" : "" }),
-      btn("run", "▶ Run", "Run (Ctrl+Enter)"),
+      btn("run", "▶ Run", shortcut("Run (Ctrl+Enter)")),
     ]));
   }
   if (only("frame")) {
@@ -1047,8 +1047,8 @@ function toolbarContent(items) {
   if (items.length > 1 || items.some((o) => o.props?.group)) {
     const groups = new Set(items.map((o) => o.props?.group ?? null));
     const oneGroup = groups.size === 1 && !groups.has(null);
-    if (!oneGroup) common.push(glyphBtn("group", "group", "Group (Ctrl+G)"));
-    if (items.some((o) => o.props?.group)) common.push(glyphBtn("ungroup", "ungroup", "Ungroup (Ctrl+Shift+G)"));
+    if (!oneGroup) common.push(glyphBtn("group", "group", shortcut("Group (Ctrl+G)")));
+    if (items.some((o) => o.props?.group)) common.push(glyphBtn("ungroup", "ungroup", shortcut("Ungroup (Ctrl+Shift+G)")));
   }
   if (common.length) parts.push(group(common));
   const locked = items.every((o) => o.props?.locked);
@@ -1057,7 +1057,7 @@ function toolbarContent(items) {
       iconBtn("lock", locked ? "lock" : "unlock", locked ? "Unlock" : "Lock in place", locked ? "on" : ""),
       iconBtn("front", "front", "Bring to front"),
       iconBtn("back", "back", "Send to back"),
-      iconBtn("duplicate", "duplicate", "Duplicate (Ctrl+D)"),
+      iconBtn("duplicate", "duplicate", shortcut("Duplicate (Ctrl+D)")),
       iconBtn("delete", "trash", "Delete (Del)", "danger"),
     ]),
   );

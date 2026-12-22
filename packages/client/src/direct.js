@@ -2,7 +2,7 @@
 // navigation shortcuts and the pieces that go with them (guides, minimap,
 // context menu). `mountDirect()` starts them all; `DIRECT_COMMANDS` adds the
 // same actions to the command palette.
-import { app, emit, on, toast, uid } from "./core.js";
+import { app, emit, on, shortcut, toast, uid } from "./core.js";
 import { canEdit, object, state, transact, updateObjects, updateStrokes } from "./doc.js";
 import { align, closeOverGroups, distribute, matchSize, tidy } from "./arrange.js";
 import { fitRect, setZoom, fitBoard } from "./view.js";
@@ -147,8 +147,8 @@ const arrangeCommand = (id, icon) => ({ id, icon, title: ARRANGE_NAMES[id], run:
 
 /** Palette entries; ui.js adds them to its list. */
 export const DIRECT_COMMANDS = [
-  { id: "group", icon: "select", title: "Group the selected cards", keys: "Ctrl G", run: groupSelection },
-  { id: "ungroup", icon: "select", title: "Ungroup", keys: "Ctrl ⇧ G", run: ungroupSelection },
+  { id: "group", icon: "select", title: "Group the selected cards", keys: shortcut("Ctrl G"), run: groupSelection },
+  { id: "ungroup", icon: "select", title: "Ungroup", keys: shortcut("Ctrl ⇧ G"), run: ungroupSelection },
   { id: "zoom-selection", icon: "fit", title: "Zoom to selection", keys: "⇧ 2", run: zoomToSelection },
   { id: "zoom-100", icon: "fit", title: "Zoom to 100%", keys: "⇧ 0", run: zoomToActualSize },
   { id: "toggle-minimap", icon: "board", title: "Show or hide the minimap", run: () => emit("minimap:toggle") },

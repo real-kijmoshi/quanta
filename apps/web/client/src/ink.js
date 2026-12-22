@@ -6,7 +6,7 @@
 // a real marker), pen ink, and a live layer painted on input for the stroke
 // being drawn, the lasso, and other people's in-progress strokes.
 import { stabilizePoint } from "./writing-model.js";
-import { $, app, el, emit, on, prefs, setPrefs, uid } from "./core.js";
+import { $, app, el, emit, on, prefs, setPrefs, shortcut, uid } from "./core.js";
 import { displayInk, drawnTheme } from "./theme.js";
 import {
   addStroke,
@@ -695,7 +695,7 @@ function mountLassoBar() {
     )),
     el("div", { class: "tb-group" }, [
       el("button", { class: "tb-btn", dataset: { act: "recognize" }, type: "button", title: "Convert selected handwriting to text", text: "To text" }),
-      el("button", { class: "tb-btn", dataset: { act: "duplicate" }, type: "button", title: "Duplicate (Ctrl+D)", text: "Duplicate" }),
+      el("button", { class: "tb-btn", dataset: { act: "duplicate" }, type: "button", title: shortcut("Duplicate (Ctrl+D)"), text: "Duplicate" }),
       el("button", { class: "tb-btn danger", dataset: { act: "delete" }, type: "button", title: "Delete (Del)", text: "Delete" }),
     ]),
   );

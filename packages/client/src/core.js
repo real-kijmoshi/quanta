@@ -222,3 +222,24 @@ export function relativeTime(ts) {
   if (days < 7) return `${days}d ago`;
   return new Date(ts).toLocaleDateString();
 }
+
+const mac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
+
+/** Shortcut text as this computer writes it: "Ctrl+Shift+N" reads "⇧⌘N" on a Mac. */
+export function shortcut(text, onMac = mac) {
+  if (!onMac) return text;
+  return text
+    .replace(/Ctrl(?:\+Shift\+| ⇧ )/g, "⇧⌘")
+    .replace(/Ctrl(?:\+| (?=\S$))/g, "⌘")
+    .replaceAll("Ctrl", "⌘")
+    .replaceAll("⌘Enter", "⌘↵");
+}
+
+/** Shortcuts written in the page itself. */
+export function localizeShortcuts(root = document) {
+  if (!mac) return;
+  for (const node of root.querySelectorAll('[title*="Ctrl"]')) node.title = shortcut(node.title);
+  for (const node of root.querySelectorAll("kbd")) {
+    if (node.textContent.includes("Ctrl")) node.textContent = shortcut(node.textContent);
+  }
+}

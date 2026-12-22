@@ -18,7 +18,7 @@
   body :is(.ai-mode button, .ai-settings summary) { min-height: 44px; }
   .ai-mode [data-mode] { padding: 4px 14px; }
   .ai-key p a { padding: 12px 0; }
-  .side-nav .count, .folder-count, .folder-row .row-btn { opacity: 1; }
+  .side-nav .count { opacity: 1; }
   .board-item .row-time { display: none; }
   .board-item > .row-btn { opacity: 1; }
   button, .tool, .ink-color, .custom-color { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
@@ -91,7 +91,6 @@
   .top-right .island-btn { width: 40px; height: 40px; }
 
   .boards-panel { z-index: 44; top: calc(12px + var(--m-safe-t)); bottom: calc(12px + var(--m-safe-b)); left: calc(12px + var(--m-safe-l)); width: min(300px, calc(100vw - 24px - var(--m-safe-l) - var(--m-safe-r))); }
-  body.boards-open .top-left { margin-left: 0; }
   .side-actions .primary-btn, .side-search input, .nav-item { min-height: 44px; }
   #searchInput { font-size: var(--text-lg); }
   .minimap { display: none; }

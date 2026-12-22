@@ -2,7 +2,7 @@
 // who is here, and the links that exist. Self-hosted owners get one button that
 // also turns on an internet link; guests get a short address copy.
 
-import { app, copyText, demo, el, identity, initials, on, peerStyle, relativeTime, toast, uid } from "./core.js";
+import { app, copyText, demo, el, identity, initials, on, peerStyle, relativeTime, shortcut, toast, uid } from "./core.js";
 import { api, createFolder, moveBoard, state } from "./doc.js";
 import { closeModal, createDialog, openModal } from "./dialog.js";
 import { account } from "./account.js";
@@ -18,7 +18,7 @@ on("health", (info) => {
 
 const owner = () => state.workspace.access?.owner !== false;
 const folderById = (id) => state.workspace.folders.find((folder) => folder.id === id) ?? null;
-const copyKey = () => (/Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "") ? "⌘C" : "Ctrl+C");
+const copyKey = () => shortcut("Ctrl+C");
 const onLocalhost = () => /^(localhost|127\.|\[::1\])/.test(location.hostname);
 const isLoopbackHost = (host) => host === "localhost" || host === "::1" || host === "[::1]" || host.startsWith("127.");
 

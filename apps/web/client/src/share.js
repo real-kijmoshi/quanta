@@ -1,7 +1,7 @@
 // One place to share: the board's link, invitations with an explicit scope,
 // who is here now, and who has access.
 
-import { app, copyText, demo, el, identity, initials, on, peerStyle, toast } from "./core.js";
+import { app, copyText, demo, el, identity, initials, on, peerStyle, shortcut, toast } from "./core.js";
 import { api, createFolder, loadWorkspace, moveBoard, state } from "./doc.js";
 import { closeModal, createDialog, openModal } from "./dialog.js";
 import { account } from "./account.js";
@@ -15,7 +15,7 @@ on("health", (info) => {
 const onLocalhost = () => /^(localhost|127\.|\[::1\])/.test(location.hostname);
 const owner = () => state.workspace.access?.owner !== false;
 const folderById = (id) => state.workspace.folders.find((folder) => folder.id === id) ?? null;
-const copyKey = () => (/Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "") ? "⌘C" : "Ctrl+C");
+const copyKey = () => shortcut("Ctrl+C");
 
 export function boardLink(id, base = location.origin) {
   return `${new URL(base).origin}${location.pathname}?board=${id}`;
