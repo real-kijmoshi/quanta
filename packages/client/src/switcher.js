@@ -6,14 +6,12 @@ import { $, el, emit, on, prefs, relativeTime, setPrefs, shortcut, toast } from 
 import { trapTab } from "./dialog.js";
 import { createBoard, object, objectList, state, updateObject } from "./doc.js";
 import { paintStroke, strokeBounds } from "./stroke.js";
-import { displayInk, drawnTheme } from "./theme.js";
+import { accent, displayInk } from "./theme.js";
 import { centerOn, fitBoard, shellRect, view } from "./view.js";
 import { switchBoard } from "./ui.js";
 import { updateSelectionUI } from "./objects.js";
 import { readCachedBoard } from "./local-cache.js";
 
-const NOTE_FILL = { yellow: "#ffe79a", blue: "#cfe0ff", green: "#cfeedd", pink: "#ffd7e0", plain: "#ffffff" };
-const STUDIO_NOTE_FILL = { yellow: "#48442a", blue: "#2c3650", green: "#29402f", pink: "#4a2e38", plain: "#2e2f2c" };
 const MAX_PREVIEW_STROKES = 5000;
 const docs = new Map(); // board id -> { doc, updatedAt }
 
@@ -233,9 +231,12 @@ async function preview(row) {
   drawBoard(ctx, doc, canvas.width, canvas.height, ratio);
 }
 
+// The preview is a canvas, so it reads the colours the board itself uses.
+const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
 function message(ctx, text) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = "#98a0ae";
+  ctx.fillStyle = token("--muted");
   ctx.font = `${13 * (devicePixelRatio || 1)}px Manrope, sans-serif`;
   ctx.textAlign = "center";
   ctx.fillText(text, canvas.width / 2, canvas.height / 2);
@@ -263,24 +264,22 @@ function drawBoard(ctx, doc, width, height, ratio, camera = null, skip = null) {
   const { scale, ox, oy } = camera;
   ctx.setTransform(scale, 0, 0, scale, ox, oy);
   const px = 1 / scale; // one device pixel in board units
-  const studio = drawnTheme() === "studio";
   for (const o of objects) {
     if (o.type === "arrow" || o.type === "comment" || o.id === skip) continue;
     const radius = o.type === "portal" ? Math.min(o.w, o.h) / 2 : 8;
     ctx.beginPath();
     ctx.roundRect(o.x, o.y, o.w, o.h, radius);
-    ctx.fillStyle = o.type === "note" ? (studio ? STUDIO_NOTE_FILL : NOTE_FILL)[o.props?.color ?? "yellow"] ?? (studio ? "#2c2d2a" : "#fff")
-      : o.type === "portal" ? "#e7e4ff"
-      : o.type === "frame" && !o.props?.page ? (studio ? "rgba(255,255,255,.03)" : "rgba(255,255,255,.5)")
-      : o.type === "image" ? (studio ? "#33352f" : "#eef0f4")
-      : studio ? "#2c2d2a" : "#fff";
+    ctx.fillStyle = o.type === "note" ? token(`--note-${o.props?.color ?? "yellow"}`) || token("--white")
+      : o.type === "portal" ? "#252824"
+      : o.type === "frame" && !o.props?.page ? token("--shape-fill")
+      : token("--white");
     ctx.fill();
     ctx.lineWidth = px;
-    ctx.strokeStyle = o.type === "portal" ? "#7a6cf0" : studio ? "#3d3f3a" : "#d5dae3";
+    ctx.strokeStyle = token(o.type === "portal" ? "--brand-citron" : "--line");
     ctx.stroke();
     const font = 15;
     if (o.text && font * scale >= 3.5 && !["frame", "image"].includes(o.type)) {
-      ctx.fillStyle = studio ? "#b5b8ad" : "#4b5161";
+      ctx.fillStyle = o.type === "portal" ? "#fff" : token(o.type === "note" && o.props?.color !== "plain" ? "--note-ink" : "--muted");
       ctx.font = `${font}px Manrope, sans-serif`;
       o.text.split("\n").slice(0, Math.floor((o.h - 12) / 21)).forEach((line, i) => ctx.fillText(line.replace(/[#*$`]/g, "").slice(0, 80), o.x + 12, o.y + 24 + i * 21, o.w - 24));
     }
@@ -388,8 +387,8 @@ async function pickSpot(portalId) {
       const w = arrival.width / zoom * cam.scale, h = arrival.height / zoom * cam.scale;
       const cx = spot.x * cam.scale + cam.ox, cy = spot.y * cam.scale + cam.oy;
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      ctx.fillStyle = "rgba(90, 103, 235, .08)";
-      ctx.strokeStyle = "#5a67eb";
+      ctx.fillStyle = `${accent()}14`;
+      ctx.strokeStyle = accent();
       ctx.lineWidth = 2;
       ctx.setLineDash([7, 5]);
       ctx.beginPath();
@@ -397,7 +396,7 @@ async function pickSpot(portalId) {
       ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "#5a67eb";
+      ctx.fillStyle = accent();
       ctx.beginPath();
       ctx.arc(cx, cy, 7, 0, Math.PI * 2);
       ctx.fill();

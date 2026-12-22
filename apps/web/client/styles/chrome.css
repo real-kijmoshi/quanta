@@ -194,7 +194,7 @@ dialog.palette { width: min(620px, calc(100vw - 32px)); max-width: none; max-hei
 .spot-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
 .spot-gap { flex: 1; }
 
-.portal-warp { position: fixed; inset: 0; z-index: 90; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, transparent 0 18%, var(--blue) 55%, var(--code-bg) 100%); }
+.portal-warp { position: fixed; inset: 0; z-index: 90; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, transparent 0 18%, var(--code-bg) 80%); }
 .portal-warp.go { animation: portal-warp .6s ease-out; }
 @keyframes portal-warp { 0% { opacity: 0; transform: scale(1.5); } 35% { opacity: .8; transform: scale(1); } 100% { opacity: 0; transform: scale(.92); } }
 
@@ -296,6 +296,7 @@ dialog.palette { width: min(620px, calc(100vw - 32px)); max-width: none; max-hei
   transition: opacity var(--motion), transform var(--motion);
 }
 .toast::before { content: ""; width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: var(--brand-citron); }
+[data-theme="studio"] .toast:not(.bad) { background: var(--white); border-color: var(--line-strong); }
 .toast:empty { visibility: hidden; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.warn::before { background: var(--amber); border-radius: 2px; }

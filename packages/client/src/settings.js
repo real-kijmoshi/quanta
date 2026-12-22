@@ -101,7 +101,7 @@ function generalSection() {
     el("button", { type: "button", class: `color-dot${color === identity().color ? " on" : ""}`, style: `--peer:${color}`, title: colorName(color), "aria-label": colorName(color), "aria-pressed": String(color === identity().color), onclick: () => { setIdentity({ color }); paint(); } })));
   paint();
   return [
-    row("Theme", "Paper is light; Studio is dark with bright citron ink. System follows your device. Saved on this device.", choice(THEMES, themeChoice(), setTheme, "Theme")),
+    row("Theme", "Paper is light; Studio is dark with citron accents. System follows your device. Saved on this device.", choice(THEMES, themeChoice(), setTheme, "Theme")),
     row("Your name", account.enabled ? "Comes from your account." : "Shown beside your cursor, selections, and comments.", name),
     row("Your colour", "Your cursor and selections use it.", colors),
   ];

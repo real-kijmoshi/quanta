@@ -60,7 +60,7 @@
 .notes-library-item:hover, .notes-library-item.active { background: var(--hover); border-color: var(--blue); }
 .notes-library-item strong, .notes-library-item small { display: block; }
 .notes-library-item small { font-size: var(--text-xs); margin-top: 4px; color: var(--muted); }
-.notes-cover { width: 35px; height: 46px; border-radius: 3px 6px 6px 3px; background: var(--hl-call); border-left: 5px solid var(--blue-dark); display: grid; place-items: center; color: var(--on-solid); font-weight: 700; flex: 0 0 auto; }
+.notes-cover { width: 35px; height: 46px; border-radius: 3px 6px 6px 3px; background: var(--solid); border-left: 5px solid var(--blue); display: grid; place-items: center; color: var(--on-solid); font-weight: 700; flex: 0 0 auto; }
 .notes-flashcard { padding: 32px 20px; margin: 16px 0; border: 1px solid var(--line); border-radius: 16px; text-align: center; min-height: 180px; font-size: var(--text-lg); background: var(--chrome); white-space: pre-wrap; overflow-wrap: anywhere; }
 .notes-flashcard hr { margin: 20px 0; border: 0; border-top: 1px solid var(--line); }
 .notes-flashcard p { font-size: var(--text-lg); }

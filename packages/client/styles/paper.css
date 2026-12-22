@@ -1,17 +1,7 @@
 /* Paper's screen surfaces and guides. The board keeps its saved ink and fills. */
 @media screen {
   :root:not([data-theme="studio"]) {
-    --board-sheet: #fffdf6;
-  }
-
-  :root:not([data-theme="studio"]) :is(.toolbar, .ink-bar, .zoom-bar, .obj-toolbar) {
-    border-color: var(--line-strong);
-  }
-
-  :root:not([data-theme="studio"]) .toolbar .tool.active {
-    background: var(--blue-wash);
-    color: var(--blue-dark);
-    box-shadow: inset 0 0 0 1px var(--blue);
+    --board-sheet: #fff;
   }
 
   :root:not([data-theme="studio"]) .canvas-shell:focus-visible {

@@ -6,7 +6,7 @@
 // a real marker), pen ink, and a live layer painted on input for the stroke
 // being drawn, the lasso, and other people's in-progress strokes.
 import { $, app, el, emit, on, prefs, setPrefs, shortcut, uid } from "./core.js";
-import { displayInk, drawnTheme } from "./theme.js";
+import { accent, displayInk, drawnTheme } from "./theme.js";
 import {
   addStroke,
   addStrokes,
@@ -701,8 +701,8 @@ function drawLasso(c) {
   const z = view.zoom;
   c.save();
   c.lineWidth = 1.25 / z;
-  c.strokeStyle = "#4f5de8";
-  c.fillStyle = "rgba(79, 93, 232, .06)";
+  c.strokeStyle = accent();
+  c.fillStyle = `${accent()}14`;
   if (lasso.mode === "drawing" && lasso.polygon.length > 1) {
     c.setLineDash([5 / z, 4 / z]);
     c.beginPath();

@@ -5,6 +5,7 @@
 - The terminal dashboard is back: `quanta` in a terminal shows status, links, modes, logs, settings and updates. `quanta ui` opens it without starting anything; `--no-ui` prints the links instead.
 - The boards panel no longer covers the toolbar, undo buttons or page content, and a board's time no longer overlaps its menu button.
 - Shortcuts are written with ⌘ on a Mac.
+- New light and dark colours, shared by both editions: neutral paper or graphite, flat buttons and one accent. The violet gradient, glows and tinted backgrounds are gone, and the highlighter shows on dark boards.
 
 ## 1.0.0
 

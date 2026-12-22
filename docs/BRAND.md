@@ -19,15 +19,18 @@ System font fallbacks keep both usable without a font connection.
 
 | Colour | Value | Use |
 | --- | --- | --- |
-| Ink | `#252824` | Mark background, wordmark, strong text |
-| Citron | `#e4ed87` | Mark stroke, primary actions, small highlights |
-| Paper | `#f8f9f3` | Quiet background and sidebar |
-| Wash | `#f0f3d9` | Selected navigation and soft accents |
-| Olive | `#535c24` | Text and icons on light brand surfaces |
+| Ink | `#252824` | Mark background, wordmark, primary actions on light |
+| Citron | `#e4ed87` | Mark stroke; selection, focus and the active tool on dark |
+| Leaf | `#3e6526` | Selection, focus and the active tool on light |
+| Wash | `#edf2df` | Selected navigation and soft accents on light |
+| Paper | `#f5f5f3` | Board background on light |
+| Graphite | `#161717` | Board background on dark |
+
+The website keeps its own warmer paper (`#f8f9f3`) and olive (`#535c24`).
 
 Use dark ink on citron; citron is too light for text on white. Keep the canvas
-neutral so the user's work takes priority. Blue remains an interaction colour
-for focus, selections, and functional controls. Never use brand colours to
+neutral so the user's work takes priority. Fills in the interface are flat: no
+gradients or glows, and one accent per theme. Never use brand colours to
 replace warning, error, or collaborator colours.
 
 ## Voice
