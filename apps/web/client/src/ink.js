@@ -363,11 +363,15 @@ function snapActive() {
 
 export function extendStroke(event) {
   if (!active || active.shape) return;
-  const events = typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : [];
+  const lift = event.type === "pointerup";
+  const events = !lift && typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : [];
   const minGap = 0.35 / view.zoom;
   for (const e of events.length ? events : [event]) {
     const last = active.points[active.points.length - 1];
-    const point = active.tool === "pen" ? stabilizePoint(last, pointFrom(e), inkSettings.stabilization, view.zoom) : pointFrom(e);
+    const raw = pointFrom(e);
+    // Pointer-up reports zero pressure. Do not invent a heavy final dab.
+    if (lift && e.pointerType === "pen" && !e.pressure) raw[2] = last[2];
+    const point = !lift && active.tool === "pen" ? stabilizePoint(last, raw, inkSettings.stabilization, view.zoom) : raw;
     if (Math.hypot(point[0] - last[0], point[1] - last[1]) > minGap) {
       active.points.push(point);
       activeBounds.x = Math.min(activeBounds.x, point[0]); activeBounds.y = Math.min(activeBounds.y, point[1]);
@@ -375,6 +379,7 @@ export function extendStroke(event) {
     }
     else if (point[2] > last[2]) last[2] = point[2];
   }
+  if (lift) return;
   const predicted = typeof event.getPredictedEvents === "function" ? event.getPredictedEvents() : [];
   active.predicted = predicted.slice(0, 2).map(pointFrom);
   if (holdAnchor && Math.hypot(event.clientX - holdAnchor.x, event.clientY - holdAnchor.y) > 3) {

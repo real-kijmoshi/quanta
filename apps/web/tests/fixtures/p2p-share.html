@@ -9,11 +9,11 @@
     const theme = new URLSearchParams(location.search).get("theme");
     if (theme) document.documentElement.dataset.theme = theme;
   </script>
-  <link rel="stylesheet" href="/client/styles/tokens.css" />
-  <link rel="stylesheet" href="/client/styles/styles.css" />
-  <link rel="stylesheet" href="/client/styles/chrome.css" />
-  <link rel="stylesheet" href="/client/styles/mobile.css" />
-  <link rel="stylesheet" href="/client/styles/p2p.css" />
+  <link rel="stylesheet" href="/app/styles/tokens.css" />
+  <link rel="stylesheet" href="/app/styles/styles.css" />
+  <link rel="stylesheet" href="/app/styles/chrome.css" />
+  <link rel="stylesheet" href="/app/styles/mobile.css" />
+  <link rel="stylesheet" href="/app/styles/p2p.css" />
   <style>
     body { background: var(--paper); }
     .fixture-bar { position: static; }
@@ -29,7 +29,7 @@
   <div id="toast" class="toast" popover="manual"></div>
 
   <script type="module">
-    import * as share from "/client/src/p2p-share.js";
+    import * as share from "/app/src/p2p-share.js";
 
     // A controller that does nothing on the network: the test sets its state.
     const listeners = { status: new Set(), peers: new Set() };

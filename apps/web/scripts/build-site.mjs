@@ -1,6 +1,7 @@
 // Assemble the static website with the same pen geometry used by the board,
 // plus the real app at app/ running as an in-browser demo (no server).
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { appendFile, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,24 +20,34 @@ for (const ext of ['sh', 'ps1']) {
 await cp(new URL('shared/', root), new URL('shared/', output), { recursive: true });
 
 const app = new URL('app/', output);
-await cp(new URL('client/', root), app, { recursive: true, filter: (src) => !src.includes('/diagnostics') });
+// QUANTA_DIAGNOSTICS=1 keeps the measuring pages, which need the shared modules too.
+await cp(new URL('client/', root), app, { recursive: true, filter: (src) => process.env.QUANTA_DIAGNOSTICS === '1' || !src.includes('/diagnostics') });
 // Copy only the common modules used by both clients. Edition-specific files stay local.
 const common = [
   "client/favicon.svg",
-  "client/styles/boards.css",
   "client/src/account.js",
+  "client/src/core.js",
   "client/src/dialog.js",
   "client/src/grid.js",
   "client/src/highlight.js",
+  "client/src/icons.js",
+  "client/src/js-worker.js",
   "client/src/math.js",
   "client/src/native-cursor.js",
   "client/src/plot.js",
   "client/src/present.js",
   "client/src/rich.js",
+  "client/src/stroke.js",
+  "client/src/switcher.js",
+  "client/styles/boards.css",
+  "shared/content-search.js",
+  "shared/harness.py",
   "shared/pen-path.js",
-  "shared/result-series.js"
+  "shared/result-series.js",
 ];
 for (const path of common) {
+  // A second copy here would be overwritten below, so an edit to it would never ship.
+  if (existsSync(new URL(path, root))) throw new Error(`apps/web/${path} duplicates packages/${path}; edit the shared one`);
   const target = path.replace(/^client\//, 'app/');
   await cp(new URL('../../packages/' + path, root), new URL(target, output));
 }

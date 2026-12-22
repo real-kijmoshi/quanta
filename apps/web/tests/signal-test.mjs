@@ -5,7 +5,6 @@ import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { createSignalServer } from "../../relay/server.mjs";
-import { stopServer } from "./stop-server.mjs";
 
 const ROOM = "room-0123456789abcdef";
 const SERVER = fileURLToPath(new URL("../../relay/server.mjs", import.meta.url));
@@ -521,7 +520,8 @@ try {
   const served = await connect(`ws://127.0.0.1:${port}`, "friend", { origin: "https://app.example" });
   await served.next();
   await refused(503, `ws://127.0.0.1:${port}`, "other", { origin: "https://app.example" });
-  const code = await stopServer(child, exited);
+  child.kill("SIGTERM");
+  const code = await within(exited, "graceful shutdown");
   child = null;
   if (process.platform !== "win32") assert.equal(code, 0, "graceful shutdown");
   assert.equal(await served.closed(), 1001);

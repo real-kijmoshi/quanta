@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_ICE_SERVERS, iceServers, probeConnectivity, relayUrl, watchNetwork } from "../client/src/p2p-config.js";
+import { DEFAULT_ICE_SERVERS, iceServers, probeConnectivity, relayUrl, watchNetwork } from "../dist/site/app/src/p2p-config.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 let count = 0;

@@ -11,6 +11,7 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const site = join(root, "dist", "site"); // built by npm run build:static
 
 // As tests/bench.mjs, plus the shared MCP package folder on this machine.
 function resolvePlaywright() {
@@ -66,7 +67,7 @@ if (!executablePath) {
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".py": "text/plain", ".css": "text/css" };
 const PAGE = `<!doctype html><meta charset="utf-8"><title>sandbox test</title>
 <script type="module">
-  import { runIsolated } from "/client/src/sandbox/sandbox.js";
+  import { runIsolated } from "/app/src/sandbox/sandbox.js";
   window.runIsolated = runIsolated;
   window.testReady = true;
 </script>`;
@@ -74,10 +75,11 @@ const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
   if (path === "/") return res.writeHead(200, { "content-type": MIME[".html"] }).end(PAGE);
   if (path === "/secret.txt") return res.writeHead(200, { "content-type": "text/plain", "access-control-allow-origin": "*" }).end("SECRET-FROM-APP-ORIGIN");
-  const file = normalize(join(root, path));
-  if (!file.startsWith(root) || !/^\/(client|shared)\//.test(path)) return res.writeHead(404).end();
+  const file = normalize(join(site, path));
+  if (!file.startsWith(site) || !/^\/(app|shared)\//.test(path)) return res.writeHead(404).end();
   try {
-    res.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" }).end(await readFile(file));
+    const body = await readFile(file);
+    res.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" }).end(body);
   } catch {
     res.writeHead(404).end();
   }
@@ -98,7 +100,7 @@ const PROBE = `(async () => {
   await attempt("cookie", () => typeof document === "undefined" ? "blocked:none" : document.cookie);
   await attempt("parent", () => typeof parent === "undefined" ? "blocked:none" : parent.document.title);
   await attempt("fetch", () => fetch(${JSON.stringify(origin)} + "/secret.txt").then((r) => r.text()));
-  await attempt("importScripts", () => { importScripts(${JSON.stringify(origin)} + "/client/src/core.js"); return "READ"; });
+  await attempt("importScripts", () => { importScripts(${JSON.stringify(origin)} + "/app/src/core.js"); return "READ"; });
   await attempt("caches", () => typeof caches === "undefined" ? "blocked:none" : caches.keys().then((keys) => "READ:" + keys.length));
   await attempt("origin", () => self.origin);
   return JSON.stringify(out);
@@ -125,7 +127,7 @@ try {
 
   // Control: the old same-origin worker really could read all of it.
   const control = await page.evaluate((code) => new Promise((resolve) => {
-    const worker = new Worker("/client/src/js-worker.js", { type: "module" });
+    const worker = new Worker("/app/src/js-worker.js", { type: "module" });
     worker.onmessage = (event) => { worker.terminate(); resolve(event.data); };
     worker.postMessage({ id: "control", code });
   }), PROBE);
@@ -146,7 +148,7 @@ try {
   console.log("ok  a sandboxed card cannot read indexedDB, localStorage, cookies, caches, the parent or the app's origin");
 
   // The host page itself is opaque too, and has no way into the app.
-  const frame = page.frames().find((f) => f.url().endsWith("/client/src/sandbox/run-host.html"));
+  const frame = page.frames().find((f) => f.url().endsWith("/app/src/sandbox/run-host.html"));
   assert.ok(frame, "the sandbox frame is on the page");
   const hostView = await frame.evaluate(() => {
     const tryIt = (fn) => { try { return String(fn()); } catch (error) { return `blocked:${error.name}`; } };

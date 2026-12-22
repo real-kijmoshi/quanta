@@ -60,16 +60,16 @@ if (!executablePath) {
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, "http://local").pathname;
   if (path === "/") return response.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>library</title>");
-  const match = /^\/(client\/src|shared)\/([\w-]+\.js)$/.exec(path);
+  const match = /^\/(app\/src|shared)\/([\w-]+\.js)$/.exec(path);
   if (!match) return response.writeHead(404).end();
-  response.writeHead(200, { "content-type": "text/javascript" }).end(await readFile(join(root, match[1], basename(match[2]))));
+  response.writeHead(200, { "content-type": "text/javascript" }).end(await readFile(join(root, "dist", "site", match[1], basename(match[2]))));
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
 
 const load = (page) => page.evaluate(async () => {
-  globalThis.lib = await import("/client/src/local-library.js");
-  globalThis.cache = await import("/client/src/local-cache.js");
+  globalThis.lib = await import("/app/src/local-library.js");
+  globalThis.cache = await import("/app/src/local-cache.js");
   // What a call rejected with, as plain data.
   globalThis.rejection = (promise) => promise.then(
     () => null,

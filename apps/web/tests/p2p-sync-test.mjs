@@ -1,8 +1,8 @@
 // Peer-to-peer board sync: message handling and convergence.
 // node tests/p2p-sync-test.mjs [seeds] [firstSeed]
 import assert from "node:assert/strict";
-import { applyChanges, mergeSettings, newerChanges, normalize } from "../client/src/board-merge.js";
-import { createBoardSync } from "../client/src/p2p-sync.js";
+import { applyChanges, mergeSettings, newerChanges, normalize } from "../dist/site/app/src/board-merge.js";
+import { createBoardSync } from "../dist/site/app/src/p2p-sync.js";
 
 const BOARD = "b_test";
 const MiB = 1024 * 1024;

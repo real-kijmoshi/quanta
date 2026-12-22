@@ -3,14 +3,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { LIMITS, cleanName, safeColor, safeUrl, sanitizeBoard, validateMessage } from "../client/src/p2p-validate.js";
-import { createTrust } from "../client/src/sandbox/trust.js";
-import { cleanResult } from "../client/src/sandbox/sandbox.js";
+import { LIMITS, cleanName, safeColor, safeUrl, sanitizeBoard, validateMessage } from "../dist/site/app/src/p2p-validate.js";
+import { createTrust } from "../dist/site/app/src/sandbox/trust.js";
+import { cleanResult } from "../dist/site/app/src/sandbox/sandbox.js";
 import vm from "node:vm";
 
 // arrows.js imports doc.js, which needs a page; its geometry runs without one.
 const arrows = vm.createContext({ object: () => null });
-vm.runInContext((await readFile(new URL("../client/src/arrows.js", import.meta.url), "utf8")).replace(/^import .*;\n/gm, "").replace(/^export /gm, ""), arrows);
+vm.runInContext((await readFile(new URL("../dist/site/app/src/arrows.js", import.meta.url), "utf8")).replace(/^import .*;\n/gm, "").replace(/^export /gm, ""), arrows);
 const arrowSvg = (...args) => arrows.arrowSvg(...args);
 
 const now = 1_800_000_000_000;
@@ -218,7 +218,7 @@ checks += 1;
 console.log("ok  code-card trust follows the exact text, per card");
 
 // The sandbox page's CSP names its inline script by hash; editing one means the other.
-const host = await readFile(new URL("../client/src/sandbox/run-host.html", import.meta.url), "utf8");
+const host = await readFile(new URL("../dist/site/app/src/sandbox/run-host.html", import.meta.url), "utf8");
 const script = /<script>([\s\S]*?)<\/script>/.exec(host)[1];
 const hash = createHash("sha256").update(script).digest("base64");
 assert.ok(host.includes(`'sha256-${hash}'`), `run-host.html CSP must list 'sha256-${hash}'`);

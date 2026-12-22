@@ -58,7 +58,8 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 function serve() {
   const server = createServer(async (request, response) => {
     const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
-    const file = join(root, path === "/" ? "tests/fixtures/p2p-share.html" : path);
+    const built = /^[\\/](app|shared)[\\/]/.test(path) ? join(root, "dist", "site") : root;
+    const file = join(built, path === "/" ? "tests/fixtures/p2p-share.html" : path);
     if (!file.startsWith(root)) return response.writeHead(403).end();
     try {
       const body = await readFile(file);
