@@ -60,7 +60,7 @@
   },
   "dependencies": {
     "katex": "^0.19.1",
-    "pdfjs-dist": "^4.10.38"
+    "pdfjs-dist": "^6.5.438"
   },
   "devDependencies": {
     "ws": "^8.23.4"
