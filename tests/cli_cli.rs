@@ -67,8 +67,10 @@ fn version_help_and_usage_errors() {
     assert!(help.contains("-v, --version"));
     assert!(help.contains("quanta -p 5000 -d ./boards"));
     assert!(help.contains("setup                         Interactive server setup"));
-    assert!(!help.contains("dashboard"));
-    assert!(!help.contains("quanta ui"));
+    assert!(help.contains("Open the dashboard without starting anything"));
+    let ui = run(&home, &["ui"], &[]);
+    assert_eq!(ui.status.code(), Some(1));
+    assert!(text(&ui.stderr).contains("needs an interactive terminal"));
     assert!(text(&run(&home, &["setup", "--help"], &[]).stdout).contains("Usage: quanta setup"));
     assert!(text(&run(&home, &["--no-ui", "setup", "--help"], &[]).stdout).contains("Usage: quanta setup"));
     assert!(text(&run(&home, &["status", "--help"], &[]).stdout).contains("Usage: quanta status"));
@@ -284,4 +286,98 @@ fn background_start_status_and_stop() {
     let stopped = run(&home, &["stop"], &[]);
     assert!(stopped.status.success());
     assert!(text(&stopped.stdout).contains("Stopped Quanta"));
+}
+
+/// The dashboard in a real pseudo-terminal: it starts the workspace, answers keys,
+/// gives the terminal back and leaves the workspace running until it is stopped.
+#[cfg(target_os = "linux")]
+#[test]
+fn dashboard_starts_stops_and_restores_the_terminal() {
+    use std::io::{Read, Write};
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::process::CommandExt;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    let home = TempHome::new("dashboard");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port().to_string();
+    drop(listener);
+
+    let (mut main, mut other) = (0, 0);
+    let size = libc::winsize { ws_row: 40, ws_col: 100, ws_xpixel: 0, ws_ypixel: 0 };
+    let opened = unsafe { libc::openpty(&mut main, &mut other, std::ptr::null_mut(), std::ptr::null_mut(), &size) };
+    assert_eq!(opened, 0);
+    let (main, other) = unsafe { (OwnedFd::from_raw_fd(main), OwnedFd::from_raw_fd(other)) };
+    let modes = |fd: &OwnedFd| unsafe {
+        let mut modes: libc::termios = std::mem::zeroed();
+        assert_eq!(libc::tcgetattr(fd.as_raw_fd(), &mut modes), 0);
+        modes.c_lflag
+    };
+    let before = modes(&other);
+
+    let mut command = Command::new(binary());
+    command
+        .args(["--no-open", "--port", &port])
+        .env("QUANTA_HOME", home.path())
+        .env("QUANTA_SKIP_UPDATE", "1")
+        .env("NO_COLOR", "1")
+        .env("TERM", "xterm-256color")
+        .stdin(other.try_clone().expect("stdin"))
+        .stdout(other.try_clone().expect("stdout"))
+        .stderr(other.try_clone().expect("stderr"));
+    for key in ["QUANTA_DATA", "PORT", "HOST", "CI", "QUANTA_NO_UI"] {
+        command.env_remove(key);
+    }
+    unsafe {
+        command.pre_exec(|| {
+            libc::setsid();
+            libc::ioctl(0, libc::TIOCSCTTY, 0);
+            Ok(())
+        });
+    }
+    let mut child = command.spawn().expect("dashboard");
+    let screen = Arc::new(Mutex::new(String::new()));
+    let mut reader = fs::File::from(main.try_clone().expect("reader"));
+    let copy = screen.clone();
+    std::thread::spawn(move || {
+        let mut buffer = [0u8; 8192];
+        while let Ok(count) = reader.read(&mut buffer) {
+            if count == 0 {
+                break;
+            }
+            copy.lock().expect("screen").push_str(&String::from_utf8_lossy(&buffer[..count]));
+        }
+    });
+    let mut keys = fs::File::from(main.try_clone().expect("keys"));
+    let wait = |what: &str| {
+        let deadline = Instant::now() + Duration::from_secs(40);
+        loop {
+            let mut seen = screen.lock().expect("screen");
+            if seen.contains(what) {
+                seen.clear();
+                return;
+            }
+            assert!(Instant::now() < deadline, "no {what:?} in {seen}");
+            drop(seen);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+
+    wait("Running on this computer");
+    assert_ne!(modes(&other), before, "keys arrive one by one");
+    assert!(text(&run(&home, &["status"], &[]).stdout).contains(&format!("localhost:{port}")));
+    keys.write_all(b"d").expect("doctor");
+    wait("press any key to go back");
+    keys.write_all(b" l").expect("logs");
+    wait("following");
+    keys.write_all(b"q").expect("back");
+    wait("Stop");
+    keys.write_all(b"s").expect("stop");
+    wait("Stopped. Your boards are saved");
+    assert_eq!(run(&home, &["status"], &[]).status.code(), Some(3));
+    keys.write_all(b"q").expect("quit");
+    wait("Quanta is stopped.");
+    assert!(child.wait().expect("exit").success());
+    assert_eq!(modes(&other), before, "the terminal is as it was");
 }

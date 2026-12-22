@@ -148,7 +148,7 @@ say "Your boards live in $HOME_DIR/data and are kept when you update."
 # The old `quanta update` sets both variables and starts the workspace itself, in the mode it had.
 if [ "$UPGRADE" = 1 ] && [ -n "${QUANTA_VERSION:-}" ] && [ -n "${QUANTA_HOME:-}" ]; then QUANTA_NO_START=1; fi
 if [ "${QUANTA_NO_START:-0}" != "1" ]; then
-  "$BIN/quanta" || true
+  "$BIN/quanta" --no-ui || true
 elif [ "$UPGRADE" = 1 ]; then
   # A workspace from the old version cannot go on without its files.
   "$BIN/quanta" stop || true

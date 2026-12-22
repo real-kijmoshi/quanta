@@ -116,6 +116,7 @@ spawn(program, process.argv.slice(2), { stdio: "inherit", windowsHide: true })
   $shell = New-Object -ComObject WScript.Shell
   $shortcut = $shell.CreateShortcut((Join-Path $programs 'Quanta.lnk'))
   $shortcut.TargetPath = $exe
+  $shortcut.Arguments = '--no-ui'
   $shortcut.WorkingDirectory = $home_
   $shortcut.Description = 'Quanta whiteboard'
   $shortcut.Save()
@@ -125,7 +126,7 @@ spawn(program, process.argv.slice(2), { stdio: "inherit", windowsHide: true })
   Write-Host "Your boards live in $home_\data and are kept when you update."
   # The old `quanta update` sets both variables and starts the workspace itself, in the mode it had.
   $updater = $upgrade -and $env:QUANTA_VERSION -and $env:QUANTA_HOME
-  if ($env:QUANTA_NO_START -ne '1' -and -not $updater) { & $exe @again }
+  if ($env:QUANTA_NO_START -ne '1' -and -not $updater) { & $exe --no-ui @again }
   Write-Host 'Start it any time with: quanta'
 } finally {
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue

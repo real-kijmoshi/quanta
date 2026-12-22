@@ -198,6 +198,8 @@ pub struct RunInfo {
     pub control_token: Option<String>,
     /// Missing in files written before 1.0.
     pub version: Option<String>,
+    /// Milliseconds since 1970.
+    pub started_at: Option<i64>,
 }
 
 impl RunInfo {
@@ -223,7 +225,7 @@ fn parse_run(value: &Value) -> Option<RunInfo> {
         .and_then(Value::as_u64)
         .and_then(|port| u16::try_from(port).ok());
     let control_token = text("controlToken");
-    Some(RunInfo { pid, port, mode, data: text("data"), public_url, owner_url, control_port, control_token, version: text("version") })
+    Some(RunInfo { pid, port, mode, data: text("data"), public_url, owner_url, control_port, control_token, version: text("version"), started_at: value.get("startedAt").and_then(Value::as_i64) })
 }
 
 pub async fn control_ping(port: u16, token: &str, timeout_ms: u64) -> bool {
@@ -610,8 +612,7 @@ pub async fn run_supervisor(settings: &SupervisorSettings) -> Result<i32, String
     Ok(code)
 }
 
-/// Prints tree retention only for diagnostics; not used by the command layer.
-#[allow(dead_code)]
+/// A person can see and answer: both ends are a terminal.
 pub fn is_interactive() -> bool {
     std::io::stdin().is_terminal() && std::io::stdout().is_terminal()
 }

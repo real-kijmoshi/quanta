@@ -5,6 +5,7 @@ mod help;
 mod mcp;
 mod process;
 mod style;
+mod tui;
 mod uninstall;
 mod update;
 
@@ -625,6 +626,51 @@ impl Cli {
         self.start_background(&settings).await
     }
 
+    /// Open the terminal dashboard. With `auto_start` it starts the workspace first, like plain `quanta`.
+    async fn command_dashboard(&self, auto_start: bool) -> Result<i32, CliError> {
+        let settings = self.use_settings(None)?;
+        if auto_start {
+            if let Some(info) = process::running(&self.paths.run_file).await
+                && !info.outdated()
+            {
+                self.require_same_options(&info)?;
+            }
+            let exe = std::env::current_exe().map_err(|error| CliError::fail(error.to_string()))?;
+            let updated = update::auto_update(
+                &self.paths.home,
+                &self.paths.run_file,
+                &self.paths.update_cache,
+                self.config_bool("autoUpdate", true),
+                update::in_source_checkout(&exe),
+                &self.raw_args,
+            )
+            .await;
+            if let update::AutoUpdate::Ran(code) = updated {
+                return Ok(code);
+            }
+        }
+        self.ensure_home()?;
+        let exit = tui::run(tui::Options {
+            paths: process::paths(),
+            mode: settings.mode,
+            mode_given: self.opts.mode.is_some(),
+            port: self.opts.port.clone(),
+            data: self.opts.data.as_ref().map(|_| self.data_path.display().to_string()),
+            open: self.opts.open,
+            auto_start,
+        })
+        .await
+        .map_err(CliError::fail)?;
+        if matches!(exit, tui::Exit::Quit) {
+            return Ok(0);
+        }
+        let code = update::run_update(false, false, &self.paths.home, &self.data_path, &self.paths.run_file).await;
+        if code == 0 {
+            println!("Run quanta to open the dashboard again.");
+        }
+        Ok(code)
+    }
+
     async fn command_stop(&self) -> Result<i32, CliError> {
         let Some(info) = process::running(&self.paths.run_file).await else {
             println!("Quanta is not running.");
@@ -1026,9 +1072,12 @@ async fn run_inner(raw_args: Vec<OsString>, args: Vec<String>) -> Result<i32, Cl
         }
         command = "start".into();
     }
+    if command == "dashboard" {
+        command = "ui".into();
+    }
     let known = [
         "start", "stop", "restart", "status", "open", "logs", "config", "update", "uninstall",
-        "backup", "reset-password", "doctor", "version", "help", "mcp",
+        "backup", "reset-password", "doctor", "version", "help", "mcp", "ui",
     ];
     if !known.contains(&command.as_str()) {
         return Err(CliError::usage(format!("unknown command \"{command}\". Run \"quanta --help\".")));
@@ -1059,7 +1108,16 @@ async fn run_inner(raw_args: Vec<OsString>, args: Vec<String>) -> Result<i32, Cl
     if matches!(command.as_str(), "status" | "logs" | "config" | "doctor" | "version") {
         unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
     }
+    // In a real terminal plain `quanta` opens the dashboard; scripts and pipes get plain text.
+    let interactive = process::is_interactive()
+        && cli.opts.ui != Some(false)
+        && crate::config::var("QUANTA_NO_UI").is_none()
+        && crate::config::var("CI").is_none()
+        && std::env::var("TERM").as_deref() != Ok("dumb");
     match command.as_str() {
+        "ui" if interactive => cli.command_dashboard(false).await,
+        "ui" => Err(CliError::fail("the dashboard needs an interactive terminal. Try: quanta status")),
+        "start" if interactive && !cli.opts.foreground => cli.command_dashboard(true).await,
         "start" => cli.command_start().await,
         "stop" => cli.command_stop().await,
         "restart" => cli.command_restart().await,

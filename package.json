@@ -51,7 +51,7 @@
     "test:hosted": "node tests/hosted-test.mjs",
     "test:connections": "node tests/connections-test.mjs",
     "test:library": "node tests/library-test.mjs",
-    "test:shell": "node tests/shell-test.mjs",
+    "test:shell": "node tests/shell-test.mjs && node tests/shortcut-test.mjs",
     "test:legacy": "node tests/legacy-test.mjs",
     "build:static": "node apps/web/scripts/build-site.mjs",
     "p2p": "npm run build:static && node apps/web/scripts/p2p.mjs",

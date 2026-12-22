@@ -1,4 +1,4 @@
-//! Help text. Kept close to the 0.14 wording; the terminal dashboard is gone.
+//! Help text. Kept close to the 0.14 wording.
 use crate::config::DEFAULT_PORT;
 
 fn table(rows: &[(&str, &str)]) -> String {
@@ -36,9 +36,10 @@ Exit codes:
 such as ANTHROPIC_API_KEY or QUANTA_AI_PROVIDER are listed in the README.",
         crate::VERSION,
         table(&[
-            ("quanta", "Start in the background and open Quanta"),
+            ("quanta", "Start in the background and open the dashboard"),
             ("quanta --tunnel", "...and share it over the internet (free, no account)"),
             ("quanta --share", "...and share it on your local network"),
+            ("ui", "Open the dashboard without starting anything"),
             ("stop", "Stop the background workspace"),
             ("restart", "Stop, then start again with the same options"),
             ("status", "Is it running? Prints its links"),
@@ -72,6 +73,7 @@ such as ANTHROPIC_API_KEY or QUANTA_AI_PROVIDER are listed in the README.",
             ("-o, --open / --no-open", "Open (or don't open) the browser"),
             ("-p, --port <n>", &format!("Port (default {DEFAULT_PORT})")),
             ("-d, --data <dir>", "Data folder (default ~/.quanta/data)"),
+            ("    --no-ui", "Print the links and exit instead of opening the dashboard"),
             ("-v, --version", "Print the version"),
             ("-h, --help", "Show help"),
         ]),
@@ -111,6 +113,7 @@ fn start_options() -> String {
         ("-d, --data <dir>", "Data folder"),
         ("-f, --foreground", "Run in this terminal"),
         ("-o, --open / --no-open", "Open (or don't open) the browser"),
+        ("    --no-ui", "Print the links instead of opening the dashboard"),
     ])
 }
 
@@ -121,7 +124,7 @@ pub fn help_for(topic: &str) -> Option<String> {
     let (usage, about, options) = match topic {
         "start" => (
             "quanta [start] [options]",
-            "Start the workspace. In a terminal this also opens it when it is ready.",
+            "Start the workspace. In a terminal this also opens the dashboard.",
             Some(start_options()),
         ),
         "share" => (
@@ -133,6 +136,11 @@ pub fn help_for(topic: &str) -> Option<String> {
             "quanta tunnel [options]",
             "Start and share over the internet (same as quanta --tunnel).",
             Some(start_options()),
+        ),
+        "ui" | "dashboard" => (
+            "quanta ui",
+            "Open the dashboard without starting anything: status, links, modes, logs, settings\nand updates. Needs an interactive terminal.",
+            None,
         ),
         "stop" => ("quanta stop", "Stop the background workspace.", None),
         "restart" => (

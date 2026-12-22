@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The terminal dashboard is back: `quanta` in a terminal shows status, links, modes, logs, settings and updates. `quanta ui` opens it without starting anything; `--no-ui` prints the links instead.
+- The boards panel no longer covers the toolbar, undo buttons or page content, and a board's time no longer overlaps its menu button.
+- Shortcuts are written with ⌘ on a Mac.
+
 ## 1.0.0
 
 - Start with one blank board and organize boards in sortable folders across both editions.

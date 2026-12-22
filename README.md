@@ -87,7 +87,8 @@ In hosted mode, invite people by email to a folder and choose whether they can e
 
 | Command | Purpose |
 |---|---|
-| `quanta` | Start in the background and open Quanta. Add `--share` for your local network or `--tunnel` for the internet. |
+| `quanta` | Start in the background and open the terminal dashboard and Quanta. Add `--share` for your local network, `--tunnel` for the internet or `--no-ui` for plain output. |
+| `quanta ui` | Open the dashboard without starting anything: status, links, modes, logs, settings and updates. |
 | `quanta -p N -d DIR --foreground --no-open` | Choose a port or data folder, run in this terminal, or skip opening a browser. |
 | `quanta stop` / `restart` / `status` / `open` / `logs [-f]` | Manage the background workspace. |
 | `quanta config [mode\|open\|port\|autoupdate]` | Show or change saved defaults. |
