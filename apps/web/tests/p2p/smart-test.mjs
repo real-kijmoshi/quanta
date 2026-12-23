@@ -2,6 +2,7 @@
 // formulas, on handwriting (the reader is stubbed here), and on a doubtful reading.
 import assert from "node:assert/strict";
 import { launchBrowser, startStaticServer } from "./harness.mjs";
+import { lassoAround, write } from "../../../../tests/handwriting-helper.mjs";
 
 const browser = await launchBrowser();
 const site = await startStaticServer();
@@ -68,19 +69,34 @@ try {
   await addCard("note", "Buy milk and eggs tomorrow", 600, 500);
   assert.equal(await toolbarButton("Solve").count(), 0);
 
-  // This build ships no recognition model: handwriting says so plainly and changes nothing.
+  // Real handwriting, no stand-ins: written with the pen, circled with the lasso, read by the model on
+  // this device from the strokes, and worked out by the board. No question is asked when it makes sense.
+  await page.mouse.click(1000, 700);
+  await page.keyboard.press("Escape");
+  const readOnDevice = async (text, left, top) => {
+    const box = await write(page, text, left, top, 56);
+    await lassoAround(page, box);
+    await page.locator("#lassoBar button.tb-smart", { hasText: "Solve" }).click();
+  };
   const mathBefore = (await cards("math")).length;
-  await page.evaluate(async () => {
-    const doc = await import("./src/doc.js");
-    const ink = await import("./src/ink.js");
-    (await import("./src/objects.js")).select([]);
-    doc.addStrokes([{ id: "w0", tool: "pen", color: "#1f2328", size: 3, style: "ballpoint", points: [[700, 600, 0.5], [740, 640, 0.5], [780, 600, 0.5]] }]);
-    ink.selectInk(["w0"]);
-  });
+  await readOnDevice("2x+3=11", 330, 560);
+  await page.waitForFunction(async (n) => (await import("./src/doc.js")).objectList().filter((o) => o.type === "math").length === n + 1, mathBefore, { timeout: 90000 })
+    .catch(async (error) => { throw new Error(`${error.message}\ntoast: ${await page.locator("#toast").textContent()}\ndialog: ${await page.locator("dialog.smart-confirm").count()}\nerrors: ${errors.join("\n")}`); });
+  await page.waitForFunction(() => /Read “2 ?x ?\+ ?3 ?= ?11”\. x = 4/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 15000 })
+    .catch(async (error) => { throw new Error(`${error.message}\ntoast: ${await page.locator("#toast").textContent()}`); });
+  assert.equal(await page.locator("dialog.smart-confirm").count(), 0, "a line that makes sense is not questioned");
+  // A stacked fraction stays one expression: (x+1) over 2, a bar, = 4.
+  await page.evaluate(async () => (await import("./src/objects.js")).select([]));
+  await page.keyboard.press("Escape");
+  await write(page, "x+1", 760, 380, 44);
+  await page.mouse.move(740, 448); await page.mouse.down(); await page.mouse.move(850, 449, { steps: 12 }); await page.mouse.up();
+  await write(page, "2", 788, 462, 44);
+  const fraction = await write(page, "=4", 885, 420, 56);
+  await lassoAround(page, { x: 740, y: 350, r: fraction.r, b: 520 });
   await page.locator("#lassoBar button.tb-smart", { hasText: "Solve" }).click();
-  await page.waitForFunction(() => /cannot read handwriting yet/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 15000 });
-  assert.equal((await cards("math")).length, mathBefore);
-  await page.evaluate(async () => (await import("./src/doc.js")).removeStrokes?.(["w0"]));
+  await page.waitForFunction(() => /x = 7/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 60000 })
+    .catch(async (error) => { throw new Error(`${error.message}\ntoast: ${await page.locator("#toast").textContent()}`); });
+  await page.evaluate(async () => { const doc = await import("./src/doc.js"); doc.removeStrokes(Object.keys(doc.state.board.strokes)); (await import("./src/ink.js")).clearInkSelection(); });
 
   // Handwriting: lasso it, and the reader's lines are worked out by the same engine.
   await page.evaluate(async () => {

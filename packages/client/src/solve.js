@@ -780,6 +780,10 @@ export function suggest(text) {
 function tidyReadLine(line) {
   let out = line.replace(/\\[,;:! ]|~/g, " ").replace(/\\times\s*(?=\^)/g, "x");
   while (/(\d)\s+(?=\d)/.test(out)) out = out.replace(/(\d)\s+(?=\d)/g, "$1");
+  out = out
+    .replace(/(\d)\s*\.\s*(?=\d)/g, "$1.")
+    .replace(/\s*([_^])\s*\{\s*([^{}]*?)\s*\}/g, "$1{$2}")
+    .replace(/\bd\s+([a-z])\b/g, "d$1");
   return out.replace(/\s{2,}/g, " ").trim();
 }
 

@@ -209,6 +209,11 @@ for (const [read, answer] of [
   ['3 x - 7 = 2 x + 5', /x = 12/],
   ['( x + 1 ) / 2 = 4', /x = 7/],
   ['1 2 + 3 0 = 4 2', /true|42/],
+  ['\\frac { x + 1 } { 2 } = 4', /x = 7/],
+  ['x ^ { 2 } + y ^ { 2 } = 9', /curve/],
+  ['2 x ^ { 2 } + 3 x - 5 = 0', /x1 = -5\/2, x2 = 1/],
+  ['\\int _ { 0 } ^ { 1 } x ^ { 2 } d x', /1\/3/],
+  ['3 . 5 x = 7', /x = 2/],
 ]) {
   const { lines } = parseReading(JSON.stringify({ lines: [read], unsure: true }));
   assert.equal(lines.length, 1, read);
@@ -217,7 +222,7 @@ for (const [read, answer] of [
   assert.match(solved.answers.join(", ") + " " + solved.lines.join("\n"), answer, `${read} -> ${lines[0]}`);
 }
 assert.equal(parseReading('{"lines":["1 2 + 3 0"]}').lines[0], '12 + 30');
-assert.equal(parseReading(JSON.stringify({ lines: ['y = \\times ^ { 2 } - 9'] })).lines[0], 'y = x^ { 2 } - 9');
+assert.equal(parseReading(JSON.stringify({ lines: ['y = \\times ^ { 2 } - 9'] })).lines[0], 'y = x^{2} - 9');
 assert.deepEqual(parseReading('2x + 1 = 7\n- x^2 = 9').lines, ['2x + 1 = 7', 'x^2 = 9'], 'plain lines are accepted');
 assert.equal(parseReading('I cannot read the handwriting in this picture.').unsure, true);
 assert.deepEqual(parseReading('{"lines": [], "unsure": true, "note": "nothing to read"}').lines, []);
