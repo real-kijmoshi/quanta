@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import { createServer as createPort } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { lassoAround, write } from "./handwriting-helper.mjs";
 import { resolvePlaywright } from "./study-browser-helper.mjs";
 import { launch, stop } from "./server-under-test.mjs";
 
@@ -68,15 +69,9 @@ try {
 
   // Handwriting: the assistant only reads it; the board's own engine does the maths.
   answer = () => JSON.stringify({ lines: ["3x = 25 - 4"], unsure: false, note: "" });
-  await page.evaluate(async () => {
-    const doc = await import("/src/doc.js");
-    const ink = await import("/src/ink.js");
-    const objects = await import("/src/objects.js");
-    objects.select([]);
-    const stroke = (id, points) => ({ id, tool: "pen", color: "#1f2328", size: 3, style: "ballpoint", points: points.map(([x, y]) => [x, y, 0.5]) });
-    doc.addStrokes([stroke("w1", [[300, 420], [340, 460], [380, 420]]), stroke("w2", [[400, 420], [440, 460]])]);
-    ink.selectInk(["w1", "w2"]);
-  });
+  // Written with the real pen and circled with the real lasso, in an empty part of the board.
+  const written = await write(page, "3x=25-4", 300, 450, 60);
+  await lassoAround(page, written);
   const lasso = (name) => page.locator("#lassoBar button.tb-smart", { hasText: name });
   await lasso("Solve").click();
   await page.waitForFunction(async () => (await import("/src/doc.js")).objectList().filter((o) => o.type === "math").length === 2, null, { timeout: 20000 })
@@ -85,6 +80,7 @@ try {
   assert.equal(asked[0].tools, undefined, "reading sends no tools");
   assert.match(asked[0].messages[0].content, /You read handwriting/);
   assert.match(asked[0].messages.at(-1).content[1].image_url.url, /^data:image\/(png|jpeg);base64,/);
+  assert.equal(await page.evaluate(async () => Object.keys((await import("/src/doc.js")).state.board.strokes).length), 9, "every stroke written was part of what was read");
   const worked = (await cards("math")).find((card) => card.text.includes("3x = 25 - 4"));
   assert.ok(worked, JSON.stringify(await cards("math")));
   assert.match(await page.locator("#toast").textContent(), /x = 7/);

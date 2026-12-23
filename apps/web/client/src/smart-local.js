@@ -29,7 +29,14 @@ async function read(_picture, selection) {
   if (!lines.length) throw new Error("Select handwriting to read, or use “To text” for a picture.");
   if (lines.length > 12) throw new Error("Select up to 12 lines at a time.");
   const images = lines.map(crop).map((canvas) => ({ width: canvas.width, height: canvas.height, data: canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data }));
-  const text = await runLocalModel("handwriting", { images }, (message) => toast(message));
+  let text;
+  try {
+    text = await runLocalModel("handwriting", { images }, (message) => toast(message));
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    // The recognition models are not part of this build, so say what works instead of asking for a connection.
+    throw new Error("This edition cannot read handwriting yet. Type the formula in a card and select that, or use the Quanta app with an assistant.");
+  }
   return {
     lines: String(text).split("\n").map((line) => line.trim()).filter(Boolean),
     // This model reads writing, not formulas, so what it read is always shown to be checked.

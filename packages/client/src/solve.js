@@ -776,6 +776,13 @@ export function suggest(text) {
  * What the assistant answered when asked to read handwriting: { lines, unsure, note }.
  * It is asked for JSON, but a model that answers with plain lines is still understood.
  */
+/** What a reader leaves in a line of maths: LaTeX spacing, digits split apart, and an x that was taken for a times sign. */
+function tidyReadLine(line) {
+  let out = line.replace(/\\[,;:! ]|~/g, " ").replace(/\\times\s*(?=\^)/g, "x");
+  while (/(\d)\s+(?=\d)/.test(out)) out = out.replace(/(\d)\s+(?=\d)/g, "$1");
+  return out.replace(/\s{2,}/g, " ").trim();
+}
+
 export function parseReading(answer) {
   const text = String(answer ?? "").replace(/```(?:json)?/gi, "").trim();
   const start = text.indexOf("{");
@@ -786,7 +793,7 @@ export function parseReading(answer) {
   }
   const raw = Array.isArray(data?.lines) ? data.lines : data ? [] : text.split("\n");
   const lines = raw
-    .map((line) => String(line).replace(/^\s*(?:[-*]|\d+[.)])\s+/, "").trim())
+    .map((line) => tidyReadLine(String(line).replace(/^\s*(?:[-*]|\d+[.)])\s+/, "").trim()))
     .filter((line) => line && !/^(?:i |the (?:handwriting|picture|image)|this |here )/i.test(line) && line.length < 300)
     .slice(0, 12);
   return { lines, unsure: Boolean(data?.unsure) || !lines.length, note: typeof data?.note === "string" ? data.note.slice(0, 300) : "" };

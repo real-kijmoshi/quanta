@@ -202,6 +202,22 @@ assert.equal(suggest('2 +* 2').plot, false);
 assert.deepEqual(parseReading('{"lines": ["2x + 3 = 11"], "unsure": false, "note": ""}'), { lines: ['2x + 3 = 11'], unsure: false, note: '' });
 assert.deepEqual(parseReading('```json\n{"lines":["x^2 = 4","x = 2"],"unsure":true,"note":"the 4 may be a 9"}\n```').lines, ['x^2 = 4', 'x = 2']);
 assert.equal(parseReading('Sure! {"lines":["y = 3x"],"unsure":false} Hope that helps').lines[0], 'y = 3x');
+// What a formula reader really returned for handwritten lines, run through to an answer.
+for (const [read, answer] of [
+  ['2 x + 3 = 1 \\, 1', /x = 4/],
+  ['\\times ^ { 2 } - 5 x + 6 = 0', /x1 = 2, x2 = 3|x1 = 2/],
+  ['3 x - 7 = 2 x + 5', /x = 12/],
+  ['( x + 1 ) / 2 = 4', /x = 7/],
+  ['1 2 + 3 0 = 4 2', /true|42/],
+]) {
+  const { lines } = parseReading(JSON.stringify({ lines: [read], unsure: true }));
+  assert.equal(lines.length, 1, read);
+  const solved = solveText(lines[0]);
+  assert.ok(solved.ok, `${read} -> ${lines[0]}: ${solved.error}`);
+  assert.match(solved.answers.join(", ") + " " + solved.lines.join("\n"), answer, `${read} -> ${lines[0]}`);
+}
+assert.equal(parseReading('{"lines":["1 2 + 3 0"]}').lines[0], '12 + 30');
+assert.equal(parseReading(JSON.stringify({ lines: ['y = \\times ^ { 2 } - 9'] })).lines[0], 'y = x^ { 2 } - 9');
 assert.deepEqual(parseReading('2x + 1 = 7\n- x^2 = 9').lines, ['2x + 1 = 7', 'x^2 = 9'], 'plain lines are accepted');
 assert.equal(parseReading('I cannot read the handwriting in this picture.').unsure, true);
 assert.deepEqual(parseReading('{"lines": [], "unsure": true, "note": "nothing to read"}').lines, []);

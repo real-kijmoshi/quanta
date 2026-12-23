@@ -68,6 +68,20 @@ try {
   await addCard("note", "Buy milk and eggs tomorrow", 600, 500);
   assert.equal(await toolbarButton("Solve").count(), 0);
 
+  // This build ships no recognition model: handwriting says so plainly and changes nothing.
+  const mathBefore = (await cards("math")).length;
+  await page.evaluate(async () => {
+    const doc = await import("./src/doc.js");
+    const ink = await import("./src/ink.js");
+    (await import("./src/objects.js")).select([]);
+    doc.addStrokes([{ id: "w0", tool: "pen", color: "#1f2328", size: 3, style: "ballpoint", points: [[700, 600, 0.5], [740, 640, 0.5], [780, 600, 0.5]] }]);
+    ink.selectInk(["w0"]);
+  });
+  await page.locator("#lassoBar button.tb-smart", { hasText: "Solve" }).click();
+  await page.waitForFunction(() => /cannot read handwriting yet/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 15000 });
+  assert.equal((await cards("math")).length, mathBefore);
+  await page.evaluate(async () => (await import("./src/doc.js")).removeStrokes?.(["w0"]));
+
   // Handwriting: lasso it, and the reader's lines are worked out by the same engine.
   await page.evaluate(async () => {
     const smart = await import("./src/smart.js");
