@@ -340,7 +340,7 @@ body.booting #app { visibility: hidden; }
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
 }
-.canvas-shell { --dock-h: 56px; }
+body { --dock-h: 56px; }
 /* Centred in the part of the canvas the boards panel leaves free. */
 .toolbar, .ink-bar, .follow-banner, .session-top, .empty-board { left: calc(50% + var(--boards-space) / 2); transition: left var(--motion); }
 .toolbar { bottom: var(--edge); transform: translateX(-50%); max-width: calc(100% - 24px - var(--boards-space)); overflow-x: auto; scrollbar-width: none; }

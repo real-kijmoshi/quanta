@@ -55,7 +55,7 @@ body.space-pan .canvas-shell { cursor: grabbing; }
 .selection-frame i[data-handle="s"] { left: calc(50% - 4.5px); bottom: -5px; cursor: ns-resize; }
 .selection-frame i[data-handle="sw"] { left: -5px; bottom: -5px; cursor: nesw-resize; }
 .selection-frame i[data-handle="w"] { left: -5px; top: calc(50% - 4.5px); cursor: ew-resize; }
-.peer-cursors { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+.peer-cursors { position: absolute; inset: 0; z-index: 9; pointer-events: none; }
 .peer-cursor { position: absolute; display: flex; align-items: flex-start; gap: 2px; transform: translate(-2px, -2px); }
 .peer-cursor svg { width: 16px; height: 20px; fill: var(--peer); stroke: var(--white); stroke-width: 1.6; }
 .peer-cursor span {

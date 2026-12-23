@@ -4,7 +4,7 @@
 .menu-quick, .menu-quick-rule, .sheet-scrim { display: none; }
 
 @media (max-width: 1360px) {
-  .canvas-shell { --dock-h: 54px; }
+  body { --dock-h: 54px; }
   .toolbar .tool { flex: 0 1 38px; width: 38px; min-width: 0; height: 40px; }
   .toolbar .tool span { display: none; }
   .toolbar .tool-sep { margin: 0 2px; }

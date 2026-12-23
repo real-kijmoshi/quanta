@@ -1419,14 +1419,23 @@ export function sendPresence(patch = {}, { urgent = false } = {}) {
   }
 }
 
-window.addEventListener("pagehide", () => {
+window.addEventListener("pagehide", (event) => {
   if (state.board) {
     const pending = takeOps(false);
     if (pending) journal(state.board.id, pending);
     cacheBoard(state.board);
     flushSave();
   }
+  // A page kept for the Back button would otherwise stay in everyone's list of people.
+  if (event?.persisted && source) {
+    clearTimeout(reconnectTimer);
+    clearTimeout(heartbeatTimer);
+    const previous = source;
+    source = null;
+    previous.close();
+  }
 });
+window.addEventListener("pageshow", (event) => { if (event.persisted) connectSync(); });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") flushSave();
 });

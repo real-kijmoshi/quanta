@@ -106,7 +106,7 @@
   .toolbar .tool span, body:not(.compact-tools) .toolbar .tool span { display: none; }
   .toolbar .tool svg { width: 21px; height: 21px; }
   .toolbar .tool-sep { display: none; }
-  .canvas-shell { --dock-h: var(--m-dock); }
+  body { --dock-h: var(--m-dock); }
 
   .history-bar, .zoom-bar, .canvas-shell.bars-stacked .history-bar, .canvas-shell.bars-stacked .zoom-bar { top: auto; bottom: var(--m-above-dock); padding: 3px; }
   .history-bar { left: calc(var(--m-edge) + var(--m-safe-l)); }
@@ -123,6 +123,8 @@
   .ink-bar .ink-select { min-height: 40px; }
 
   .toast { bottom: calc(var(--m-above-secondary) + 56px); }
+  /* The pen options wrap to several rows here, so the message goes under the top bar. */
+  body:has(.ink-bar:not([hidden])) .toast { top: calc(var(--m-safe-t) + var(--bar-h) + 8px); bottom: auto; }
   .follow-banner, .board-loading { top: calc(var(--m-safe-t) + 60px); max-width: calc(100% - 24px); }
   .empty-board { top: 36%; }
 
