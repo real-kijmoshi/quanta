@@ -1,7 +1,9 @@
 // Phone layout: panels, the board menu and the More tools open as bottom
 // sheets over a scrim. Tapping the scrim or swiping a sheet down closes it.
-import { $, $$, el } from "./core.js";
+import { $, $$, el, emit, on } from "./core.js";
 
+// Between a phone and this width there is room for one panel beside the board, not two.
+const narrow = globalThis.matchMedia?.("(max-width: 1100px)");
 const phone = globalThis.matchMedia?.("(max-width: 760px)");
 // iPhones enlarge the page when a small text field gets the focus, also inside a card, and leave
 // it that way. This stops that; people can still pinch, which iOS always allows.
@@ -9,6 +11,7 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent)) document.querySelector('meta[n
 
 const SHEETS = ".panel:not([hidden]), #moreMenu:not([hidden]), #toolsMore:not([hidden])";
 let scrim;
+let panelShown = "";
 
 function closeSheet(node) {
   node.hidden = true;
@@ -17,6 +20,12 @@ function closeSheet(node) {
 }
 
 function sync() {
+  // Bars beside the selection keep to the space the panels leave.
+  const panel = document.querySelector(".panel:not([hidden])")?.id ?? "";
+  if (panel !== panelShown) {
+    panelShown = panel;
+    emit("view");
+  }
   const open = phone.matches && Boolean(document.querySelector(SHEETS));
   // Rewriting the same value would wake the observer that calls this again.
   if (scrim.hidden === open) scrim.hidden = !open;
@@ -59,7 +68,41 @@ function swipeToClose(event) {
   addEventListener("pointercancel", up);
 }
 
+// Right after a stroke, browsers drop the click of a quick tap: they take it for
+// the end of the movement. A tap on a tool that brought no click is clicked here.
+function rescueTaps() {
+  const bars = ".toolbar button, .ink-bar button, .history-bar button, .obj-toolbar button";
+  let tap = null;
+  let rescued = null;
+  document.addEventListener("pointerdown", (event) => {
+    const button = event.pointerType === "mouse" ? null : event.target.closest?.(bars);
+    tap = button ? { button, id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now() } : null;
+  }, true);
+  document.addEventListener("pointerup", (event) => {
+    if (!tap || tap.id !== event.pointerId || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 10 || performance.now() - tap.at > 450) return;
+    const { button } = tap;
+    tap = { button };
+    setTimeout(() => {
+      if (tap?.button !== button || !button.isConnected) return;
+      tap = null;
+      rescued = { button, at: performance.now() };
+      button.click();
+    }, 30);
+  }, true);
+  document.addEventListener("click", (event) => {
+    if (!event.isTrusted) return;
+    tap = null;
+    // The real click came after all.
+    if (rescued && rescued.button.contains(event.target) && performance.now() - rescued.at < 400) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    rescued = null;
+  }, true);
+}
+
 export function mountMobile() {
+  rescueTaps();
   if (!phone) return;
   scrim = el("div", { class: "sheet-scrim", id: "sheetScrim", hidden: true, "aria-hidden": "true" });
   document.body.append(scrim);
@@ -67,6 +110,12 @@ export function mountMobile() {
   new MutationObserver(sync).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
   document.addEventListener("pointerdown", swipeToClose, true);
   phone.addEventListener("change", placeMenu);
+  const boardsOpen = () => narrow.matches && document.body.classList.contains("boards-open");
+  on("boards:panel", () => {
+    if (boardsOpen()) $$(".panel:not([hidden])").forEach(closeSheet);
+    emit("view");
+  });
+  on("panel:open", () => { if (boardsOpen()) $("#sidebarToggle")?.click(); });
   placeMenu();
   sync();
 }

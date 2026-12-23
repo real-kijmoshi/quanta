@@ -1,6 +1,6 @@
 import { $, el, prefs, setPrefs, toast } from "./core.js";
 import { redo, undo } from "./doc.js";
-import { inkSettings } from "./ink.js";
+import { fingersDraw } from "./ink.js";
 
 export function touchTapTracker(action) {
   const touches = new Map();
@@ -35,7 +35,7 @@ export function writingGestureSetting() {
 export function mountWritingGestures() {
   const shell = $("#canvasShell");
   const tracker = touchTapTracker((action) => {
-    if (!prefs("writingGestures", true) || inkSettings.fingerDraws) return;
+    if (!prefs("writingGestures", true) || fingersDraw()) return;
     // Let the canvas finish releasing its pointer gesture before undoing it.
     setTimeout(() => { if ((action === "undo" ? undo : redo)()) toast(action === "undo" ? "Undone" : "Redone"); }, 0);
   });

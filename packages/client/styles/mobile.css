@@ -2,11 +2,26 @@
 
 @media (max-width: 1100px) {
   /* The panel covers the board here; half a start screen beside it reads as broken. */
-  body:has(.panel:not([hidden])) .empty-board { display: none; }
+  body:is(.boards-open, :has(.panel:not([hidden]))) .empty-board { display: none; }
   .board-folder-location { display: none; }
   .peer-stack { display: none; }
   .account-art { padding: var(--space-5); }
   .account-art-notes > div { width: 125px; height: 130px; font-size: var(--text-md); padding: var(--space-4); }
+}
+
+/* On a tablet an open panel fills the space between the title and the tools, so
+   nothing you work with is ever behind it. */
+@media (min-width: 761px) and (max-width: 1100px) and (min-height: 561px) {
+  body { --above-bars: calc(var(--edge) + var(--dock-h) + 10px); }
+  body:has(.canvas-shell.bars-stacked) { --above-bars: calc(var(--edge) + var(--dock-h) + var(--island-h) + 18px); }
+  body:has(.ink-bar:not([hidden])) { --above-bars: calc(var(--edge) + var(--dock-h) + var(--ink-h, 48px) + 20px); }
+  body:has(.canvas-shell.bars-stacked):has(.ink-bar:not([hidden])) { --above-bars: calc(var(--edge) + var(--dock-h) + var(--ink-h, 48px) + var(--island-h) + 28px); }
+  body:is([data-dock="left"], [data-dock="right"], [data-dock="top"]) { --above-bars: calc(var(--edge) + var(--island-h) + 10px); }
+  .panel, .boards-panel { top: var(--under-bar); bottom: var(--above-bars); }
+  body[data-dock="top"] :is(.panel, .boards-panel) { top: calc(var(--under-bar) + var(--dock-h) + 10px); }
+  body[data-dock="right"] .panel { right: calc(var(--edge) + var(--dock-w, 60px) + 10px); }
+  body[data-dock="left"] .boards-panel { left: calc(var(--edge) + var(--dock-w, 60px) + 10px); }
+  body[data-dock="left"] .boards-panel:not(.open) { transform: translateX(calc(-100% - 100px)); }
 }
 
 @media (pointer: coarse) {
@@ -37,6 +52,8 @@
   body :is(.color-dot.on, .obj-toolbar .ink-color.active) { outline: 2px solid currentColor; outline-offset: -6px; }
   body .obj-toolbar .swatch { outline: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); outline-offset: -10px; }
   .color-dot.on::after { left: 9px; top: 6px; }
+  body .obj-toolbar .custom-fill { width: 44px; height: 44px; margin: 0; border: 9px solid transparent; background-clip: padding-box; }
+  #boardSort { min-height: 44px; }
   .color-row { gap: 0; }
   .settings-switch::after, .ink-toggle input::after { content: ""; position: absolute; inset: -13px -4px; }
   .me-chip { position: relative; }
@@ -153,7 +170,7 @@
   .obj-toolbar .tb-group:has(> :is(.swatch, .ink-color)) { flex: 1 1 auto; justify-content: space-between; }
   .obj-toolbar .tb-group:has(> .swatch) { flex-basis: 100%; }
   .obj-toolbar .tb-pop-wrap { position: static; }
-  .obj-toolbar .tb-pop { top: auto; bottom: calc(100% + 8px); left: 0; right: 0; transform: none; justify-content: center; width: auto; max-width: none; padding: 8px; }
+  .obj-toolbar .tb-pop { top: auto; bottom: calc(100% + 8px); left: 0; right: 0; transform: none; justify-content: center; width: auto; max-width: none; gap: 0; padding: 8px 4px; }
   body:has(.obj-toolbar:not([hidden])) .history-bar { bottom: calc(var(--m-above-dock) + var(--ink-h, 60px) + 8px); }
   body:has(.obj-toolbar:not([hidden])) .zoom-bar { display: none; }
   .ink-bar .ink-hint { white-space: normal; padding: 6px; }

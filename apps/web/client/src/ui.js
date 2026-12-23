@@ -977,7 +977,7 @@ const COMMANDS = [
     title: "Erase all ink",
     run: () => {
       const count = clearAllInk();
-      toast(count ? shortcut(`Erased ${count} strokes · Ctrl+Z to undo`) : "No ink on this board");
+      toast(count ? shortcut(`Erased ${count} ${count === 1 ? "stroke" : "strokes"} · Ctrl+Z to undo`) : "No ink on this board");
     },
   },
   {
@@ -1103,7 +1103,8 @@ function mountPalette() {
 
 const SHORTCUTS = [
   ["V / H / Space", "Select · pan · pan while held"],
-  ["Scroll · pinch", "Zoom"],
+  ["Mouse wheel · pinch", "Zoom"],
+  ["Two fingers on a trackpad", "Move the board"],
   ["P  M  E  L", "Pen, marker, eraser, lasso"],
   ["Draw, then hold", "Snap to a line, circle, rectangle, triangle, or arrow"],
   ["Pen barrel button", "Erase while held"],

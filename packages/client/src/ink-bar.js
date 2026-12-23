@@ -3,7 +3,7 @@
 import { $, app, el, on } from "./core.js";
 import { setMode } from "./canvas.js";
 import { icon } from "./icons.js";
-import { applyInkPreset, currentInkPreset, HIGHLIGHT_COLORS, INK_COLORS, inkSettings, recentInkKey, recentInkPresets, setInk } from "./ink.js";
+import { applyInkPreset, currentInkPreset, fingersDraw, HIGHLIGHT_COLORS, INK_COLORS, inkSettings, recentInkKey, recentInkPresets, setInk } from "./ink.js";
 import { displayInk } from "./theme.js";
 import { runCommand } from "./ui.js";
 
@@ -113,7 +113,7 @@ function closeInkMore() {
 function openInkMore(button) {
   const box = el("div", { class: "ink-more", id: "inkMore", role: "group", "aria-label": "Pen options" }, [
     toggle("Straighten shapes", inkSettings.snap, (snap) => setInk({ snap }), "Draw a shape and hold still to straighten it"),
-    toggle("Only the stylus draws", !inkSettings.fingerDraws, (stylusOnly) => setInk({ fingerDraws: !stylusOnly }), "Fingers pan and only a stylus draws (palm rejection)"),
+    toggle("Only the stylus draws", !fingersDraw(), (stylusOnly) => setInk({ fingerDraws: !stylusOnly }), "Fingers pan and only a stylus draws (palm rejection)"),
     el("label", { class: "ink-field" }, [el("span", { text: "Steady hand" }), stabilizeSelect()]),
     el("p", { class: "ink-hint", text: "Hold Shift while you draw for a straight line. Hold still at the end of a shape to tidy it." }),
   ]);
@@ -190,7 +190,7 @@ export function renderInkBar() {
         (eraser) => setInk({ eraser }),
       ),
       el("i", { class: "tool-sep" }),
-      sizeSlider(inkSettings.eraserSize, 4, 60, (eraserSize) => setInk({ eraserSize }), "#9aa0a6"),
+      sizeSlider(inkSettings.eraserSize, 4, 60, (eraserSize) => setInk({ eraserSize }), "var(--muted)"),
       el("i", { class: "tool-sep" }),
       el("button", { class: "ink-action danger", text: "Clear all ink", onclick: () => runCommand("clear-ink"), type: "button" }),
     );

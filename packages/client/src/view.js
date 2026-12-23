@@ -63,10 +63,10 @@ export function usableRect() {
   const bottomInset = stacked ? 140 : box.width <= 760 ? 132 : INSET_BOTTOM;
   const bottom = Math.max(top + 1, box.height - Math.min(bottomInset, box.height / 4));
   // Open panels and a side toolbar cover the edges of a wide canvas
-  // (--boards-space, --panel-space and data-dock).
-  const boards = box.width > 1000 && document.body?.classList?.contains("boards-open");
+  // (--boards-space, --panel-space and data-dock); on tablets they lie on the board.
+  const boards = box.width > 760 && document.body?.classList?.contains("boards-open");
   const left = side + (boards ? 328 : 0) + (dock === "left" ? 64 : 0);
-  const open = box.width > 1100 ? document.querySelector?.(".panel:not([hidden])") : null;
+  const open = box.width > 760 ? document.querySelector?.(".panel:not([hidden])") : null;
   const right = Math.max(left + 1, box.width - side - (open ? open.offsetWidth + 12 : 0) - (dock === "right" ? 64 : 0));
   return { left, top, right, bottom, width: right - left, height: bottom - top, cx: (left + right) / 2, cy: (top + bottom) / 2 };
 }
@@ -80,8 +80,12 @@ export function usableRect() {
 export function placeBar(bar, box, { fresh = false, skip = new Set(), gap = 14 } = {}) {
   const area = usableRect();
   const room = shellRect().width;
+  const free = Math.round(area.width + 32);
   // Measured only when it may have changed: measuring lays out the whole board.
-  if (fresh || bar._room !== room) Object.assign(bar, { _room: room, _w: bar.offsetWidth, _h: bar.offsetHeight });
+  if (fresh || bar._free !== free) {
+    bar.style.maxWidth = room > 760 ? `${Math.min(720, free)}px` : "";
+    Object.assign(bar, { _free: free, _w: bar.offsetWidth, _h: bar.offsetHeight });
+  }
   const { _w: w, _h: h } = bar;
   const half = w / 2;
   const low = area.left - 16 + half;
@@ -244,6 +248,47 @@ export function zoomAt(nextZoom, clientX, clientY) {
   applyView();
 }
 
+/**
+ * Whether a wheel event is a notch of a mouse wheel rather than fingers on a
+ * trackpad. Browsers do not say; a notch is 120 units of the old wheelDelta, and
+ * a trackpad reports exactly three times what it moved.
+ */
+export function isWheelNotch({ deltaMode, deltaX, deltaY, wheelDeltaY = 0 }) {
+  if (deltaMode === 1) return true;
+  const units = Math.abs(wheelDeltaY);
+  return !deltaX && units >= 120 && units % 120 === 0 && Math.abs(units - 3 * Math.abs(deltaY)) > 0.5;
+}
+
+let wheelKind = "";
+let wheelAt = -Infinity;
+
+/** Fingers on a trackpad move the board and pinch to zoom; a mouse wheel zooms. */
+export function wheelView(event) {
+  // One swipe stays what it began as, whatever its later events look like.
+  if (event.timeStamp - wheelAt > 250) wheelKind = isWheelNotch(event) ? "mouse" : "trackpad";
+  wheelAt = event.timeStamp;
+  if (wheelKind === "mouse") return smoothZoom(Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0025)), event.clientX, event.clientY);
+  stopViewAnimation();
+  // A pinch arrives as a wheel with Ctrl held, in small steps.
+  if (event.ctrlKey || event.metaKey) zoomAt(view.zoom * Math.exp(-clamp(event.deltaY, -50, 50) * 0.01), event.clientX, event.clientY);
+  else panBy(-event.deltaX, -event.deltaY);
+}
+
+/** Safari on a Mac sends its own pinch events instead. Touch screens pinch with pointers. */
+export function mountSafariPinch() {
+  let from = 1;
+  const handle = (event) => {
+    event.preventDefault();
+    if (navigator.maxTouchPoints > 0) return;
+    if (event.type === "gesturestart") {
+      stopViewAnimation();
+      from = view.zoom;
+    } else zoomAt(from * event.scale, event.clientX, event.clientY);
+  };
+  shell.addEventListener("gesturestart", handle);
+  shell.addEventListener("gesturechange", handle);
+}
+
 export function zoomBy(factor) {
   const rect = shellRect();
   glideTo({ zoom: clamp(view.zoom * factor, MIN_ZOOM, MAX_ZOOM), cx: rect.width / 2, cy: rect.height / 2 });
@@ -382,10 +427,10 @@ export function fitRect(rect, padding = 80, maxZoom = 1.4, { animate = false } =
  * Bring a box in board coordinates into the clear part of the screen with the
  * smallest move that does it, zooming out only when it is too big to fit.
  */
-export function reveal({ x, y, w, h }) {
+export function reveal({ x, y, w, h }, { shrink = true } = {}) {
   const area = usableRect();
   const pad = Math.min(16, area.width / 16);
-  const zoom = Math.min(view.zoom, fitTarget({ x, y, r: x + w, b: y + h }, pad, MAX_ZOOM).zoom);
+  const zoom = shrink ? Math.min(view.zoom, fitTarget({ x, y, r: x + w, b: y + h }, pad, MAX_ZOOM).zoom) : view.zoom;
   const shift = (from, size, low, high) => Math.max(low + pad - from, Math.min(0, high - pad - from - size));
   // Zoom around the box itself, then slide it the rest of the way in.
   const left = view.x + (x + w / 2) * view.zoom - (w * zoom) / 2;
@@ -398,6 +443,15 @@ export function reveal({ x, y, w, h }) {
     y: y + h / 2 + (area.cy - top - dy - (h * zoom) / 2) / zoom,
   };
   glideTo({ zoom, centre }, 220);
+}
+
+/** Slide a box back into sight that something has just covered, a panel for example. The zoom stays. */
+export function uncover(box) {
+  const { width, height } = shellRect();
+  const left = view.x + box.x * view.zoom;
+  const top = view.y + box.y * view.zoom;
+  if (left > width || top > height || left + box.w * view.zoom < 0 || top + box.h * view.zoom < 0) return;
+  reveal(box, { shrink: false });
 }
 
 export function fitBoard({ animate = false } = {}) {

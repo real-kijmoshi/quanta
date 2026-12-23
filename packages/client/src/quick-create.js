@@ -13,7 +13,8 @@ import { glyph } from "./direct-icons.js";
 const KINDS = new Set(["note", "shape"]);
 const DIRECTIONS = ["up", "right", "down", "left"];
 const SIDE = { up: "t", right: "r", down: "b", left: "l" };
-const HANDLE_OFFSET = 16; // screen pixels between a card's edge and its handle
+// Screen pixels between a card's edge and its handle; fingers get larger ones.
+const HANDLE_OFFSET = globalThis.matchMedia?.("(pointer: coarse)").matches ? 32 : 16;
 
 let layer = null;
 let handles = null;

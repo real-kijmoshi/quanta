@@ -3,7 +3,7 @@
 import { $, el, emit, on, prefs, setPrefs, toast } from "./core.js";
 import { state } from "./doc.js";
 import { setMode } from "./canvas.js";
-import { inkSettings, isDrawing, setInk } from "./ink.js";
+import { fingersDraw, inkSettings, isDrawing, setInk } from "./ink.js";
 import { applyView, shellRect, view } from "./view.js";
 import { displayInk } from "./theme.js";
 import { nextWritingLine, writingCamera, writingOrigin } from "./writing-model.js";
@@ -74,7 +74,7 @@ function render() {
     margin.style.left = `${origin.x * view.zoom + view.x}px`;
   }
   toggle(zoomButton, Boolean(returnView));
-  toggle(fingerButton, !inkSettings.fingerDraws);
+  toggle(fingerButton, !fingersDraw());
   toggle(snapButton, inkSettings.snap);
   toggle(focusButton, document.body.classList.contains("writing-focus"));
   nextButton.disabled = !state.board;
@@ -101,7 +101,7 @@ export function mountWriting() {
     render();
   });
   nextButton = button("↵ Next line", "Return to the left margin on the next line (Alt+Enter)", nextLine);
-  fingerButton = button("Stylus only", "Toggle stylus-only writing: fingers pan instead of drawing", () => setInk({ fingerDraws: !inkSettings.fingerDraws }));
+  fingerButton = button("Stylus only", "Toggle stylus-only writing: fingers pan instead of drawing", () => setInk({ fingerDraws: !fingersDraw() }));
   snapButton = button("Shape hold", "Hold your pen still to straighten shapes", () => setInk({ snap: !inkSettings.snap }));
   focusButton = button("Focus", "Toggle a focused writing canvas", () => { document.body.classList.toggle("writing-focus"); render(); window.dispatchEvent(new Event("resize")); });
   const follow = el("input", { type: "checkbox", "aria-label": "Follow ink at the right edge" });

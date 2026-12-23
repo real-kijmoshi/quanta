@@ -5,7 +5,7 @@
 // Three canvases: highlighter ink (multiply-blended so text shows through, like
 // a real marker), pen ink, and a live layer painted on input for the stroke
 // being drawn, the lasso, and other people's in-progress strokes.
-import { $, app, el, emit, on, prefs, setPrefs, shortcut, uid } from "./core.js";
+import { $, app, el, emit, on, prefs, setPrefs, shortcut, toast, uid } from "./core.js";
 import { accent, displayInk, drawnTheme } from "./theme.js";
 import {
   addStroke,
@@ -50,13 +50,21 @@ const DEFAULTS = {
   eraserSize: 14,
   snap: true,
   stabilization: 0.35,
-  fingerDraws: false,
+  fingerDraws: true,
 };
 
-// Phones rarely have a stylus, so there a finger draws unless the person chose
-// otherwise; a stylus still turns finger drawing off once it is used.
-const phone = Boolean(globalThis.matchMedia?.("(pointer: coarse)").matches && globalThis.screen && Math.min(screen.width, screen.height) < 600);
-export const inkSettings = { ...DEFAULTS, fingerDraws: phone };
+// A finger draws until a stylus is used; from then on fingers move the board, so
+// a resting palm leaves no ink. An explicit choice in the pen options wins.
+let penSeen = false;
+export const fingersDraw = () => (inkSettings.fingerDrawsChosen ? Boolean(inkSettings.fingerDraws) : !penSeen);
+export function sawPen() {
+  if (penSeen) return;
+  penSeen = true;
+  if (inkSettings.fingerDrawsChosen || !globalThis.matchMedia?.("(any-pointer: coarse)").matches || prefs("penHintSeen", false)) return;
+  setPrefs("penHintSeen", true);
+  toast("Your stylus draws now, and fingers move the board. You can change this in the pen options.");
+}
+export const inkSettings = { ...DEFAULTS };
 let recentInks = [];
 export const recentInkKey = ({ tool, color, size, style }) =>
   [tool, color, size, tool === "pen" ? style : ""].join(":");
@@ -106,7 +114,7 @@ const peerInk = new Map(); // peerId -> { stroke, at }
 
 export function mountInk() {
   const saved = prefs("ink2", {}) ?? {};
-  Object.assign(inkSettings, saved, saved.fingerDrawsChosen ? {} : { fingerDraws: phone });
+  Object.assign(inkSettings, saved, saved.fingerDrawsChosen ? {} : { fingerDraws: true });
   const savedRecentInks = prefs("recent-ink", []);
   if (Array.isArray(savedRecentInks)) recentInks = savedRecentInks;
   layers.hl = $("#inkHighlight");

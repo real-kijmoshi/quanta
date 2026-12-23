@@ -69,6 +69,7 @@ export function mountToolbar() {
     if (item.dataset.more === "customize") emit("settings:open", "canvas");
     else buttons.get(item.dataset.more)?.click();
   });
+  popover.addEventListener("keydown", moveInPopover);
   bar.after(popover);
   bar.addEventListener("contextmenu", (event) => { event.preventDefault(); emit("settings:open", "canvas"); });
   document.addEventListener("pointerdown", (event) => { if (!popover.hidden && !event.target.closest("#toolsMore, #moreToolsBtn")) closePopover(); });
@@ -209,6 +210,17 @@ function togglePopover() {
   popover.style.left = `${left - shell.left}px`;
   popover.style.top = `${top - shell.top}px`;
   popover.querySelector("button")?.focus({ preventScroll: true });
+}
+
+// Two columns: up and down cross a row, left and right the next tool.
+function moveInPopover(event) {
+  const items = [...popover.querySelectorAll("button")];
+  const at = items.indexOf(document.activeElement);
+  const to = { ArrowDown: at + 2, ArrowUp: at - 2, ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: items.length - 1 }[event.key];
+  if (to === undefined) return;
+  event.preventDefault();
+  event.stopPropagation();
+  items[Math.max(0, Math.min(items.length - 1, to))].focus();
 }
 
 function closePopover() {

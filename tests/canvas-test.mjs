@@ -2,6 +2,7 @@
 // spacing, arranging, groups, connectors, shapes and text fitting. All of it is
 // pure code, so nothing here needs a browser.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { SpatialIndex, alignedGuides, bounds, gridStep, placeNeighbor, snapMove, snapPoint, snapResize, snapToGrid, spacingHints } from '../packages/client/src/geometry.js';
 import { align, closeOverGroups, distribute, groupIndex, matchSize, readingOrder, regroupCopies, tidy } from '../packages/client/src/arrange.js';
 import { bendFromPointer, branchSides, connectorGeometry, connectorSvg, headsOf, pickSides, rayEdgePoint, sidePoint, sideToward } from '../packages/client/src/connectors.js';
@@ -345,3 +346,18 @@ assert.equal(gridStep('unknown'), 24);
 }
 
 console.log('Canvas geometry passed: snapping, equal spacing, resize, arrange, tidy, groups, connectors, shapes and text fit.');
+
+{
+  // view.js needs a page, so the one pure rule in it is read from the source.
+  const source = readFileSync(new URL('../packages/client/src/view.js', import.meta.url), 'utf8');
+  const isWheelNotch = new Function(`${source.match(/export function isWheelNotch[\s\S]*?\n}/)[0].replace('export ', 'return ')}`)();
+  const wheel = (deltaX, deltaY, wheelDeltaY, deltaMode = 0) => ({ deltaX, deltaY, wheelDeltaY, deltaMode });
+  for (const [name, event] of Object.entries({
+    'Chrome on Windows': wheel(0, 100, -120), 'Chrome on Linux': wheel(0, 120, -120), 'two notches at once': wheel(0, -200, 240),
+    'a Mac mouse in Chrome': wheel(0, 4.000244140625, -120), 'Firefox counting lines': wheel(0, 3, 0, 1),
+  })) assert.equal(isWheelNotch(event), true, `${name} is a mouse wheel`);
+  for (const [name, event] of Object.entries({
+    'a slow swipe': wheel(0, 3, -9), 'a slanted swipe': wheel(12, 40, -120), 'a swipe of exactly 40 px': wheel(0, 40, -120),
+    'a fast swipe': wheel(0, 240, -720), 'a pinch': wheel(0, -2.5, 7), 'a sideways swipe': wheel(30, 0, 0),
+  })) assert.equal(isWheelNotch(event), false, `${name} is a trackpad`);
+}

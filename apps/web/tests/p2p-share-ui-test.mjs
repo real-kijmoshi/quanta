@@ -152,7 +152,7 @@ await step("share dialog: link, start, copy feedback, people and states", async 
   await dialog.waitFor();
   assert.equal(await dialog.locator("h2").textContent(), "Share “Physics revision”");
   assert.equal(await activeInside(page, "dialog.p2p-dialog"), true, "focus starts inside the dialog");
-  assert.equal(await page.locator(".p2p-dialog .share-link .solid-btn").isDisabled(), true, "Copy waits for the link");
+  assert.equal(await page.locator(".p2p-dialog .share-link .primary-btn").isDisabled(), true, "Copy waits for the link");
   await page.waitForFunction(() => document.querySelector(".p2p-dialog .share-link input").value.startsWith("https://"));
   const link = await page.inputValue(".p2p-dialog .share-link input");
   assert.match(link, /#p2p=secret1/);
@@ -238,7 +238,7 @@ await step("share dialog: a failed link says so", async () => {
   await page.click("#shareBtn");
   await page.waitForFunction(() => document.querySelector(".p2p-dialog .form-error")?.textContent);
   assert.equal(await page.locator(".p2p-dialog .form-error").first().textContent(), "The relay could not be reached.");
-  assert.equal(await page.locator(".p2p-dialog .share-link .solid-btn").first().isDisabled(), true);
+  assert.equal(await page.locator(".p2p-dialog .share-link .primary-btn").first().isDisabled(), true);
   assert.equal(await page.evaluate(() => fake.calls.includes("start")), false, "no link, no start");
   await page.context().close();
 });
@@ -359,7 +359,7 @@ await step("screenshots at 1280x800 and 390x844 in light and dark", async () => 
       await page.click(".p2p-advanced summary");
       await page.fill(".p2p-relay input", "ws://relay.example.com/signal");
       await page.press(".p2p-relay input", "Enter");
-      await page.click(".p2p-dialog .share-link .solid-btn");
+      await page.click(".p2p-dialog .share-link .primary-btn");
       await page.screenshot({ path: join(shots, `share-${tag}.png`), animations: "disabled" });
       await page.keyboard.press("Escape");
       await page.waitForSelector("dialog", { state: "detached" });

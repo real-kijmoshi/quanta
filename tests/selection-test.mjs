@@ -23,7 +23,7 @@ function fixture(pointerType, zoom = 1) {
     objectAt: point => Object.values(board.objects).find(o => point.x >= o.x && point.x <= o.x + o.w && point.y >= o.y && point.y <= o.y + o.h),
     strokeBounds, strokeHits, strokeInPolygon, pointInPolygon,
     isInkTool: mode => ['pen', 'highlighter', 'eraser', 'lasso'].includes(mode),
-    inkSettings: { fingerDraws: false }, drawingCursorSize: () => 10, inkCursor: () => 'crosshair',
+    inkSettings: {}, fingersDraw: () => false, sawPen() {}, drawingCursorSize: () => 10, inkCursor: () => 'crosshair',
     screenToWorld: (x, y) => ({ x: (x - view.x) / zoom, y: (y - view.y) / zoom }),
     groupClosure: (objectIds, strokeIds = []) => ({ objectIds: new Set(objectIds), strokeIds: new Set(strokeIds), groups: new Set() }),
     select(ids) { app.selection = new Set(ids); }, clearSelection() { app.selection.clear(); },

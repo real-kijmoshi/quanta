@@ -2,7 +2,7 @@
 // keyboard building, the Insert panel and one-click new
 // boards. Shared files only call mountLibrary() and
 // handleLibraryKeys(event).
-import { $, app, el, on, toast, uid } from "./core.js";
+import { $, app, el, emit, on, toast, uid } from "./core.js";
 import {
   addObject,
   beginGesture,
@@ -456,7 +456,8 @@ export function openInsertPanel() {
   }
   panel.hidden = false;
   panel.classList.add("open");
-  panel.querySelector(".insert-card")?.focus();
+  emit("panel:open", "insertPanel");
+  panel.querySelector(".insert-card")?.focus({ preventScroll: true });
 }
 
 export function closeInsertPanel() {

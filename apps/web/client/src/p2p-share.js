@@ -98,7 +98,7 @@ export function createStatusPill(controller, { onOpen = () => openP2PShareDialog
 function inviteRow(controller, { title }) {
   const field = el("input", { value: "", readonly: true, placeholder: "Creating link…", "aria-label": "Invite link", onclick: (event) => event.target.select() });
   const status = el("p", { class: "copy-status", role: "status" });
-  const copyButton = el("button", { class: "solid-btn", type: "button", text: "Copy link", disabled: true });
+  const copyButton = el("button", { class: "primary-btn", type: "button", text: "Copy link", disabled: true });
   const shareButton = globalThis.navigator?.share
     ? el("button", { class: "ghost-btn", type: "button", text: "Share…", disabled: true })
     : null;

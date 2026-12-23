@@ -1,7 +1,7 @@
 // One settings dialog for everything a person can change: who they are, how
 // the canvas and toolbar behave, the assistant, and the workspace itself.
 import { $, app, colorName, el, identity, on, PEER_COLORS, prefs, setIdentity, setPrefs, UNNAMED } from "./core.js";
-import { inkSettings, setInk } from "./ink.js";
+import { fingersDraw, inkSettings, setInk } from "./ink.js";
 import { toggleStickyTool } from "./canvas.js";
 import { snapPrefs } from "./guides.js";
 import { account, accountSection } from "./account.js";
@@ -123,7 +123,7 @@ function canvasSection() {
     el("p", { class: "settings-group", text: "Tools on the bar" }),
     toolEditor(),
     el("p", { class: "settings-group", text: "Pen" }),
-    row("Stylus only", "Fingers pan and only a stylus draws (palm rejection).", switchControl(!inkSettings.fingerDraws, (stylusOnly) => setInk({ fingerDraws: !stylusOnly }), "Stylus only")),
+    row("Stylus only", "Fingers pan and only a stylus draws (palm rejection).", switchControl(!fingersDraw(), (stylusOnly) => setInk({ fingerDraws: !stylusOnly }), "Stylus only")),
     row("Snap shapes", "Draw a shape and hold still to straighten it.", switchControl(inkSettings.snap, (snap) => setInk({ snap }), "Snap shapes")),
     row("Stabilize", "Smooths small hand tremors while you draw.", choice([["0", "Off"], ["0.35", "Light"], ["0.75", "Strong"]], String(inkSettings.stabilization || 0), (value) => setInk({ stabilization: Number(value) }), "Pen stabilization")),
   ];
