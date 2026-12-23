@@ -74,7 +74,7 @@ try {
     const objects = await import("/src/objects.js");
     objects.select([]);
     const stroke = (id, points) => ({ id, tool: "pen", color: "#1f2328", size: 3, style: "ballpoint", points: points.map(([x, y]) => [x, y, 0.5]) });
-    doc.addStrokes([stroke("w1", [[700, 120], [740, 160], [780, 120]]), stroke("w2", [[800, 120], [840, 160]])]);
+    doc.addStrokes([stroke("w1", [[300, 420], [340, 460], [380, 420]]), stroke("w2", [[400, 420], [440, 460]])]);
     ink.selectInk(["w1", "w2"]);
   });
   const lasso = (name) => page.locator("#lassoBar button.tb-smart", { hasText: name });
@@ -88,6 +88,11 @@ try {
   const worked = (await cards("math")).find((card) => card.text.includes("3x = 25 - 4"));
   assert.ok(worked, JSON.stringify(await cards("math")));
   assert.match(await page.locator("#toast").textContent(), /x = 7/);
+  // The handwriting stays selected, with its own bar only, so Plot works on it next without reading it again.
+  assert.equal(await page.locator("#objectToolbar:not([hidden]) button.tb-smart").count(), 0, "one bar, not two");
+  await lasso("Plot").click();
+  await page.waitForFunction(async () => (await import("/src/doc.js")).objectList().filter((o) => o.type === "plot").length === 1);
+  assert.equal(asked.length, 1, "the reading is remembered");
 
   // Ask opens the assistant with the selection in view; what was read and calculated goes with the question.
   answer = () => "Check the sign: 25 - 4 is 21, so x is 7.";

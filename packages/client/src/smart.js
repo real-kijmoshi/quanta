@@ -176,13 +176,17 @@ function place(type, text, selection, extra = {}) {
   const same = objectList().find((o) => o.type === type && o.props?.smart?.key === selection.key);
   if (same) {
     updateObject(same.id, { text, ...(extra.h ? { h: Math.max(same.h, extra.h) } : {}), props: { ...same.props, smart: { ...same.props.smart, ...extra.smart } } });
-    select([same.id]);
+    if (inkSelection()) select([]);
+    else select([same.id]);
     return same;
   }
   const w = extra.w ?? (type === "plot" ? 420 : 380);
   const h = extra.h ?? (type === "plot" ? 300 : Math.min(720, rowsOf(text) * 32 + 40));
   const at = freeSpot(selection.bounds, w, h, new Set(selection.cards.map((c) => c.id)));
-  return createObjectAt(type, { x: at.x + w / 2, y: at.y + h / 2 }, { x: at.x, y: at.y, w, h, text, edit: false, props: { smart: { key: selection.key, ...extra.smart } } });
+  const made = createObjectAt(type, { x: at.x + w / 2, y: at.y + h / 2 }, { x: at.x, y: at.y, w, h, text, edit: false, props: { smart: { key: selection.key, ...extra.smart } } });
+  // Handwriting stays selected, so Solve and then Plot work on the same ink without two bars on top of each other.
+  if (inkSelection()) select([]);
+  return made;
 }
 
 /** A card from an answer in the chat, next to what is selected, or in the middle of what is in view. */
