@@ -86,11 +86,21 @@ export function placeBar(bar, box, { fresh = false, skip = new Set(), gap = 14 }
     bar.style.maxWidth = room > 760 ? `${Math.min(720, free)}px` : "";
     Object.assign(bar, { _free: free, _w: bar.offsetWidth, _h: bar.offsetHeight });
   }
+  // Its content can wrap or change later; then it is placed again.
+  bar._again = () => placeBar(bar, box, { skip, gap });
+  if (!bar._watch && globalThis.ResizeObserver) {
+    bar._watch = new ResizeObserver(() => {
+      if (!bar.offsetWidth || (bar.offsetWidth === bar._w && bar.offsetHeight === bar._h)) return;
+      Object.assign(bar, { _w: bar.offsetWidth, _h: bar.offsetHeight });
+      bar._again();
+    });
+    bar._watch.observe(bar);
+  }
   const { _w: w, _h: h } = bar;
   const half = w / 2;
   const low = area.left - 16 + half;
   const high = area.right + 16 - half;
-  const x = low > high ? Math.max(half + 8, Math.min(area.cx, room - half - 8)) : Math.max(low, Math.min(box.left + box.width / 2, high));
+  const x = low > high ? Math.max(half + 8, Math.min(area.cx, high)) : Math.max(low, Math.min(box.left + box.width / 2, high));
   const above = box.top - gap - h;
   const below = box.top + box.height + gap;
   const fits = { above: above >= area.top - 4, below: below + h <= area.bottom + 4 };
@@ -249,14 +259,14 @@ export function zoomAt(nextZoom, clientX, clientY) {
 }
 
 /**
- * Whether a wheel event is a notch of a mouse wheel rather than fingers on a
- * trackpad. Browsers do not say; a notch is 120 units of the old wheelDelta, and
- * a trackpad reports exactly three times what it moved.
+ * Whether a scroll that begins with this event comes from a mouse wheel rather
+ * than fingers on a trackpad. Browsers do not say; a wheel turns in whole notches
+ * of 120 units of the old wheelDelta, and a swipe starts with a pixel or two.
  */
-export function isWheelNotch({ deltaMode, deltaX, deltaY, wheelDeltaY = 0 }) {
+export function isWheelNotch({ deltaMode, deltaX, wheelDeltaY = 0 }) {
   if (deltaMode === 1) return true;
   const units = Math.abs(wheelDeltaY);
-  return !deltaX && units >= 120 && units % 120 === 0 && Math.abs(units - 3 * Math.abs(deltaY)) > 0.5;
+  return !deltaX && units >= 120 && units % 120 === 0;
 }
 
 let wheelKind = "";

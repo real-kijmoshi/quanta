@@ -192,6 +192,7 @@ function resize() {
     canvas.style.width = `${width / dpr}px`;
     canvas.style.height = `${height / dpr}px`;
     canvas.style.left = canvas.style.top = `${-padding}px`;
+    canvas.style.transformOrigin = "0 0";
   }
   scheduleRedraw();
   scheduleLive();
@@ -230,26 +231,43 @@ function prepare(context, canvas, { camera = view, padding = 0 } = {}) {
 }
 
 // Retain completed ink pixels. Appending a stroke paints only that stroke;
-// deletion, replacement, zoom, and pans beyond the rendered margin replay ink.
+// deletion, replacement, and pans beyond the rendered margin replay ink. While
+// the zoom is changing the finished picture is scaled; it is drawn again, sharp,
+// once the zoom rests or has changed by about half.
 let baseKey = null;
+const ZOOM_REST = 120; // milliseconds
 let baseView = null;
+let sharpen = false;
+let sharpenTimer = 0;
 let baseDirty = true;
 let painted = new Map();
 let visibleHighlights = 0;
 
 function redrawBase() {
   if (!state.board || !ctx.pen) return;
-  const key = `${state.board.id}:${view.zoom}:${inkDpr()}:${drawnTheme()}`;
-  const reuse = key === baseKey && baseView &&
-    Math.abs(view.x - baseView.x) <= BASE_PADDING && Math.abs(view.y - baseView.y) <= BASE_PADDING;
+  const key = `${state.board.id}:${inkDpr()}:${drawnTheme()}`;
+  const rect = shellRect();
+  const same = key === baseKey && baseView;
+  let scale = same ? view.zoom / baseView.zoom : 1;
+  // Where the drawn picture lands on screen, and whether it still fills it.
+  const shift = (now, before) => BASE_PADDING + now - (BASE_PADDING + before) * scale;
+  const fills = (by, size) => by <= BASE_PADDING && by - BASE_PADDING + (size + BASE_PADDING * 2) * scale >= size;
+  const reuse = same && (scale === 1 || (!sharpen && scale > 0.65 && scale < 1.55)) &&
+    fills(shift(view.x, baseView.x), rect.width) && fills(shift(view.y, baseView.y), rect.height);
   const camera = reuse ? baseView : { ...view };
-  const transform = `translate(${view.x - camera.x}px, ${view.y - camera.y}px)`;
+  if (!reuse) scale = 1;
+  const transform = `translate(${shift(view.x, camera.x)}px, ${shift(view.y, camera.y)}px)${scale === 1 ? "" : ` scale(${scale})`}`;
   layers.hl.style.transform = layers.pen.style.transform = transform;
+  clearTimeout(sharpenTimer);
+  if (scale !== 1) sharpenTimer = setTimeout(() => {
+    sharpen = true;
+    redrawBase();
+    sharpen = false;
+  }, ZOOM_REST);
   // No document changes: even scanning every stroke is unnecessary on a pan.
   if (reuse && !baseDirty) return;
   const strokes = strokeList();
   const visible = new Map();
-  const rect = shellRect();
   const viewport = {
     x: (-camera.x - BASE_PADDING) / camera.zoom,
     y: (-camera.y - BASE_PADDING) / camera.zoom,
