@@ -1,38 +1,39 @@
-/* The look of the self-hosted app: flat paper panels with a hairline edge, ink
-   buttons, one accent, and calm motion. Loaded last; it restyles surfaces the
+/* The look of the self-hosted app: docked white panels with a hairline edge, one
+   accent for action and selection, and calm motion. Loaded last; it restyles surfaces the
    other sheets lay out and keeps their sizes and positions. */
 
 :root {
-  --note-lift: 0 1px 2px rgba(24, 26, 23, .1), 0 2px 6px rgba(24, 26, 23, .06);
-  --note-lift-hi: 0 1px 2px rgba(24, 26, 23, .1), 0 8px 18px rgba(24, 26, 23, .12);
+  --note-lift: 0 1px 2px rgba(16, 18, 24, .1), 0 2px 6px rgba(16, 18, 24, .06);
+  --note-lift-hi: 0 1px 2px rgba(16, 18, 24, .1), 0 8px 18px rgba(16, 18, 24, .12);
 }
 :root[data-theme="studio"] {
   --note-lift: 0 1px 2px rgba(0, 0, 0, .4), 0 3px 8px rgba(0, 0, 0, .25);
   --note-lift-hi: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 22px rgba(0, 0, 0, .4);
 }
 
-body { font-feature-settings: "ss01", "cv11"; letter-spacing: -.005em; }
+body { letter-spacing: -.005em; }
 
 /* ------------------------------------------------------------------ buttons */
 
-.share-btn { height: 38px; padding: 0 18px; border-radius: var(--radius); font-size: var(--text-md); }
+.share-btn { height: 34px; padding: 0 16px; }
 
 /* ------------------------------------------------------------------ top bar */
 
-.top-left, .top-right { padding: 4px 6px; gap: 6px; }
-.board-name { font-weight: 750; letter-spacing: -.015em; }
+.board-name { font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.people-group { margin-right: 6px; }
+.island-actions { padding-right: 8px; margin-right: 6px; border-right: 1px solid var(--line); }
 .board-folder-location { font-weight: 600; }
 .board-folder-location::after { content: "/"; margin-left: 8px; color: var(--line-strong); }
 .peer-chip, .me-chip { box-shadow: 0 0 0 2px var(--float); border: 0; }
 
 /* ----------------------------------------------------------------- tool dock */
 
-.toolbar { padding: 6px; gap: 3px; }
-.tool { width: 42px; height: 42px; border-radius: var(--radius-sm); }
-.tool svg { width: 21px; height: 21px; stroke-width: 1.8; }
-.tool-sep { height: 26px; margin: 0 5px; }
-.history-bar, .zoom-bar { padding: 5px; }
-.history-bar button, .zoom-bar button { min-width: 36px; height: 36px; font-size: var(--text-sm); }
+.toolbar { padding: 5px; gap: 2px; }
+.tool { width: 38px; height: 38px; border-radius: var(--radius); }
+.tool svg { width: 20px; height: 20px; stroke-width: 1.6; }
+.tool-sep { height: 22px; margin: 0 5px; }
+.history-bar, .zoom-bar { padding: 5px; gap: 1px; }
+.history-bar button, .zoom-bar button { min-width: 34px; height: 34px; font-size: var(--text-xs); font-weight: 600; }
 .obj-toolbar { padding: 6px; gap: 5px; border-radius: var(--radius-lg); }
 .tb-btn { height: 30px; }
 .swatch { width: 22px; height: 22px; border-width: 1px; border-color: color-mix(in srgb, var(--ink) 28%, transparent); }
@@ -48,7 +49,7 @@ body { font-feature-settings: "ss01", "cv11"; letter-spacing: -.005em; }
 .obj-note[data-color="plain"] { color: var(--ink); }
 .obj-note .rich, .obj-note textarea { font-weight: 600; letter-spacing: -.01em; line-height: 1.45; }
 .obj-note.selected, .obj-note.editing { box-shadow: var(--note-lift-hi); }
-.canvas-shell.carrying .obj-note { box-shadow: 0 1px 3px rgba(24, 26, 23, .18); }
+.canvas-shell.carrying .obj-note { box-shadow: 0 1px 3px rgba(16, 18, 24, .18); }
 .obj-note.editing { box-shadow: 0 0 0 2px var(--blue), var(--note-lift-hi); }
 .obj-note textarea::placeholder { color: color-mix(in srgb, var(--note-ink) 35%, transparent); }
 
@@ -61,17 +62,17 @@ body { font-feature-settings: "ss01", "cv11"; letter-spacing: -.005em; }
 
 /* ------------------------------------------------------------- boards panel */
 
-.side-title { font-size: 18px; font-weight: 750; letter-spacing: -.02em; }
-.side-actions .primary-btn { min-height: 40px; font-size: var(--text-md); }
-.side-search input { min-height: 40px; }
+.side-title { font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+.side-actions .primary-btn, .side-search input { min-height: 36px; }
 .side-search input:focus { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); outline: 0; }
 .nav-item { min-height: 30px; }
 .board-item.active .row-name { font-weight: 700; }
 
 /* ---------------------------------------------------------- panels, dialogs */
 
-.panel header { border-bottom-color: var(--line-soft); padding-top: 14px; padding-bottom: 14px; }
-.panel h2, .sheet-box h2, dialog h2 { letter-spacing: -.015em; font-weight: 750; }
+.panel header { border-bottom-color: var(--line-soft); padding-top: 10px; padding-bottom: 10px; }
+.panel h2 { font-size: 15px; }
+.panel h2, .sheet-box h2, dialog h2 { letter-spacing: -.01em; font-weight: 700; }
 .sheet-box, dialog.sheet, dialog.palette, .settings-dialog {
   box-shadow: 0 1px 2px rgba(0, 0, 0, .1), 0 18px 48px rgba(0, 0, 0, .18);
 }
@@ -168,12 +169,12 @@ dialog[open] { animation: look-pop .26s cubic-bezier(.2, .9, .25, 1); }
 .canvas-shell[data-mode]:not([data-mode="select"]) .empty-board,
 body.read-only .empty-board { display: none; }
 .empty-board { width: min(510px, calc(100% - 32px - var(--boards-space))); top: 46%; }
-.empty-board h2 { font-size: clamp(23px, 3vw, 32px); line-height: 1.15; font-weight: 750; letter-spacing: -.03em; }
+.empty-board h2 { font-size: clamp(22px, 2.4vw, 28px); line-height: 1.2; font-weight: 700; letter-spacing: -.02em; }
 .empty-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 24px auto 16px; }
 .empty-actions button {
   display: flex; align-items: center; gap: 10px; padding: 14px 12px;
   color: var(--ink); background: var(--float); border: 1px solid var(--line);
-  border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); font-size: 14px; font-weight: 700;
+  border-radius: var(--radius); font-size: 14px; font-weight: 600;
 }
 .empty-actions button:hover, .empty-actions button:focus-visible { border-color: var(--line-strong); background: var(--hover); }
 .empty-actions svg {

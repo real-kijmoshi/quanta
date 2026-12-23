@@ -6,7 +6,7 @@
 .notes-mode .canvas-grid { opacity: .2; }
 .notes-mode .topbar { background: var(--chrome); }
 .notes-mode .notes-ribbon { display: flex; align-items: center; flex: 0 0 auto; gap: 5px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface); overflow-x: auto; scrollbar-width: thin; white-space: nowrap; }
-.notes-wordmark { font-size: var(--text-lg); font-weight: 800; letter-spacing: -.6px; color: var(--ink); }
+.notes-wordmark { font-size: var(--text-lg); font-weight: 700; letter-spacing: -.6px; color: var(--ink); }
 .notes-ribbon > .notes-beta { margin-right: 12px; }
 .notes-ribbon button { min-height: 36px; padding: 7px 10px; border-radius: 7px; font-size: var(--text-xs); font-weight: 600; white-space: nowrap; }
 .notes-ribbon button:hover, .notes-ribbon button[aria-pressed="true"] { background: var(--blue-wash); color: var(--blue-dark); }
@@ -60,7 +60,7 @@
 .notes-library-item:hover, .notes-library-item.active { background: var(--hover); border-color: var(--blue); }
 .notes-library-item strong, .notes-library-item small { display: block; }
 .notes-library-item small { font-size: var(--text-xs); margin-top: 4px; color: var(--muted); }
-.notes-cover { width: 35px; height: 46px; border-radius: 3px 6px 6px 3px; background: var(--solid); border-left: 5px solid var(--blue); display: grid; place-items: center; color: var(--on-solid); font-weight: 700; flex: 0 0 auto; }
+.notes-cover { width: 35px; height: 46px; border-radius: 3px 6px 6px 3px; background: var(--solid); border-left: 5px solid var(--blue); display: grid; place-items: center; color: var(--on-solid); font-weight: 600; flex: 0 0 auto; }
 .notes-flashcard { padding: 32px 20px; margin: 16px 0; border: 1px solid var(--line); border-radius: 16px; text-align: center; min-height: 180px; font-size: var(--text-lg); background: var(--chrome); white-space: pre-wrap; overflow-wrap: anywhere; }
 .notes-flashcard hr { margin: 20px 0; border: 0; border-top: 1px solid var(--line); }
 .notes-flashcard p { font-size: var(--text-lg); }
@@ -108,7 +108,7 @@
 /* Writing aids belong to every canvas, independently of the notebook editor. */
 .writing-desk { display: flex; align-items: center; gap: 7px; padding: 9px 14px; background: var(--paper, var(--surface)); border-bottom: 1px solid var(--line); overflow-x: auto; flex: 0 0 auto; white-space: nowrap; scrollbar-width: thin; }
 .writing-desk[hidden], .writing-guides[hidden] { display: none; }
-.writing-label { font-size: var(--text-xs); font-weight: 700; color: var(--muted); margin-right: 6px; }
+.writing-label { font-size: var(--text-xs); font-weight: 600; color: var(--muted); margin-right: 6px; }
 .writing-desk button, .writing-desk select { font: inherit; font-size: var(--text-xs); min-height: 36px; padding: 7px 10px; border-radius: 7px; flex: 0 0 auto; }
 .writing-desk button:hover, .writing-desk button[aria-pressed="true"] { background: var(--blue-wash); color: var(--blue-dark); }
 .writing-desk select { color: var(--ink); background: transparent; border: 1px solid var(--line); }

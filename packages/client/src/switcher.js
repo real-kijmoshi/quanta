@@ -270,12 +270,12 @@ function drawBoard(ctx, doc, width, height, ratio, camera = null, skip = null) {
     ctx.beginPath();
     ctx.roundRect(o.x, o.y, o.w, o.h, radius);
     ctx.fillStyle = o.type === "note" ? token(`--note-${o.props?.color ?? "yellow"}`) || token("--white")
-      : o.type === "portal" ? "#252824"
+      : o.type === "portal" ? "#16181d"
       : o.type === "frame" && !o.props?.page ? token("--shape-fill")
       : token("--white");
     ctx.fill();
     ctx.lineWidth = px;
-    ctx.strokeStyle = token(o.type === "portal" ? "--brand-citron" : "--line");
+    ctx.strokeStyle = token(o.type === "portal" ? "--blue" : "--line");
     ctx.stroke();
     const font = 15;
     if (o.text && font * scale >= 3.5 && !["frame", "image"].includes(o.type)) {

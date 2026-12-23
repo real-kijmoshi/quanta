@@ -5,8 +5,8 @@
   }
 
   :root:not([data-theme="studio"]) .canvas-shell:focus-visible {
-    outline: 2px solid var(--blue);
-    outline-offset: -2px;
+    outline: 1px solid var(--line-strong);
+    outline-offset: -1px;
   }
 
   :root:not([data-theme="studio"]) .notes-mode .canvas-shell {
