@@ -12,6 +12,8 @@
 }
 
 @media (max-width: 1100px) {
+  /* The panel covers the board here; half a start screen beside it reads as broken. */
+  body:has(.panel:not([hidden])) .empty-board { display: none; }
   .app, .app.sidebar-hidden { grid-template-columns: minmax(0, 1fr); }
   .sidebar { position: fixed; inset: 0 auto 0 0; width: min(var(--sidebar-width), 86vw); z-index: 50; box-shadow: var(--shadow-lg); transition: transform .18s ease; }
   /* Visibility waits only on the way out, so the opened drawer can take focus. */
@@ -135,7 +137,7 @@
   .zoom-bar button { min-width: 44px; height: 44px; }
   .zoom-bar #zoomOut, .zoom-bar #zoomIn, .zoom-bar .tool-sep, .help-hint { display: none; }
 
-  .toast { bottom: calc(var(--m-above-dock) + 56px); }
+  .toast { bottom: calc(var(--m-above-dock) + 124px); }
   .follow-banner { top: 10px; max-width: calc(100% - 24px); }
   .empty-board { top: 36%; }
 

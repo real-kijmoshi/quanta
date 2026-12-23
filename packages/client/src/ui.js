@@ -15,6 +15,7 @@ import {
   localizeShortcuts,
   on,
   PEER_COLORS,
+  peerInk,
   peerStyle,
   prefs,
   relativeTime,
@@ -399,6 +400,7 @@ function renderFollow() {
   banner.hidden = !peer;
   if (peer) {
     banner.style.setProperty("--peer", peer.color);
+    banner.style.setProperty("--peer-ink", peerInk(peer.color));
     banner.replaceChildren(el("span", { text: `Following ${peer.name}` }), el("button", { text: "Stop", onclick: () => toggleFollow(peer.id) }));
   }
   $("#canvasShell").classList.toggle("following", Boolean(peer));
@@ -429,7 +431,10 @@ function renderCursors() {
       layer.append(node);
     }
     if (node._name !== peer.name) node.lastChild.textContent = node._name = peer.name;
-    if (node._color !== peer.color) node.style.setProperty("--peer", (node._color = peer.color));
+    if (node._color !== peer.color) {
+      node.style.setProperty("--peer", (node._color = peer.color));
+      node.style.setProperty("--peer-ink", peerInk(peer.color));
+    }
     node.style.transform = `translate(${peer.x * view.zoom + view.x}px, ${peer.y * view.zoom + view.y}px)`;
   }
   for (const [id, node] of cursorNodes) {
@@ -1064,7 +1069,7 @@ const COMMANDS = [
   { id: "assistant", icon: "sparkle", title: "Open assistant", keys: "⇧ A", run: () => openPanel("aiPanel") },
   { id: "star-board", icon: "star", title: "Star or unstar this board", run: () => toggleStar(state.board.id) },
   { id: "print", icon: "print", title: "Print / save as PDF", keys: shortcut("Ctrl P"), run: () => printFrames() },
-  { id: "python-card", icon: "code", title: "Add a Python card", run: () => createObjectAt("code", viewCenter(), { lang: "python", text: "# Python — Ctrl+Enter to run\nimport math\nmath.sqrt(2)" }) },
+  { id: "python-card", icon: "code", title: "Add a Python card", run: () => createObjectAt("code", viewCenter(), { lang: "python", text: "# Press Run to try it\nimport math\nmath.sqrt(2)" }) },
   { id: "js-card", icon: "code", title: "Add a JavaScript card", run: () => createObjectAt("code", viewCenter(), { lang: "javascript" }) },
   {
     id: "run-selected",
