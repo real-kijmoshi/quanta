@@ -1,6 +1,8 @@
 /* Responsive layout for tablets and phones (see the breakpoints in tokens.css). */
 
 @media (max-width: 1100px) {
+  /* The panel covers the board here; half a start screen beside it reads as broken. */
+  body:has(.panel:not([hidden])) .empty-board { display: none; }
   .board-folder-location { display: none; }
   .peer-stack { display: none; }
   .account-art { padding: var(--space-5); }

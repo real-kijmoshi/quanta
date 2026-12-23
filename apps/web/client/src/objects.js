@@ -931,7 +931,7 @@ const WINDOW_SIZE = { w: 380, h: 250 };
 const RING_SIZE = { w: 180, h: 180 };
 
 const SEED_TEXT = {
-  code: "// Ctrl+Enter to run\nconsole.log('hello');",
+  code: "// Press Run to try it\nconsole.log('hello');",
   math: "x = 2\ny = x^3 + 1",
   plot: "a = 1\nf(x) = sin(a x)\nx: -2pi..2pi",
 };

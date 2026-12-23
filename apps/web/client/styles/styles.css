@@ -385,7 +385,7 @@ body.compact-tools .toolbar .tool { width: 40px; height: 40px; }
 .canvas-shell { --dock-h: 62px; }
 .canvas-shell.bars-stacked .zoom-bar, .canvas-shell.bars-stacked .help-hint { bottom: calc(var(--dock-h) + 24px); }
 
-.ink-bar { bottom: calc(var(--dock-h) + 24px); left: 50%; transform: translateX(-50%); gap: var(--space-2); max-width: calc(100% - 32px); padding: var(--space-2) var(--space-3); overflow-x: auto; scrollbar-width: none; }
+.ink-bar { bottom: calc(var(--dock-h) + 24px); left: 50%; width: max-content; transform: translateX(-50%); gap: var(--space-2); max-width: calc(100% - 32px); padding: var(--space-2) var(--space-3); overflow-x: auto; scrollbar-width: none; }
 .canvas-shell.bars-stacked .ink-bar { bottom: calc(var(--dock-h) + 76px); }
 .ink-bar::-webkit-scrollbar { display: none; }
 .ink-bar .tool-sep { height: 22px; margin: 0 2px; }

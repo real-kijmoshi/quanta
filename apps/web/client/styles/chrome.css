@@ -298,6 +298,8 @@ dialog.palette { width: min(620px, calc(100vw - 32px)); max-width: none; max-hei
 .toast::before { content: ""; width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: currentColor; opacity: .55; }
 [data-theme="studio"] .toast:not(.bad) { background: var(--white); border-color: var(--line-strong); }
 .toast:empty { visibility: hidden; }
+/* Clear of the zoom bar when it sits above the tools. */
+@media (min-width: 761px) { body:has(.canvas-shell.bars-stacked) .toast { bottom: calc(var(--dock-h) + 80px); } }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.warn::before { background: var(--amber); border-radius: 2px; }
 .toast.bad { background: var(--red); color: var(--on-red); }
