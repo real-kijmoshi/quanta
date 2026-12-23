@@ -269,14 +269,29 @@ export function isWheelNotch({ deltaMode, deltaX, wheelDeltaY = 0 }) {
   return !deltaX && units >= 120 && units % 120 === 0;
 }
 
+/** How long after its first event a scroll can still turn out to be a swipe. */
+const WHEEL_DOUBT = 100;
+
 let wheelKind = "";
 let wheelAt = -Infinity;
+let wheelStart = null; // the camera before a wheel turn, and how far it has scrolled since
 
 /** Fingers on a trackpad move the board and pinch to zoom; a mouse wheel zooms. */
 export function wheelView(event) {
   // One swipe stays what it began as, whatever its later events look like.
-  if (event.timeStamp - wheelAt > 250) wheelKind = isWheelNotch(event) ? "mouse" : "trackpad";
+  if (event.timeStamp - wheelAt > 250) {
+    wheelKind = isWheelNotch(event) ? "mouse" : "trackpad";
+    wheelStart = { at: event.timeStamp, x: view.x, y: view.y, zoom: view.zoom, scrolled: 0 };
+  } else if (wheelKind === "mouse" && !event.shiftKey && event.timeStamp - wheelStart.at < WHEEL_DOUBT && !isWheelNotch(event)) {
+    // A swipe that happened to start on a whole notch: undo the zoom and pan instead.
+    wheelKind = "trackpad";
+    stopViewAnimation();
+    view.x = wheelStart.x;
+    view.y = wheelStart.y - wheelStart.scrolled;
+    view.zoom = wheelStart.zoom;
+  }
   wheelAt = event.timeStamp;
+  wheelStart.scrolled += event.deltaY;
   if (wheelKind === "mouse") return smoothZoom(Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0025)), event.clientX, event.clientY);
   stopViewAnimation();
   // A pinch arrives as a wheel with Ctrl held, in small steps.
