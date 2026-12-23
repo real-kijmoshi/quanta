@@ -896,9 +896,11 @@ impl App {
         let config = self.config();
         let switch = |key: &str| if config.get(key).and_then(Value::as_bool).unwrap_or(true) { pen.green("on") } else { pen.gray("off") };
         let port = config.get("port").map_or(crate::config::DEFAULT_PORT.to_string(), |port| port.to_string().trim_matches('"').to_string());
+        // --port wins until the dashboard closes; the row edits the saved port.
+        let started_with = self.options.port.as_ref().map(|port| format!("saved for later; --port {port} applies now"));
         let (port, port_note) = match &self.port_edit {
             Some(edit) => (format!("{edit}{}", pen.citron("▏")), "type a port, enter saves, esc cancels"),
-            None => (port, "used on the next start"),
+            None => (port, started_with.as_deref().unwrap_or("used on the next start")),
         };
         let rows = [
             ("Start mode", pen.chip(config.get("mode").and_then(Value::as_str).unwrap_or("local")), "what plain quanta starts"),
