@@ -970,6 +970,15 @@ const flyout = (name, button, panel) => {
   return wrap;
 };
 
+// smart.js says what a selected card can be asked to do; it registers here to avoid an import cycle.
+let cardOffers = () => null;
+export function setCardOffers(fn) {
+  cardOffers = fn;
+  toolbarKey = "";
+}
+
+const smartButtons = (offered) => offered && el("div", { class: "tb-group" }, offered.map(([value, label, title]) => el("button", { class: "tb-btn tb-smart", dataset: { act: "smart", value }, type: "button", title, text: label })));
+
 function toolbarContent(items) {
   const parts = [];
   const types = new Set(items.map((o) => o.type));
@@ -1035,6 +1044,8 @@ function toolbarContent(items) {
     ]));
     parts.push(group([btn("portal-go", "Enter →", "Go through the portal")]));
   }
+  const offered = smartButtons(cardOffers(items));
+  if (offered) parts.push(offered);
   if (items.length === 1 && ["note", "text", "math", "plot", "code", "shape"].includes(items[0].type)) {
     parts.push(group([btn("edit", "Edit", "Edit (Enter)")]));
   }
@@ -1100,7 +1111,7 @@ export function updateSelectionUI() {
   frame.style.width = `${width}px`;
   frame.style.height = `${height}px`;
 
-  const key = JSON.stringify(items.map((o) => [o.id, o.type, o.props?.kind, o.props?.lang, o.props?.paper, o.props?.head, o.props?.dash, o.props?.locked, o.props?.route, o.props?.startHead, o.props?.endHead, o.props?.width, o.props?.fill, o.props?.stroke, o.props?.group]));
+  const key = JSON.stringify([cardOffers(items)?.map((offer) => offer[0]), ...items.map((o) => [o.id, o.type, o.props?.kind, o.props?.lang, o.props?.paper, o.props?.head, o.props?.dash, o.props?.locked, o.props?.route, o.props?.startHead, o.props?.endHead, o.props?.width, o.props?.fill, o.props?.stroke, o.props?.group])]);
   if (key !== toolbarKey) {
     toolbar.replaceChildren(...toolbarContent(items));
     toolbarKey = key;

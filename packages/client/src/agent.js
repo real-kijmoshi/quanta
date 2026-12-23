@@ -6,6 +6,10 @@ import { addObject, adoptStep, health, object, objectList, state, strokeList, un
 import { createObjectAt, select, selectionBounds } from "./objects.js";
 import { inkSelection } from "./ink.js";
 import { evaluateCard, formatNumber } from "./math.js";
+import { buildPlot, renderPlot } from "./plot.js";
+import { parseReading } from "./solve.js";
+import { connectAssistant, currentWork, putOnBoard } from "./smart.js";
+import { openPanel } from "./ui.js";
 import { renderRich } from "./rich.js";
 import { boxesTouch } from "./stroke.js";
 import { boardPicture } from "./picture.js";
@@ -24,6 +28,7 @@ const SUGGESTIONS = {
     ["Give me a hint", "Give me a hint for the next step, without the answer."],
     ["Check my work", "Check my work line by line. Tell me where the first mistake is, if there is one."],
     ["Explain this", "Explain this in simple words, with one small example."],
+    ["Show a graph", "Draw a graph that helps me see this."],
     ["Practice problem", "Give me one practice problem like this, without the answer. Wait for my attempt before giving feedback."],
   ],
   do: [
@@ -94,11 +99,20 @@ export async function mountAgent() {
   });
   for (const event of ["selection", "ink:selection"]) on(event, renderScope);
   on("katex:ready", () => {
-    for (const node of document.querySelectorAll("#aiChat .ai-text")) node.innerHTML = rich(node.source ?? "");
+    for (const node of document.querySelectorAll("#aiChat .ai-text")) renderAnswer(node, node.source ?? "");
   });
 
   exposeConsoleApi();
   renderMode();
+  connectAssistant({
+    ready: () => Boolean(currentProvider()?.available),
+    read: readHandwriting,
+    ask: askFromBoard,
+    needSetup: () => {
+      openPanel("aiPanel");
+      $("#aiSettings").open = true;
+    },
+  });
   on("board:opened", openChat);
   if (state.board) openChat();
 }
@@ -253,6 +267,56 @@ function userBubble(text) {
 /** Models also write formulas as \( … \) and \[ … \]. */
 const rich = (text) => renderRich(text.replace(/\\\[([\s\S]+?)\\\]/g, (_, tex) => `$$${tex.trim()}$$`).replace(/\\\((.+?)\\\)/g, (_, tex) => `$${tex.trim()}$`));
 
+// A fenced block marked plot is drawn, and one marked math is calculated, right in the answer.
+// Either can be put on the board with one click. The numbers come from the same engine as the
+// cards, so a student sees a calculator's result next to what the model says.
+const LIVE = /```(plot|math)[ \t]*\n([\s\S]*?)```/g;
+const liveCache = new Map();
+
+function liveBlock(kind, code) {
+  const key = `${kind}\n${code}`;
+  if (liveCache.has(key)) return liveCache.get(key);
+  const add = el("button", { class: "mini", type: "button", text: "Add to board", title: kind === "plot" ? "Put this graph on the board as a plot card" : "Put this on the board as a math card", onclick: () => {
+    const card = putOnBoard(kind, code);
+    if (card) toast(kind === "plot" ? "Graph added to the board" : "Calculation added to the board");
+  } });
+  let content;
+  if (kind === "plot") {
+    const model = buildPlot(code);
+    const drawn = renderPlot(model, 340, 210);
+    content = drawn.errors.length && !model.curves.length
+      ? el("pre", { text: code })
+      : el("div", { class: "ai-plot", html: drawn.svg, role: "img", "aria-label": `Graph of ${model.curves.map((c) => c.label).filter(Boolean).join(", ") || "the function"}` });
+  } else {
+    const rows = evaluateCard(code).filter((line) => line.kind !== "blank");
+    content = el("div", { class: "ai-calc", role: "group", "aria-label": "Calculated" }, rows.map((line) => {
+      if (line.kind === "comment") return el("div", { class: "ai-calc-row note", text: line.comment });
+      if (line.kind === "error") return el("div", { class: "ai-calc-row bad", title: line.error }, [el("code", { text: line.text.trim() }), el("span", { text: line.error })]);
+      if (line.kind === "function") return el("div", { class: "ai-calc-row" }, [el("code", { text: line.text.trim() })]);
+      return el("div", { class: "ai-calc-row" }, [el("code", { text: line.text.trim() }), el("strong", { text: `= ${formatNumber(line.value)}` })]);
+    }));
+  }
+  const node = el("figure", { class: `ai-live ${kind}` }, [content, el("figcaption", {}, [el("span", { text: kind === "plot" ? "Graph" : "Calculated" }), add])]);
+  liveCache.set(key, node);
+  if (liveCache.size > 60) liveCache.delete(liveCache.keys().next().value);
+  return node;
+}
+
+function renderAnswer(body, source) {
+  const parts = [];
+  let last = 0;
+  for (const match of source.matchAll(LIVE)) {
+    parts.push({ text: source.slice(last, match.index) }, { kind: match[1], code: match[2].trim() });
+    last = match.index + match[0].length;
+  }
+  parts.push({ text: source.slice(last) });
+  body.replaceChildren(...parts.flatMap((part) => {
+    if (part.kind) return part.code ? [liveBlock(part.kind, part.code)] : [];
+    if (!part.text.trim()) return [];
+    return [el("div", { class: "ai-prose", html: rich(part.text) })];
+  }));
+}
+
 function replyBubble(join = null) {
   const body = el("div", { class: "ai-text" });
   const wait = el("p", { class: "ai-wait", text: "…" });
@@ -263,7 +327,7 @@ function replyBubble(join = null) {
   let frame = 0;
   const draw = () => {
     frame = 0;
-    body.innerHTML = rich(body.source ?? "");
+    renderAnswer(body, body.source ?? "");
     scrollDown();
   };
   const act = (text, title, run) => el("button", { class: "mini", type: "button", text, title, onclick: run });
@@ -337,7 +401,10 @@ async function look() {
   // With some room around a selection: people write next to what they select.
   const around = focus && { x: focus.x - 160, y: focus.y - 160, r: focus.r + 160, b: focus.b + 160 };
   try { picture = await boardPicture(around ?? area); } catch { /* the text of the board is still there */ }
-  return { teach: mode === "teach", selection: ids, focus: asRect(focus), view: asRect(area), results: mathResults(ids), picture };
+  const work = currentWork();
+  // What was read from the handwriting and worked out by the calculator, so the answer builds on it.
+  const reading = work?.text ? { text: work.text.slice(0, 2000), answers: (work.answers ?? []).slice(0, 12) } : undefined;
+  return { teach: mode === "teach", selection: ids, focus: asRect(focus), view: asRect(area), results: mathResults(ids), reading, picture };
 }
 
 function renderScope() {
@@ -513,6 +580,62 @@ async function ask() {
     }
     renderAiState();
   }
+}
+
+// ------------------------------------------------------- reading, and asking from the board
+
+/** The assistant reads handwriting from a picture, as lines of plain maths. Nothing is changed. */
+async function readHandwriting(picture) {
+  const provider = currentProvider();
+  if (!provider?.available || !state.board) throw new Error("Connect an assistant first");
+  const body = { boardId: state.board.id, messages: [{ role: "user", content: "Read the handwriting in the picture." }], provider: selectedProvider, model: $("#aiModel").value.trim(), look: { read: true, picture } };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 90_000);
+  let text = "";
+  try {
+    const response = await fetch("/api/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: controller.signal });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? `The server answered ${response.status}`);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const rows = buffer.split("\n");
+      buffer = rows.pop() ?? "";
+      for (const row of rows) {
+        let payload;
+        try { payload = JSON.parse(row); } catch { continue; }
+        if (payload.type === "text") text += payload.text;
+        else if (payload.type === "error") throw new Error(payload.error);
+      }
+    }
+  } catch (error) {
+    throw new Error(error.name === "AbortError" ? "Reading took too long. Try again with less selected." : error.message);
+  } finally {
+    clearTimeout(timer);
+  }
+  return parseReading(text);
+}
+
+/** Open the panel with a question about the selection, and send it when it is ready to go. */
+async function askFromBoard({ prompt = "", send: sendNow = false, mode: wanted } = {}) {
+  openPanel("aiPanel");
+  if (!currentProvider()?.available) {
+    $("#aiSettings").open = true;
+    return toast("Connect an assistant first", "bad");
+  }
+  if (busy) return;
+  if (wanted && wanted !== mode) {
+    mode = wanted;
+    setPrefs("aiMode", mode);
+    renderMode();
+  }
+  const input = $("#aiInput");
+  if (prompt) input.value = prompt;
+  input.focus();
+  if (sendNow && prompt) await send();
 }
 
 // ----------------------------------------------------- browser-agent surface

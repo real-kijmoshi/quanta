@@ -413,3 +413,45 @@ async fn a_large_board_is_read_in_parts() {
     }
     assert_eq!((seen.len(), skip), (240, 240));
 }
+
+#[tokio::test]
+async fn prompts_are_listed_and_carry_what_the_person_added() {
+    let (app, _dir) = test_app().await;
+    let owner = Access::owner();
+    let init = call(&app, &owner, "initialize", json!({"protocolVersion": "2025-11-25", "capabilities": {}})).await;
+    assert_eq!(init["result"]["capabilities"]["prompts"]["listChanged"], false);
+    let list = call(&app, &owner, "prompts/list", json!({})).await;
+    let names: Vec<&str> = list["result"]["prompts"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["solve_selection", "plot_selection", "check_my_work", "explain_selection"]);
+    let got = call(&app, &owner, "prompts/get", json!({"name": "solve_selection", "arguments": {"note": "only the second line"}})).await;
+    let text = got["result"]["messages"][0]["content"]["text"].as_str().unwrap();
+    assert!(text.contains("get_selection") && text.ends_with("only the second line"), "{text}");
+    let unknown = call(&app, &owner, "prompts/get", json!({"name": "nope"})).await;
+    assert_eq!(unknown["error"]["code"], -32602);
+}
+
+#[tokio::test]
+async fn get_selection_shows_what_the_person_selected_with_a_picture_of_their_writing() {
+    let (app, _dir) = test_app().await;
+    let board = new_board(&app, "Maths").await;
+    let empty = tool(&app, "get_selection", json!({})).await;
+    assert!(empty["isError"] == true && said(&empty).contains("Nothing is selected"), "{empty}");
+
+    let added = tool(&app, "add_object", json!({"boardId": board, "type": "note", "text": "my homework"})).await;
+    let id = added["structuredContent"]["object"]["id"].as_str().unwrap().to_string();
+    quanta::selection::set(
+        quanta::selection::key(None, &board),
+        quanta::selection::parse(&json!({"boardId": board, "objectIds": [id], "strokes": 4, "picture": "data:image/png;base64,aGk=", "reading": "x + 1 = 2"})),
+    );
+    let got = tool(&app, "get_selection", json!({})).await;
+    assert!(said(&got).contains("1 cards, 4 handwritten strokes") && said(&got).contains("my homework") && said(&got).contains("x + 1 = 2"), "{got}");
+    assert_eq!(got["content"][1], json!({"type": "image", "data": "aGk=", "mimeType": "image/png"}));
+    assert_eq!(got["structuredContent"]["hasPicture"], true);
+
+    // Somebody else, or nothing selected any more.
+    let other = Access { user_id: Some("somebody-else".into()), ..Access::owner() };
+    let seen = handle(&app, &other, json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_selection","arguments":{"boardId": board}}})).await.unwrap();
+    assert!(seen["result"]["isError"] == true, "{seen}");
+    quanta::selection::set(quanta::selection::key(None, &board), quanta::selection::parse(&json!({"boardId": board})));
+    assert!(tool(&app, "get_selection", json!({"boardId": board})).await["isError"] == true);
+}

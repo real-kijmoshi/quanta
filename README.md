@@ -139,7 +139,7 @@ Keys are never sent back to the browser. Local model servers and terminal provid
 - **Claude Code**: `claude mcp add --transport http quanta http://localhost:4173/mcp`
 - **Cursor and others**: the address `http://localhost:4173/mcp` (Streamable HTTP, plain JSON answers).
 
-They can list, search, read, and create boards; add, change, move, connect, and arrange cards, including kanban boards and tables; and take back their own last changes. Changes appear live in open tabs. When there are several boards, a program must say which one it wants to change. Both current protocol generations work (2026-07-28, and `initialize` with 2025-11-25 or earlier). Hosted members create a personal token and use `/mcp/<token>` or an `Authorization: Bearer` header; it opens only their own folders.
+They can list, search, read, and create boards; see what you have selected, handwriting included (`get_selection`); add, change, move, connect, and arrange cards, including kanban boards and tables; and take back their own last changes. Clients that list MCP prompts offer shortcuts such as *Solve what I selected* and *Check my work*. Changes appear live in open tabs. When there are several boards, a program must say which one it wants to change. Both current protocol generations work (2026-07-28, and `initialize` with 2025-11-25 or earlier). Hosted members create a personal token and use `/mcp/<token>` or an `Authorization: Bearer` header; it opens only their own folders.
 
 ## Always-on hosting
 

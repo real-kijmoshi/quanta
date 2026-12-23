@@ -694,6 +694,10 @@ function mountLassoBar() {
       el("button", { class: "ink-color small", style: `--ink:${displayInk(color)}`, title: "Recolour ink", dataset: { act: "color", color }, type: "button" }),
     )),
     el("div", { class: "tb-group" }, [
+      el("button", { class: "tb-btn tb-smart", dataset: { act: "smart", value: "solve" }, type: "button", title: "Work out what you wrote (read on this device; check it before it is used)", text: "∑ Solve" }),
+      el("button", { class: "tb-btn tb-smart", dataset: { act: "smart", value: "plot" }, type: "button", title: "Draw the function you wrote as a graph", text: "ƒ Plot" }),
+    ]),
+    el("div", { class: "tb-group" }, [
       el("button", { class: "tb-btn", dataset: { act: "recognize" }, type: "button", title: "Convert selected handwriting to text", text: "To text" }),
       el("button", { class: "tb-btn", dataset: { act: "duplicate" }, type: "button", title: shortcut("Duplicate (Ctrl+D)"), text: "Duplicate" }),
       el("button", { class: "tb-btn danger", dataset: { act: "delete" }, type: "button", title: "Delete (Del)", text: "Delete" }),

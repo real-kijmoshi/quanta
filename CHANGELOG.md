@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Select it and it works. Lasso your handwriting or click a card, and **∑ Solve**, **ƒ Plot** and **✦ Ask** appear on the selection. Solve works out equations, systems, inequalities, derivatives, integrals and plain sums and puts a live, worked answer on a math card next to what you wrote; Plot draws functions, parametric curves, points and curves in x and y such as circles. Typed formulas work without any assistant; handwriting is read by your assistant (or by the on-device model in the browser edition, with a check before anything is worked out), and the numbers always come from the board's own engine.
+- The assistant panel draws graphs and calculates inside its answers (a `plot` or `math` block), with a button that puts them on the board, and it knows what was read and worked out for your selection instead of reading the picture again.
+- MCP: `get_selection` shows an outside assistant what you selected, with a picture of your handwriting; four ready-made prompts (solve, plot, check my work, explain) appear in clients that list MCP prompts.
+- Plot cards draw curves in x and y, such as `x^2 + y^2 = 9`.
 - The terminal dashboard is back: `quanta` in a terminal shows status, links, modes, logs, settings and updates. `quanta ui` opens it without starting anything; `--no-ui` prints the links instead.
 - The boards panel no longer covers the toolbar, undo buttons or page content, and a board's time no longer overlaps its menu button.
 - Shortcuts are written with ⌘ on a Mac.

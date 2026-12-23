@@ -26,6 +26,7 @@ await cp(new URL('client/', root), app, { recursive: true, filter: (src) => proc
 const common = [
   "client/favicon.svg",
   "client/src/account.js",
+  "client/src/algebra.js",
   "client/src/core.js",
   "client/src/dialog.js",
   "client/src/grid.js",
@@ -37,6 +38,8 @@ const common = [
   "client/src/plot.js",
   "client/src/present.js",
   "client/src/rich.js",
+  "client/src/smart.js",
+  "client/src/solve.js",
   "client/src/stroke.js",
   "client/src/switcher.js",
   "client/styles/boards.css",
