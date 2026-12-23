@@ -17,7 +17,7 @@ const DOCKS = [
 
 export function applyToolbarLayout() {
   document.body.dataset.dock = prefs("toolbarDock", "bottom");
-  document.body.classList.toggle("compact-tools", prefs("compactTools", false) === true);
+  document.body.classList.toggle("compact-tools", prefs("compactTools", true) === true);
   // Floating bars measure the canvas; let them re-place themselves.
   window.dispatchEvent(new Event("resize"));
 }
@@ -121,12 +121,12 @@ function canvasSection() {
       choice(DOCKS, prefs("toolbarDock", "bottom"), (dock) => { setPrefs("toolbarDock", dock); preview.dataset.dock = dock; applyToolbarLayout(); }, "Toolbar position"),
       preview,
     ])),
-    row("Compact", "Icons only, without labels.", switchControl(prefs("compactTools", false), (on) => { setPrefs("compactTools", on); applyToolbarLayout(); }, "Compact toolbar")),
+    row("Compact", "Icons only, without labels.", switchControl(prefs("compactTools", true), (on) => { setPrefs("compactTools", on); applyToolbarLayout(); }, "Compact toolbar")),
     row("Keep the tool", "Stay on the current tool after placing a card instead of returning to Select.", switchControl(app.stickyTool, (on) => toggleStickyTool(on), "Keep the current tool")),
     el("p", { class: "settings-group", text: "Tools on the bar" }),
     toolEditor(),
     el("p", { class: "settings-group", text: "Pen" }),
-    row("Finger draws", "Off: fingers pan and only a stylus draws (palm rejection).", switchControl(inkSettings.fingerDraws, (fingerDraws) => setInk({ fingerDraws }), "Finger draws")),
+    row("Stylus only", "Fingers pan and only a stylus draws (palm rejection).", switchControl(!inkSettings.fingerDraws, (stylusOnly) => setInk({ fingerDraws: !stylusOnly }), "Stylus only")),
     row("Snap shapes", "Draw a shape and hold still to straighten it.", switchControl(inkSettings.snap, (snap) => setInk({ snap }), "Snap shapes")),
   ];
 }

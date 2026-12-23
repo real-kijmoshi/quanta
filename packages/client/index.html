@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#ffffff" />
+  <meta name="theme-color" content="#f5f6ef" />
   <script>
     // Apply the saved theme before first paint (see src/theme.js).
     try {
       const t = localStorage.getItem("quanta:theme");
       const dark = t === "studio" || (t !== "paper" && matchMedia("(prefers-color-scheme: dark)").matches);
       document.documentElement.dataset.theme = dark ? "studio" : "paper";
-      if (dark) document.querySelector('meta[name="theme-color"]').content = "#18191d";
+      if (dark) document.querySelector('meta[name="theme-color"]').content = "#1f2622";
     } catch {}
   </script>
   <meta name="description" content="Quanta. A space to think. Sketch, solve, and run code together on a whiteboard you control." />
@@ -19,18 +19,17 @@
   <link rel="stylesheet" href="vendor/fonts/fonts.css" />
   <link rel="stylesheet" href="styles/tokens.css" />
   <link rel="stylesheet" href="styles/styles.css" />
+  <link rel="stylesheet" href="styles/tray.css" />
   <link rel="stylesheet" href="styles/canvas.css" />
   <link rel="stylesheet" href="styles/chrome.css" />
   <link rel="stylesheet" href="styles/share.css" />
   <link rel="stylesheet" href="styles/mobile.css" />
   <link rel="stylesheet" href="styles/library.css" />
   <link rel="stylesheet" href="styles/session.css" />
-  <link rel="stylesheet" href="styles/look.css" />
   <link rel="stylesheet" href="styles/outline-preview.css" />
   <link rel="stylesheet" href="styles/study-quiz.css" />
   <link rel="stylesheet" href="styles/paper.css" />
   <link rel="modulepreload" href="src/main.js" />
-  <link rel="stylesheet" href="styles/boards.css" />
 </head>
 <body class="booting">
   <div class="app" id="app">
@@ -43,7 +42,7 @@
         </div>
       </div>
       <div class="side-actions">
-        <button class="primary-btn" id="newBoardBtn" type="button" title="New board (Ctrl+Shift+N)">New board</button>
+        <button class="primary-btn" id="newBoardBtn" type="button" title="New board (Ctrl+Shift+N)"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>New board</button>
         <button class="icon-btn" id="newFolderBtn" type="button" title="New folder" aria-label="New folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v5M9.5 12.5h5"/></svg></button>
       </div>
       <div class="side-search">
@@ -53,15 +52,12 @@
         <button class="nav-item active" type="button" data-board-filter="all" aria-pressed="true">All <span class="count" id="workspaceBoardCount"></span></button>
         <button class="nav-item" type="button" data-board-filter="starred" aria-pressed="false">Starred</button>
         <button class="nav-item" type="button" data-board-filter="shared" aria-pressed="false">Shared</button>
-      </nav>
-      <div class="library-tools">
-        <label for="boardSort">Sort by</label>
-        <select id="boardSort" aria-label="Sort boards">
+        <select id="boardSort" aria-label="Sort boards" title="Sort boards">
           <option value="updated">Last edited</option>
           <option value="name">Name A–Z</option>
           <option value="reverse">Name Z–A</option>
         </select>
-      </div>
+      </nav>
       <div class="side-list" id="boardList">
         <div class="skeleton" role="status" aria-label="Loading boards"><i></i><i></i><i></i></div>
       </div>
@@ -92,7 +88,9 @@
         <div class="follow-banner" id="followBanner" hidden></div>
         <div class="board-loading" id="boardLoading" role="status" hidden>Opening board…</div>
         <div class="empty-board" id="emptyBoard" hidden>
-          <h2>What are you working on?</h2>
+          <svg class="empty-curve" viewBox="0 0 218 90" aria-hidden="true"><path pathLength="1" d="M20 62c20 0 24-38 46-38s30 46 54 46 26-42 48-42"/><circle cx="196" cy="24" r="7"/></svg>
+          <h2>A space to <span class="swiped">think.</span></h2>
+          <p>Pick up the pen, or start with one of these.</p>
           <div class="empty-actions">
             <button type="button" data-quick-add="pen">Draw</button>
             <button type="button" data-quick-add="note">Note</button>
@@ -101,7 +99,6 @@
             <button type="button" data-quick-add="code">JavaScript</button>
             <button type="button" data-quick-add="python">Python</button>
           </div>
-          <p class="keys-hint">Press <kbd>?</kbd> for shortcuts</p>
         </div>
 
         <div class="toolbar" id="toolbar" role="toolbar" aria-label="Tools">
@@ -115,7 +112,7 @@
           <i class="tool-sep"></i>
           <button class="tool" data-tool="note" title="Sticky note (N)"><svg viewBox="0 0 24 24"><path d="M4 3h16v13l-5 5H4z"/><path d="M15 21v-5h5"/></svg><span>Note</span></button>
           <button class="tool" data-tool="text" title="Text (T)"><svg viewBox="0 0 24 24"><path d="M5 5h14M12 5v14M8 19h8"/></svg><span>Text</span></button>
-          <button class="tool" data-tool="shape" title="Shape (R)"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></svg><span>Shape</span></button>
+          <button class="tool" data-tool="shape" title="Shape (R)"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="12" height="12" rx="2.5"/><circle cx="15.5" cy="15.5" r="5.5"/></svg><span>Shape</span></button>
           <button class="tool" data-tool="arrow" title="Connector (A) — drag between cards"><svg viewBox="0 0 24 24"><path d="M4 20 20 4M11 4h9v9"/></svg><span>Arrow</span></button>
           <button class="tool" data-tool="frame" title="Frame / slide (G)"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 16h16M8 4v16M16 4v16"/></svg><span>Frame</span></button>
           <button class="tool" data-tool="portal" title="Portal (O) — a door to another board"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="6" ry="9"/><ellipse cx="12" cy="12" rx="2.5" ry="5"/></svg><span>Portal</span></button>
@@ -128,7 +125,7 @@
           <i class="tool-sep"></i>
           <button class="tool pin-tool" id="stickyToolBtn" title="Keep the current tool after each use"><svg viewBox="0 0 24 24"><path d="M12 3v10m0 8v-3m-7-7h3m8 0h3"/><circle cx="12" cy="15" r="3"/></svg><span>Lock</span></button>
           <button class="tool" data-tool="laser" title="Pointer (Z) — point without marking the board"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg><span>Pointer</span></button>
-          <button class="tool insert-tool" id="insertToolBtn" type="button" title="Insert (I)" aria-label="Insert cards"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/></svg><span>Insert</span></button>
+          <button class="tool insert-tool" id="insertToolBtn" type="button" title="Insert (I)" aria-label="Insert cards"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Insert</span></button>
         </div>
 
         <div class="ink-bar" id="inkBar" hidden aria-label="Ink options"></div>

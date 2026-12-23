@@ -33,7 +33,7 @@ import { escapeHtml, renderRich, tex, toggleTask } from "./rich.js";
 import { availableLanguages, pythonWhere, runCodeObject, trustCode } from "./run.js";
 import { safeColor, safeNumber } from "./safe.js";
 import { displayInk } from "./theme.js";
-import { shellRect, view, viewportWorldRect } from "./view.js";
+import { placeBar, view, viewportWorldRect } from "./view.js";
 
 const nodes = new Map();
 // Reverse connector lookup: moving a card visits its connectors, not the board.
@@ -496,7 +496,7 @@ function measureText(text, size) {
 
 function fitNote(node, obj) {
   const base = noteBaseSize(obj.w, obj.h);
-  // Padding is 18 px each side (look.css); leave a little slack for list indents and spacing between paragraphs.
+  // Padding is 18 px each side (canvas.css); leave a little slack for list indents and spacing between paragraphs.
   const size = fitFontSize(obj.text, { width: obj.w - 36 - 8, height: obj.h - 36 - 6, max: base, min: 9, measure: measureText });
   node.style.setProperty("--note-font", `${size}px`);
 }
@@ -1065,9 +1065,6 @@ function toolbarContent(items) {
 }
 
 let toolbarKey = "";
-// Measured only when it may have changed: measuring lays out the whole board.
-let toolbarRoom = 0;
-let toolbarHalf = 0;
 let openPop = "";
 const ARROW_WIDTHS = [1.5, 2, 4, 6];
 
@@ -1101,21 +1098,16 @@ export function updateSelectionUI() {
   frame.style.height = `${height}px`;
 
   const key = JSON.stringify(items.map((o) => [o.id, o.type, o.props?.kind, o.props?.lang, o.props?.paper, o.props?.head, o.props?.dash, o.props?.locked, o.props?.route, o.props?.startHead, o.props?.endHead, o.props?.width, o.props?.fill, o.props?.stroke, o.props?.group]));
-  if (key !== toolbarKey) {
+  const changed = key !== toolbarKey;
+  if (changed) {
     toolbar.replaceChildren(...toolbarContent(items));
     toolbarKey = key;
-    toolbarRoom = 0;
   }
+  const fresh = toolbar.hidden || changed;
   toolbar.hidden = false;
-  // Keep all of it on screen, whatever edge the selection is near.
-  const room = shellRect().width;
-  if (room !== toolbarRoom) {
-    toolbarRoom = room;
-    toolbarHalf = toolbar.offsetWidth / 2 + 8;
-  }
-  const half = toolbarHalf;
-  toolbar.style.left = `${Math.round(Math.max(half, Math.min(left + width / 2, room - half)))}px`;
-  toolbar.style.top = `${Math.max(64, top - 14)}px`;
+  // A single note or shape has plus handles around it; the bar stays clear of them.
+  const handles = items.length === 1 && ["note", "shape"].includes(items[0].type) && !locked;
+  placeBar(toolbar, { left, top, width, height }, { fresh, skip: app.selection, gap: handles ? 34 : 14 });
 }
 
 /** Outline cards that collaborators have selected, in their colour. */

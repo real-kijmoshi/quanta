@@ -564,7 +564,7 @@ function onPointerMove(event) {
     }
     if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 1) {
       drag.moved = true;
-      // Carrying many cards: flatter shadows keep the frames quick (look.css).
+      // Carrying many cards: flatter shadows keep the frames quick (canvas.css).
       if (drag.originals.length > 20) shell.classList.add("carrying");
     }
     // Alt-drag leaves the originals where they are and carries copies instead.

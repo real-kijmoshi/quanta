@@ -26,7 +26,7 @@ import { buildPlot, renderPlot, setParamInText } from "./plot.js";
 import { escapeHtml, renderRich, tex, toggleTask } from "./rich.js";
 import { availableLanguages, pythonWhere, runCodeObject } from "./run.js";
 import { displayInk } from "./theme.js";
-import { shellRect, view } from "./view.js";
+import { placeBar, view } from "./view.js";
 
 const nodes = new Map();
 // Reverse connector lookup: moving a card visits its connectors, not the board.
@@ -853,16 +853,14 @@ export function updateSelectionUI() {
   frame.style.height = `${height}px`;
 
   const key = JSON.stringify(items.map((o) => [o.id, o.type, o.props?.kind, o.props?.lang, o.props?.paper, o.props?.head, o.props?.dash, o.props?.locked]));
-  if (key !== toolbarKey) {
+  const changed = key !== toolbarKey;
+  if (changed) {
     toolbar.replaceChildren(...toolbarContent(items));
     toolbarKey = key;
   }
+  const fresh = toolbar.hidden || changed;
   toolbar.hidden = false;
-  // Keep all of it on screen, whatever edge the selection is near.
-  const room = shellRect().width;
-  const half = Math.min(toolbar.offsetWidth, room) / 2 + 8;
-  toolbar.style.left = `${Math.round(Math.max(half, Math.min(left + width / 2, room - half)))}px`;
-  toolbar.style.top = `${Math.max(64, top - 14)}px`;
+  placeBar(toolbar, { left, top, width, height }, { fresh, skip: app.selection });
 }
 
 /** Outline cards that collaborators have selected, in their colour. */

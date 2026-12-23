@@ -82,7 +82,8 @@ function render() {
 
 export function mountWriting() {
   desk = el("nav", { class: "writing-desk", "aria-label": "Writing desk", hidden: true });
-  $(".notes-surface").before(desk);
+  desk.addEventListener("pointerdown", (event) => event.stopPropagation());
+  $("#canvasShell").append(desk);
   guides = el("div", { class: "writing-guides", "aria-hidden": "true", hidden: true }, [baseline = el("i", { class: "writing-baseline" }), margin = el("i", { class: "writing-margin" })]);
   $("#canvasShell").append(guides);
   // Guides must never swallow a stroke, including on touch screens.

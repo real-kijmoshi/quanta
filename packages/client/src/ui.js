@@ -57,17 +57,15 @@ import {
   clearInkSelection,
   deleteInkSelection,
   duplicateInkSelection,
-  HIGHLIGHT_COLORS,
-  INK_COLORS,
   inkSelection,
-  applyInkPreset, currentInkPreset, recentInkKey, recentInkPresets,
   inkSettings,
   setInk,
 } from "./ink.js";
-import { activeTheme, displayInk, setTheme } from "./theme.js";
+import { activeTheme, setTheme } from "./theme.js";
 import { clearSelection, createObjectAt, moveSelection, PAPERS, select, selectAll, selectionBounds, startEdit, stopEdit, updateSelectionUI } from "./objects.js";
 import { setMode, toggleStickyTool } from "./canvas.js";
 import { addFrame, frames, goToFrame, importPdf, insertImage, printFrames } from "./frames.js";
+import { mountInkBar, renderInkBar, togglePalette } from "./ink-bar.js";
 import { DIRECT_COMMANDS } from "./direct.js";
 import { regroupCopies } from "./arrange.js";
 import { runCodeObject } from "./run.js";
@@ -160,9 +158,6 @@ export function mountUi() {
   on("workspace", renderAccess);
   on("board:opened", renderAccess);
   on("mode", renderToolState);
-  on("ink:recent", renderInkBar);
-  on("ink:settings", () => { if (!adjustingWidth) renderInkBar(); });
-  on("theme", renderInkBar);
   on("ink:snapped", (shape) => toast(`Snapped to ${shape}`));
   on("identity", renderMe);
   on("comment:new", (id) => {
@@ -524,7 +519,7 @@ function mountTools() {
     }
     setMode(button.dataset.tool);
   });
-  $("#inkBar").addEventListener("pointerdown", (event) => event.stopPropagation());
+  mountInkBar();
 }
 
 function renderToolState() {
@@ -537,240 +532,8 @@ function renderToolState() {
   $("#stickyToolBtn").classList.toggle("on", Boolean(app.stickyTool));
   const inking = ["pen", "highlighter", "eraser", "lasso"].includes(app.mode);
   $("#inkBar").hidden = !inking;
-  if (inking) renderInkBar();
-  updateSelectionUI();
-}
-
-function segmented(options, current, onPick) {
-  return el(
-    "div",
-    { class: "seg" },
-    options.map(([value, label, title]) =>
-      el("button", { class: value === current ? "on" : "", "aria-pressed": String(value === current), title: title ?? label, text: label, onclick: () => onPick(value), type: "button" }),
-    ),
-  );
-}
-
-const inkName = (color) => ["Black", "Blue", "Red", "Green", "Purple", "Orange", "Teal", "Pink"][INK_COLORS.indexOf(color)] ?? "Custom";
-const highlightName = (color) => ["Yellow", "Green", "Blue", "Pink", "Orange"][HIGHLIGHT_COLORS.indexOf(color)] ?? "Custom";
-
-// Steadies a shaky hand: points are pulled toward the pen's path, never rewritten later.
-function stabilizeSelect() {
-  const select = el("select", { class: "ink-select", "aria-label": "Pen stabilization", title: "Smooths small hand tremors while you draw" },
-    [[0, "Stabilize: off"], [0.35, "Stabilize: light"], [0.75, "Stabilize: strong"]].map(([value, text]) => el("option", { value, text })));
-  select.value = String(inkSettings.stabilization || 0);
-  select.onchange = () => setInk({ stabilization: Number(select.value) });
-  return select;
-}
-
-function inkToolSwitch(tool, label, key, svg) {
-  return el("button", { class: "ink-action", type: "button", title: `${label} (${key})`, onclick: () => setMode(tool) }, [
-    el("span", { class: "icon", html: svg }),
-    el("span", { text: label }),
-  ]);
-}
-
-function inkWidths(current, sizes, color, pick) {
-  return el("div", { class: "ink-widths", role: "group", "aria-label": "Quick widths" },
-    sizes.map(size => el("button", {
-      type: "button", title: `${size} px`, "aria-label": `${size} px`,
-      "aria-pressed": String(current === size), onclick: () => pick(size),
-      style: `--sample: ${size}px; --sample-color: ${color}`,
-    })));
-}
-
-let adjustingWidth = false;
-let penPage = "Ink";
-let compactPalette = false;
-
-function togglePalette() {
-  compactPalette = !compactPalette;
   renderInkBar();
-  $("#inkBar .palette-toggle")?.focus({ preventScroll: true });
-}
-
-function inkQuickTools() {
-  const activeKey = recentInkKey(currentInkPreset(app.mode));
-  const buttons = recentInkPresets().map(preset => {
-    const marker = preset.tool === "highlighter";
-    const colorName = (marker ? highlightName : inkName)(preset.color);
-    const penName = { fountain: "fountain pen", brush: "brush" }[preset.style] ?? "pen";
-    const label = `${colorName} ${marker ? "highlighter" : penName}, ${preset.size} px`;
-    const key = recentInkKey(preset);
-    return el("button", {
-      class: "ink-preset", type: "button", title: label, "aria-label": label,
-      dataset: { quickInk: key },
-      "aria-pressed": String(app.mode === preset.tool && activeKey === key),
-      style: `--quick-ink:${marker ? preset.color : displayInk(preset.color)}`,
-      onclick: () => {
-        applyInkPreset(preset);
-        if (app.mode !== preset.tool) setMode(preset.tool);
-      },
-    }, [$(`#toolbar [data-tool="${marker ? "highlighter" : "pen"}"] svg`).cloneNode(true)]);
-  });
-  buttons.push(el("button", {
-    class: "ink-preset", type: "button", title: "Eraser (E)", "aria-label": "Eraser",
-    dataset: { quickInk: "eraser" }, "aria-pressed": String(app.mode === "eraser"),
-    onclick: () => setMode("eraser"),
-  }, [icon("eraser")]));
-  return el("div", { class: "ink-quick-tools", role: "group", "aria-label": "Quick drawing tools" }, buttons);
-}
-
-function renderInkBar() {
-  const bar = $("#inkBar");
-  if (bar.hidden) return;
-  const mode = app.mode;
-  const parts = [];
-  if (mode === "pen") {
-    const pages = ["Ink", "Brush", "Options"];
-    const tabs = segmented(pages.map(page => [page, page]), penPage, page => {
-      penPage = page;
-      renderInkBar();
-      bar.querySelector(".pen-pages .on").focus({ preventScroll: true });
-    });
-    tabs.classList.add("pen-pages");
-    parts.push(tabs);
-    if (penPage === "Ink") parts.push(
-      el(
-        "div",
-        { class: "ink-colors" },
-        INK_COLORS.map((color) =>
-          el("button", { class: `ink-color${color === inkSettings.color ? " active" : ""}`, style: `--ink:${displayInk(color)}`, title: inkName(color), "aria-label": `${inkName(color)} ink`, "aria-pressed": String(color === inkSettings.color), onclick: () => setInk({ color }), type: "button" }),
-        ),
-      ),
-      customColor(inkSettings.color, (color) => setInk({ color })),
-      el("i", { class: "tool-sep" }),
-      inkWidths(inkSettings.size, [1.5, 3.5, 7], displayInk(inkSettings.color), size => setInk({ size })),
-      sizeSlider(inkSettings.size, 0.6, 16, (size) => setInk({ size }), displayInk(inkSettings.color)),
-    );
-    if (penPage === "Brush") parts.push(
-      segmented(
-        [
-          ["ballpoint", "Pen", "Even, smooth line"],
-          ["fountain", "Fountain", "Tapered; varies with stylus pressure"],
-          ["brush", "Brush", "Very expressive, varies with speed"],
-        ],
-        inkSettings.style,
-        (style) => setInk({ style }),
-      ),
-      stabilizeSelect(),
-    );
-    if (penPage === "Options") parts.push(
-      el("div", { class: "ink-quick" }, [
-        inkToolSwitch("highlighter", "Marker", "M", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 9-9 4 4-9 9H5zM13 7l4 4M3 21h10"/></svg>'),
-        inkToolSwitch("lasso", "Lasso", "L", '<svg viewBox="0 0 24 24" aria-hidden="true" stroke-dasharray="3 2"><path d="M20 10c0 4-4 7-9 7s-8-2-8-6 4-7 9-7 8 2 8 6z"/><path d="M11 17c0 3 1 4 3 4 1.5 0 2.5-.7 2.5-1.8S15.5 17.5 14 18"/></svg>'),
-      ]),
-      toggle("Snap shapes", inkSettings.snap, (snap) => setInk({ snap }), "Draw a shape and hold still to straighten it"),
-      toggle("Stylus only", !inkSettings.fingerDraws, (stylusOnly) => setInk({ fingerDraws: !stylusOnly }), "Fingers pan and only a stylus draws (palm rejection)"),
-      el("span", { class: "ink-hint", text: "Shift + drag for a straight line" }),
-    );
-  } else if (mode === "highlighter") {
-    parts.push(
-      el(
-        "div",
-        { class: "ink-colors" },
-        HIGHLIGHT_COLORS.map((color) =>
-          el("button", {
-            class: `ink-color${color === inkSettings.highlightColor ? " active" : ""}`,
-            style: `--ink:${color}`,
-            title: highlightName(color),
-            "aria-label": `${highlightName(color)} marker`,
-            "aria-pressed": String(color === inkSettings.highlightColor),
-            onclick: () => setInk({ highlightColor: color }),
-            type: "button",
-          }),
-        ),
-      ),
-      customColor(inkSettings.highlightColor, (highlightColor) => setInk({ highlightColor })),
-      el("i", { class: "tool-sep" }),
-      inkWidths(inkSettings.highlightSize, [3, 5, 10], inkSettings.highlightColor, highlightSize => setInk({ highlightSize })),
-      sizeSlider(inkSettings.highlightSize, 2, 14, (highlightSize) => setInk({ highlightSize }), inkSettings.highlightColor),
-      el("i", { class: "tool-sep" }),
-      toggle("Snap lines", inkSettings.snap, (snap) => setInk({ snap }), "Hold at the end of a stroke to straighten it"),
-    );
-  } else if (mode === "eraser") {
-    parts.push(
-      segmented(
-        [
-          ["stroke", "Whole stroke", "Remove entire strokes you touch"],
-          ["precise", "Precise", "Erase only what's under the eraser"],
-        ],
-        inkSettings.eraser,
-        (eraser) => setInk({ eraser }),
-      ),
-      el("i", { class: "tool-sep" }),
-      sizeSlider(inkSettings.eraserSize, 4, 60, (eraserSize) => setInk({ eraserSize }), "#9aa0a6"),
-      el("i", { class: "tool-sep" }),
-      el("button", { class: "ink-action danger", text: "Clear all ink", onclick: () => runCommand("clear-ink"), type: "button" }),
-    );
-  } else if (mode === "lasso") {
-    parts.push(el("span", { class: "ink-hint", text: "Circle ink or cards · drag inside to move · corner to resize · Del deletes" }));
-  }
-  const drawable = mode === "pen" || mode === "highlighter";
-  bar.classList.toggle("condensed", drawable && compactPalette);
-  if (drawable) {
-    const marker = mode === "highlighter";
-    const color = marker ? inkSettings.highlightColor : displayInk(inkSettings.color);
-    const size = marker ? inkSettings.highlightSize : inkSettings.size;
-    const label = compactPalette ? "Show drawing controls" : "Minimize drawing controls";
-    const button = el("button", {
-      type: "button", class: "palette-toggle", title: label, "aria-label": label,
-      "aria-expanded": String(!compactPalette), onclick: togglePalette,
-    }, [
-      compactPalette ? el("i", { style: `background:${color}` }) : null,
-      compactPalette ? el("span", { text: `${marker ? "Marker" : "Pen"} · ${size} px` }) : null,
-      el("span", { class: "icon", html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>' }),
-    ]);
-    if (compactPalette) parts.splice(0, parts.length, button);
-    else if (!marker) parts[0].append(button);
-    else parts.unshift(button);
-  }
-  if (drawable || mode === "eraser") parts.unshift(inkQuickTools());
-  const quickInk = document.activeElement?.dataset.quickInk;
-  const focused = bar.contains(document.activeElement)
-    ? [...bar.querySelectorAll("button,input,select")].indexOf(document.activeElement) : -1;
-  bar.dataset.mode = mode;
-  bar.dataset.page = penPage;
-  bar.replaceChildren(...parts);
-  if (quickInk && focused >= 0) {
-    const matching = [...bar.querySelectorAll(".ink-preset")].find(button => button.dataset.quickInk === quickInk);
-    (matching ?? bar.querySelector(".ink-preset[aria-pressed='true']"))?.focus({ preventScroll: true });
-  } else if (focused >= 0) bar.querySelectorAll("button,input,select")[focused]?.focus({ preventScroll: true });
-}
-
-function customColor(value, onPick) {
-  const input = el("input", { type: "color", value: /^#[0-9a-f]{6}$/i.test(value) ? value : "#1f2328", title: "Custom colour", "aria-label": "Custom colour" });
-  input.addEventListener("input", () => onPick(input.value));
-  return el("label", { class: "custom-color", title: "Custom colour" }, [input]);
-}
-
-function sizeSlider(value, min, max, onChange, color) {
-  const preview = el("i", { class: "size-preview", style: `--ink:${color}` });
-  const readout = el("span", { class: "size-value", text: `${Number(value).toFixed(1)} px` });
-  const setPreview = (v) => {
-    const px = Math.max(2, Math.min(22, v * (app.mode === "highlighter" ? 2 : 1.2)));
-    preview.style.width = preview.style.height = `${px}px`;
-  };
-  setPreview(value);
-  const input = el("input", { type: "range", min: String(min), max: String(max), step: "0.1", value: String(value), title: "Stroke size", "aria-label": "Stroke size" });
-  input.addEventListener("input", () => {
-    setPreview(Number(input.value));
-    readout.textContent = `${Number(input.value).toFixed(1)} px`;
-    // Replacing a captured range control interrupts the drag.
-    for (const button of $("#inkBar").querySelectorAll(".ink-widths button")) {
-      button.setAttribute("aria-pressed", String(parseFloat(button.title) === Number(input.value)));
-    }
-    adjustingWidth = true;
-    try { onChange(Number(input.value)); }
-    finally { adjustingWidth = false; }
-  });
-  return el("label", { class: "size-slider" }, [el("span", { class: "size-dot" }, [preview]), input, readout]);
-}
-
-function toggle(label, value, onChange, title) {
-  const input = el("input", { type: "checkbox", checked: value ? true : null });
-  input.addEventListener("change", () => onChange(input.checked));
-  return el("label", { class: "ink-toggle", title }, [input, el("span", { text: label })]);
+  updateSelectionUI();
 }
 
 function mountZoom() {

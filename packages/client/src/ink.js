@@ -35,7 +35,7 @@ import {
   strokeInPolygon,
   strokePath,
 } from "./stroke.js";
-import { screenToWorld, shellRect, view, viewportWorldRect } from "./view.js";
+import { placeBar, screenToWorld, shellRect, view, viewportWorldRect } from "./view.js";
 
 export const INK_COLORS = ["#1f2328", "#2747d6", "#d93a2b", "#16834f", "#8b3fd1", "#e08a00", "#0e8fa8", "#e8417d"];
 export const HIGHLIGHT_COLORS = ["#ffe14d", "#7cf29a", "#7fd3ff", "#ff9ecf", "#ffb35c"];
@@ -372,6 +372,7 @@ export function beginStroke(event, tool) {
   if (event.shiftKey) active.ruler = true;
   else armHold();
   paintLiveNow();
+  emit("ink:drawing", true);
   sendPresence({ inkStroke: active }, { urgent: true });
 }
 
@@ -437,6 +438,7 @@ export function extendStroke(event) {
 
 export function cancelStroke() {
   clearTimeout(holdTimer);
+  emit("ink:drawing", false);
   active = null;
   activeBounds = null;
   sendPresence({ inkStroke: null }, { urgent: true });
@@ -445,6 +447,7 @@ export function cancelStroke() {
 
 export function endStroke() {
   clearTimeout(holdTimer);
+  emit("ink:drawing", false);
   if (!active) return;
   const { predicted, version, ruler, ...stroke } = active;
   active = null;
@@ -769,11 +772,11 @@ function mountLassoBar() {
 function positionLassoBar() {
   if (!lassoBar) return;
   const show = lasso && lasso.mode === "idle" && lasso.bounds;
+  const fresh = lassoBar.hidden;
   lassoBar.hidden = !show;
   if (!show) return;
-  const b = lasso.bounds;
-  lassoBar.style.left = `${((b.x + b.r) / 2) * view.zoom + view.x}px`;
-  lassoBar.style.top = `${Math.max(56, b.y * view.zoom + view.y - 18)}px`;
+  const { x, y, r, b } = lasso.bounds;
+  placeBar(lassoBar, { left: x * view.zoom + view.x, top: y * view.zoom + view.y, width: (r - x) * view.zoom, height: (b - y) * view.zoom }, { fresh, skip: new Set(lasso.objectIds), gap: 18 });
 }
 
 export function deleteInkSelection() {

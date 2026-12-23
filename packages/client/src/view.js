@@ -61,11 +61,51 @@ export function usableRect() {
   const stacked = shell.classList?.contains("bars-stacked");
   const bottomInset = stacked ? 140 : box.width <= 760 ? 132 : INSET_BOTTOM;
   const bottom = Math.max(top + 1, box.height - Math.min(bottomInset, box.height / 4));
-  // The open boards panel covers the left of a wide canvas.
-  const panel = box.width > 760 && document.body?.classList?.contains("boards-open") ? 280 : 0;
-  const left = side + panel;
-  const right = Math.max(left + 1, box.width - side);
+  // Open panels cover the edges of a wide canvas (--boards-space and --panel-space).
+  const wide = box.width > 760;
+  const left = side + (wide && document.body?.classList?.contains("boards-open") ? 328 : 0);
+  const open = box.width > 1100 ? document.querySelector?.(".panel:not([hidden])") : null;
+  const right = Math.max(left + 1, box.width - side - (open ? open.offsetWidth + 12 : 0));
   return { left, top, right, bottom, width: right - left, height: bottom - top, cx: (left + right) / 2, cy: (top + bottom) / 2 };
+}
+
+/**
+ * Put a bar beside what it acts on: above or below it, whichever hides less of
+ * the board, and always clear of the islands and open panels. The side is chosen
+ * when `fresh` is set and then kept, so the bar does not jump while the board moves.
+ * `box` is in screen pixels; `skip` holds the ids of the cards the bar belongs to.
+ */
+export function placeBar(bar, box, { fresh = false, skip = new Set(), gap = 14 } = {}) {
+  const area = usableRect();
+  const room = shellRect().width;
+  // Measured only when it may have changed: measuring lays out the whole board.
+  if (fresh || bar._room !== room) Object.assign(bar, { _room: room, _w: bar.offsetWidth, _h: bar.offsetHeight });
+  const { _w: w, _h: h } = bar;
+  const half = w / 2;
+  const low = area.left - 16 + half;
+  const high = area.right + 16 - half;
+  const x = low > high ? Math.max(half + 8, Math.min(area.cx, room - half - 8)) : Math.max(low, Math.min(box.left + box.width / 2, high));
+  const above = box.top - gap - h;
+  const below = box.top + box.height + gap;
+  const fits = { above: above >= area.top - 4, below: below + h <= area.bottom + 4 };
+  let side = bar.dataset.side ?? "above";
+  if (fresh && fits.above && fits.below) side = hiddenBy(x - half, below, w, h, skip) < hiddenBy(x - half, above, w, h, skip) * 0.7 ? "below" : "above";
+  if (!fits[side]) side = fits.above || !fits.below ? "above" : "below";
+  bar.dataset.side = side;
+  bar.style.left = `${Math.round(x)}px`;
+  bar.style.top = `${Math.round(side === "below" ? below : Math.max(area.top - 4, above))}px`;
+}
+
+/** How much of the cards a rectangle on screen would cover, in square pixels. */
+function hiddenBy(left, top, w, h, skip) {
+  let sum = 0;
+  for (const o of objectList()) {
+    if (skip.has(o.id) || o.type === "arrow" || o.type === "frame") continue;
+    const x = o.x * view.zoom + view.x;
+    const y = o.y * view.zoom + view.y;
+    sum += Math.max(0, Math.min(left + w, x + o.w * view.zoom) - Math.max(left, x)) * Math.max(0, Math.min(top + h, y + o.h * view.zoom) - Math.max(top, y));
+  }
+  return sum;
 }
 
 const BACKGROUNDS = {
@@ -369,14 +409,16 @@ export function restoreView(boardId) {
   }
 }
 
-// A whole board squeezed onto a phone is too small to read. The first view
-// there starts readable at the board's top-left corner instead; fit
+// A whole board squeezed onto the screen can be too small to read. The first
+// view then starts readable at the board's top-left corner instead; fit
 // (Shift+1) still shows everything.
 const READABLE_ZOOM = 0.75;
 function openingView() {
   const bounds = contentBounds();
   const area = usableRect();
-  if (!bounds || area.width > 640 || fitTarget(bounds, 80, 1.4).zoom >= READABLE_ZOOM) {
+  // A big screen shows a map worth looking at sooner than a phone does.
+  const enough = area.width > 640 ? 0.45 : READABLE_ZOOM;
+  if (!bounds || fitTarget(bounds, 80, 1.4).zoom >= enough) {
     fitBoard();
     return;
   }

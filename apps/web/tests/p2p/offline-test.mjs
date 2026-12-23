@@ -9,12 +9,19 @@ try {
   await page.goto(site.origin + "/app/");
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   const currentBoard = async () => (await import("./src/doc.js")).state.board?.id;
-  await page.waitForFunction(currentBoard);
-  const before = await page.evaluate(currentBoard);
+  // waitForFunction takes the promise itself for an answer, so ask until there is a board.
+  const openedBoard = async () => {
+    for (let tries = 0; tries < 100; tries++) {
+      const id = await page.evaluate(currentBoard).catch(() => null);
+      if (id) return id;
+      await page.waitForTimeout(100);
+    }
+    throw new Error("No board opened");
+  };
+  const before = await openedBoard();
   await page.context().setOffline(true);
   await page.reload();
-  await page.waitForFunction(currentBoard);
-  assert.equal(await page.evaluate(currentBoard), before);
+  assert.equal(await openedBoard(), before);
   console.log("PASS offline reload recovered the same board");
 } finally {
   await browser.close();

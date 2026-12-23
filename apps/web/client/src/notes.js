@@ -54,10 +54,6 @@ export function mountNotes() {
   on("notes:study", studyNotes);
   on("ink:committed", captureAudioInk);
   mountWritingGestures();
-  const shell = $("#canvasShell");
-  const surface = el("div", { class: "notes-surface" });
-  shell.before(surface);
-  surface.append(shell);
   mountWriting();
   presets = el("div", { class: "notes-presets", "aria-label": "Favorite pens" });
   on("board:opened", () => {

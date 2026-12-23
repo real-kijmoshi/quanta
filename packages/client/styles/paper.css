@@ -18,7 +18,7 @@
   }
 
   :root:not([data-theme="studio"]) .marquee {
-    background: color-mix(in srgb, var(--blue) 10%, transparent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
   }
 
   :root:not([data-theme="studio"]) .writing-guides {

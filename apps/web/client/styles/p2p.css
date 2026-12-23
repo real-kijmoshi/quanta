@@ -13,7 +13,8 @@
 
 .p2p-pill-wrap { display: inline-flex; flex: 0 0 auto; }
 .p2p-pill-wrap[hidden] { display: none; }
-.p2p-pill { gap: 6px; padding: 0 var(--space-2); color: var(--muted); font-variant-numeric: tabular-nums; }
+.p2p-pill { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 11px; border-radius: var(--radius-sm); font-size: var(--text-sm); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.p2p-pill:hover { background: var(--hover); }
 .p2p-pill[data-state="online"] { color: var(--success); }
 .p2p-pill[data-state="offline"] { color: var(--red); background: var(--red-wash); }
 .p2p-pill[data-state="connecting"] { color: var(--warning); }

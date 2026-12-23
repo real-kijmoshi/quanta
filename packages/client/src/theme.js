@@ -13,7 +13,7 @@ export const THEMES = [
 
 // Read before first paint by the inline script in index.html; keep in step.
 const KEY = "quanta:theme";
-const META = { paper: "#ffffff", studio: "#18191d" };
+const META = { paper: "#f5f6ef", studio: "#1f2622" };
 const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
 
 export function themeChoice() {
@@ -28,8 +28,8 @@ export function themeChoice() {
 /** The theme currently on the page, as cheap to read as a frame needs. */
 export const drawnTheme = () => document.documentElement.dataset.theme;
 
-/** The accent (--blue in tokens.css) for marks a canvas draws itself. */
-export const accent = () => (drawnTheme() === "studio" ? "#739fff" : "#2152dc");
+/** The accent (--accent in tokens.css) for marks a canvas draws itself. */
+export const accent = () => (drawnTheme() === "studio" ? "#e4ed87" : "#535c24");
 
 /** The theme the saved choice resolves to: "paper" or "studio". */
 export const activeTheme = () => {
@@ -62,7 +62,7 @@ export function mountTheme() {
 // Studio draws the light-paper ink palette as its brighter counterpart, so
 // dark ink stays legible on the dark board. Unknown dark colours are lifted.
 const STUDIO_INK = {
-  "#1f2328": "#eceef2",
+  "#1f2328": "#eff2e6",
   "#2747d6": "#82aaff",
   "#d93a2b": "#ff8b7c",
   "#16834f": "#74d6a4",
@@ -70,8 +70,8 @@ const STUDIO_INK = {
   "#e08a00": "#ffc266",
   "#0e8fa8": "#72d4e8",
   "#e8417d": "#ff92b8",
-  "#3a3f45": "#bfc4ce",
-  "#111111": "#eceef2",
+  "#3a3f45": "#bdc5b9",
+  "#111111": "#eff2e6",
 };
 
 const lifted = new Map();

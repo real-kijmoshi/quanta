@@ -54,16 +54,15 @@ import {
   clearInkSelection,
   deleteInkSelection,
   duplicateInkSelection,
-  HIGHLIGHT_COLORS,
-  INK_COLORS,
   inkSelection,
   inkSettings,
   setInk,
 } from "./ink.js";
-import { activeTheme, displayInk, setTheme } from "./theme.js";
+import { activeTheme, setTheme } from "./theme.js";
 import { clearSelection, createObjectAt, moveSelection, PAPERS, select, selectAll, selectionBounds, startEdit, stopEdit, updateSelectionUI } from "./objects.js";
 import { setMode, toggleStickyTool } from "./canvas.js";
 import { addPage, goToPage, importPdf, insertImage, pages, printPages, TEMPLATES, templateDoc } from "./notebook.js";
+import { mountInkBar, renderInkBar, togglePalette } from "./ink-bar.js";
 import { runCodeObject } from "./run.js";
 import { startPresentation } from "./present.js";
 import { closeMenu, closeModal, createDialog, openModal, trapTab } from "./dialog.js";
@@ -152,8 +151,6 @@ export function mountUi() {
   });
   on("settings", renderBackgroundChoices);
   on("mode", renderToolState);
-  on("ink:settings", renderInkBar);
-  on("theme", renderInkBar);
   on("ink:snapped", (shape) => toast(`Snapped to ${shape}`));
   on("identity", renderMe);
   on("comment:new", (id) => {
@@ -223,19 +220,26 @@ function mountTopbar() {
       setBoardSettings({ background: bg.dataset.bg });
       return;
     }
-    // Phone layout: header buttons that don't fit are reached from here.
-    const proxy = event.target.closest("[data-proxy]")?.dataset.proxy;
-    if (proxy) {
+    const action = event.target.closest("[data-action]")?.dataset.action;
+    if (action) {
       closeMenus();
-      $(`#${proxy}`).click();
+      ({
+        comments: () => togglePanel("commentsPanel"),
+        ai: () => togglePanel("aiPanel"),
+        present: () => startPresentation(),
+        team: () => togglePanel("teamPanel"),
+        star: () => state.board && toggleStar(state.board.id),
+      })[action]?.();
       return;
     }
-    // These open a panel themselves; the menu only needs to get out of the way.
-    if (event.target.closest("#overviewBtn, #boardLinksBtn, #notesToolsBtn")) return closeMenus();
     const command = event.target.closest("[data-command]")?.dataset.command;
-    if (!command) return;
-    closeMenus();
-    runCommand(command);
+    if (command) {
+      closeMenus();
+      runCommand(command);
+      return;
+    }
+    // Buttons with their own click handlers just close the menu after they run.
+    if (event.target.closest("button")) closeMenus();
   });
   document.addEventListener("pointerdown", (event) => {
     if (!event.target.closest(".menu, #moreBtn")) closeMenus();
@@ -479,9 +483,10 @@ function mountTools() {
       renderToolState();
       return;
     }
+    if (button.dataset.tool === app.mode && ["pen", "highlighter"].includes(app.mode)) return togglePalette();
     setMode(button.dataset.tool);
   });
-  $("#inkBar").addEventListener("pointerdown", (event) => event.stopPropagation());
+  mountInkBar();
 }
 
 function renderToolState() {
@@ -494,132 +499,15 @@ function renderToolState() {
   $("#stickyToolBtn").classList.toggle("on", Boolean(app.stickyTool));
   const inking = ["pen", "highlighter", "eraser", "lasso"].includes(app.mode);
   $("#inkBar").hidden = !inking;
-  if (inking) renderInkBar();
+  renderInkBar();
   updateSelectionUI();
-}
-
-function segmented(options, current, onPick) {
-  return el(
-    "div",
-    { class: "seg" },
-    options.map(([value, label, title]) =>
-      el("button", { class: value === current ? "on" : "", "aria-pressed": String(value === current), title: title ?? label, text: label, onclick: () => onPick(value), type: "button" }),
-    ),
-  );
-}
-
-const inkName = (color) => ["Black", "Blue", "Red", "Green", "Purple", "Orange", "Teal", "Pink"][INK_COLORS.indexOf(color)] ?? "Custom";
-const highlightName = (color) => ["Yellow", "Green", "Blue", "Pink", "Orange"][HIGHLIGHT_COLORS.indexOf(color)] ?? "Custom";
-
-function renderInkBar() {
-  const bar = $("#inkBar");
-  if (bar.hidden) return;
-  const mode = app.mode;
-  const parts = [];
-  if (mode === "pen") {
-    parts.push(
-      el(
-        "div",
-        { class: "ink-colors" },
-        INK_COLORS.map((color) =>
-          el("button", { class: `ink-color${color === inkSettings.color ? " active" : ""}`, style: `--ink:${displayInk(color)}`, title: inkName(color), "aria-label": `${inkName(color)} ink`, "aria-pressed": String(color === inkSettings.color), onclick: () => setInk({ color }), type: "button" }),
-        ),
-      ),
-      customColor(inkSettings.color, (color) => setInk({ color })),
-      el("i", { class: "tool-sep" }),
-      sizeSlider(inkSettings.size, 0.6, 16, (size) => setInk({ size }), displayInk(inkSettings.color)),
-      el("i", { class: "tool-sep" }),
-      segmented(
-        [
-          ["ballpoint", "Pen", "Even, smooth line — like Miro's pen"],
-          ["fountain", "Fountain", "Tapered; varies with stylus pressure"],
-          ["brush", "Brush", "Very expressive, varies with speed"],
-        ],
-        inkSettings.style,
-        (style) => setInk({ style }),
-      ),
-      el("i", { class: "tool-sep" }),
-      toggle("Snap shapes", inkSettings.snap, (snap) => setInk({ snap }), "Draw a shape and hold still to straighten it"),
-      toggle("Finger draws", inkSettings.fingerDraws, (fingerDraws) => setInk({ fingerDraws }), "Off: fingers pan and only a stylus draws (palm rejection)"),
-    );
-  } else if (mode === "highlighter") {
-    parts.push(
-      el(
-        "div",
-        { class: "ink-colors" },
-        HIGHLIGHT_COLORS.map((color) =>
-          el("button", {
-            class: `ink-color${color === inkSettings.highlightColor ? " active" : ""}`,
-            style: `--ink:${color}`,
-            title: highlightName(color),
-            "aria-label": `${highlightName(color)} marker`,
-            "aria-pressed": String(color === inkSettings.highlightColor),
-            onclick: () => setInk({ highlightColor: color }),
-            type: "button",
-          }),
-        ),
-      ),
-      customColor(inkSettings.highlightColor, (highlightColor) => setInk({ highlightColor })),
-      el("i", { class: "tool-sep" }),
-      sizeSlider(inkSettings.highlightSize, 2, 14, (highlightSize) => setInk({ highlightSize }), inkSettings.highlightColor),
-      el("i", { class: "tool-sep" }),
-      toggle("Snap lines", inkSettings.snap, (snap) => setInk({ snap }), "Hold at the end of a stroke to straighten it"),
-    );
-  } else if (mode === "eraser") {
-    parts.push(
-      segmented(
-        [
-          ["stroke", "Whole stroke", "Remove entire strokes you touch"],
-          ["precise", "Precise", "Erase only what's under the eraser"],
-        ],
-        inkSettings.eraser,
-        (eraser) => setInk({ eraser }),
-      ),
-      el("i", { class: "tool-sep" }),
-      sizeSlider(inkSettings.eraserSize, 4, 60, (eraserSize) => setInk({ eraserSize }), "#9aa0a6"),
-      el("i", { class: "tool-sep" }),
-      el("button", { class: "ink-action danger", text: "Clear all ink", onclick: () => runCommand("clear-ink"), type: "button" }),
-    );
-  } else if (mode === "lasso") {
-    parts.push(el("span", { class: "ink-hint", text: "Circle ink or cards · drag inside to move · corner to resize · Del deletes" }));
-  }
-  bar.replaceChildren(...parts);
-}
-
-function customColor(value, onPick) {
-  const input = el("input", { type: "color", value: /^#[0-9a-f]{6}$/i.test(value) ? value : "#1f2328", title: "Custom colour", "aria-label": "Custom colour" });
-  input.addEventListener("input", () => onPick(input.value));
-  return el("label", { class: "custom-color", title: "Custom colour" }, [input]);
-}
-
-function sizeSlider(value, min, max, onChange, color) {
-  const preview = el("i", { class: "size-preview", style: `--ink:${color}` });
-  const readout = el("span", { class: "size-value", text: `${Number(value).toFixed(1)} px` });
-  const setPreview = (v) => {
-    const px = Math.max(2, Math.min(22, v * (app.mode === "highlighter" ? 2 : 1.2)));
-    preview.style.width = preview.style.height = `${px}px`;
-  };
-  setPreview(value);
-  const input = el("input", { type: "range", min: String(min), max: String(max), step: "0.2", value: String(value), title: "Stroke size", "aria-label": "Stroke size" });
-  input.addEventListener("input", () => {
-    setPreview(Number(input.value));
-    readout.textContent = `${Number(input.value).toFixed(1)} px`;
-    onChange(Number(input.value));
-  });
-  return el("label", { class: "size-slider" }, [el("span", { class: "size-dot" }, [preview]), input, readout]);
-}
-
-function toggle(label, value, onChange, title) {
-  const input = el("input", { type: "checkbox", checked: value ? true : null });
-  input.addEventListener("change", () => onChange(input.checked));
-  return el("label", { class: "ink-toggle", title }, [input, el("span", { text: label })]);
 }
 
 function mountZoom() {
   $("#zoomIn").addEventListener("click", () => zoomBy(1.2));
   $("#zoomOut").addEventListener("click", () => zoomBy(1 / 1.2));
   $("#zoomLabel").addEventListener("click", () => setZoom(1));
-  $("#fitBtn").addEventListener("click", fitBoard);
+  $("#fitBtn").addEventListener("click", () => fitBoard({ animate: true }));
   $("#undoBtn").addEventListener("click", () => undo());
   $("#redoBtn").addEventListener("click", () => redo());
 }

@@ -35,7 +35,7 @@ import {
   strokeInPolygon,
   strokePath,
 } from "./stroke.js";
-import { screenToWorld, shellRect, view, viewportWorldRect } from "./view.js";
+import { placeBar, screenToWorld, shellRect, view, viewportWorldRect } from "./view.js";
 
 export const INK_COLORS = ["#1f2328", "#2747d6", "#d93a2b", "#16834f", "#8b3fd1", "#e08a00", "#0e8fa8", "#e8417d"];
 export const HIGHLIGHT_COLORS = ["#ffe14d", "#7cf29a", "#7fd3ff", "#ff9ecf", "#ffb35c"];
@@ -58,6 +58,37 @@ const DEFAULTS = {
 const phone = Boolean(globalThis.matchMedia?.("(pointer: coarse)").matches && globalThis.screen && Math.min(screen.width, screen.height) < 600);
 const saved = prefs("ink2", {});
 export const inkSettings = { ...DEFAULTS, ...saved, ...(saved.fingerDrawsChosen ? {} : { fingerDraws: phone }) };
+const savedRecent = prefs("recent-ink", []);
+let recentInks = Array.isArray(savedRecent) ? savedRecent : [];
+export const recentInkKey = ({ tool, color, size, style }) =>
+  [tool, color, size, tool === "pen" ? style : ""].join(":");
+
+export function currentInkPreset(tool) {
+  return tool === "highlighter"
+    ? { tool, color: inkSettings.highlightColor, size: inkSettings.highlightSize }
+    : { tool, color: inkSettings.color, size: inkSettings.size, style: inkSettings.style };
+}
+
+export function recentInkPresets() {
+  const presets = [...recentInks, currentInkPreset("pen"), currentInkPreset("highlighter")];
+  return [...new Map(presets.map(preset => [recentInkKey(preset), preset])).values()].slice(0, 3);
+}
+
+export function applyInkPreset({ tool, color, size, style }) {
+  setInk(tool === "highlighter" ? { highlightColor: color, highlightSize: size } : { color, size, style });
+}
+
+function rememberInk({ tool, color, size, style }) {
+  const preset = tool === "highlighter" ? { tool, color, size } : { tool, color, size, style };
+  const key = recentInkKey(preset);
+  if (recentInks.length && recentInkKey(recentInks[0]) === key) return;
+  const previous = recentInks.findIndex(ink => recentInkKey(ink) === key);
+  if (previous >= 0) recentInks.splice(previous, 1);
+  recentInks.unshift(preset);
+  recentInks.length = Math.min(3, recentInks.length);
+  setPrefs("recent-ink", recentInks);
+  emit("ink:recent");
+}
 
 const layers = { hl: null, pen: null, live: null };
 const ctx = { hl: null, pen: null, live: null };
@@ -338,6 +369,7 @@ export function beginStroke(event, tool) {
   holdAnchor = { x: event.clientX, y: event.clientY };
   armHold();
   paintLiveNow();
+  emit("ink:drawing", true);
   sendPresence({ inkStroke: active }, { urgent: true });
 }
 
@@ -393,6 +425,7 @@ export function extendStroke(event) {
 
 export function cancelStroke() {
   clearTimeout(holdTimer);
+  emit("ink:drawing", false);
   active = null;
   activeBounds = null;
   sendPresence({ inkStroke: null }, { urgent: true });
@@ -401,6 +434,7 @@ export function cancelStroke() {
 
 export function endStroke() {
   clearTimeout(holdTimer);
+  emit("ink:drawing", false);
   if (!active) return;
   const { predicted, version, ...stroke } = active;
   active = null;
@@ -409,6 +443,7 @@ export function endStroke() {
     // Round coordinates so boards stay compact on disk and on the wire.
     stroke.points = stroke.points.map(([x, y, p]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round((p ?? 0.5) * 100) / 100]);
     addStroke(stroke);
+    rememberInk(stroke);
   }
   sendPresence({ inkStroke: null }, { urgent: true });
   scheduleRedraw();
@@ -715,11 +750,11 @@ function mountLassoBar() {
 function positionLassoBar() {
   if (!lassoBar) return;
   const show = lasso && lasso.mode === "idle" && lasso.bounds;
+  const fresh = lassoBar.hidden;
   lassoBar.hidden = !show;
   if (!show) return;
-  const b = lasso.bounds;
-  lassoBar.style.left = `${((b.x + b.r) / 2) * view.zoom + view.x}px`;
-  lassoBar.style.top = `${Math.max(56, b.y * view.zoom + view.y - 18)}px`;
+  const { x, y, r, b } = lasso.bounds;
+  placeBar(lassoBar, { left: x * view.zoom + view.x, top: y * view.zoom + view.y, width: (r - x) * view.zoom, height: (b - y) * view.zoom }, { fresh, skip: new Set(lasso.objectIds), gap: 18 });
 }
 
 export function deleteInkSelection() {

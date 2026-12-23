@@ -91,6 +91,10 @@ function renderStar() {
   button.setAttribute("aria-pressed", String(active));
   button.setAttribute("aria-label", active ? "Unstar this board" : "Star this board");
   button.title = active ? "Unstar this board" : "Star this board";
+  const tile = $('[data-action="star"]');
+  tile.classList.toggle("on", active);
+  tile.setAttribute("aria-pressed", String(active));
+  tile.querySelector("span").textContent = active ? "Starred" : "Star";
 }
 
 function renderSummary() {

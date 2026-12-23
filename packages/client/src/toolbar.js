@@ -4,15 +4,16 @@
 import { $, app, el, emit, on, prefs, setPrefs } from "./core.js";
 import { canEdit } from "./doc.js";
 import { iconMarkup } from "./icons.js";
+import { dressTool, mountTray } from "./tray.js";
 
 // Separators go where neighbouring tools belong to different groups.
 const GROUPS = { select: 0, hand: 0, pen: 1, highlighter: 1, eraser: 1, lasso: 1, note: 2, text: 2, shape: 2, arrow: 2, frame: 2, portal: 2, window: 2, math: 3, plot: 3, code: 3, comment: 4, lock: 5 };
-const DEFAULT_HIDDEN = ["highlighter", "lasso", "portal", "window", "frame", "comment", "lock", "laser"];
+const DEFAULT_HIDDEN = ["lasso", "portal", "window", "frame", "comment", "lock", "laser"];
 // Tools that change nothing: all a view-only guest gets (comments are read in their panel).
 const VIEW_ONLY_TOOLS = new Set(["select", "hand", "laser"]);
 // Phones keep their own layout: the everyday tools on the bar, the rest under More.
 const phone = globalThis.matchMedia?.("(max-width: 760px)");
-const PHONE_BAR = ["select", "pen", "eraser", "note", "text"];
+const PHONE_BAR = ["select", "pen", "highlighter", "eraser", "note", "text"];
 const layoutKey = () => (phone?.matches ? "toolbarLayoutPhone" : "toolbarLayout");
 const defaultHidden = () => (phone?.matches ? [...buttons.keys()].filter((id) => !PHONE_BAR.includes(id)) : DEFAULT_HIDDEN);
 
@@ -49,7 +50,9 @@ export function mountToolbar() {
   insert = bar.querySelector("#insertToolBtn");
   for (const button of bar.querySelectorAll(".tool")) {
     const id = idOf(button);
-    if (id) buttons.set(id, button);
+    if (!id) continue;
+    buttons.set(id, button);
+    dressTool(button, id);
   }
   more = el("button", {
     class: "tool more-tool", id: "moreToolsBtn", type: "button", title: "More tools", "aria-label": "More tools", "aria-haspopup": "menu", "aria-expanded": "false",
@@ -83,14 +86,23 @@ export function mountToolbar() {
   sized.observe(bar);
   const shell = bar.closest(".canvas-shell");
   if (shell) sized.observe(shell);
+  // The options of the tool in hand, or on phones of the selection, sit on the
+  // tray; what is above them moves up by their height.
+  const options = [$("#inkBar"), $("#objectToolbar"), $("#lassoBar")];
+  const raised = new ResizeObserver(() => {
+    const shown = options.find((node) => node?.offsetHeight);
+    if (shown) document.body.style.setProperty("--ink-h", `${shown.offsetHeight}px`);
+  });
+  for (const node of options) if (node) raised.observe(node);
   // The boards panel narrows the free canvas; measure again once the bar has moved.
   on("boards:panel", stackBars);
-  bar.addEventListener("transitionend", (event) => { if (event.propertyName === "left") stackBars(); });
+  bar.parentElement.addEventListener("transitionend", (event) => { if (["left", "right"].includes(event.propertyName)) stackBars(); });
   on("mode", markMore);
   // Access arrives with the workspace, and can change when a link is revoked.
   on("workspace", applyLayout);
   on("board:opened", applyLayout);
   phone?.addEventListener("change", applyLayout);
+  mountTray();
   applyLayout();
 }
 
@@ -98,6 +110,9 @@ export function mountToolbar() {
 function stackBars() {
   const shell = bar.closest(".canvas-shell");
   if (!shell) return;
+  // The pens rise out of a tray that fits; one that does not has to scroll.
+  const upright = ["left", "right"].includes(document.body.dataset.dock) && !phone?.matches;
+  bar.classList.toggle("scrolls", upright ? bar.scrollHeight > bar.clientHeight + 30 : bar.scrollWidth > bar.clientWidth + 2);
   const tools = bar.getBoundingClientRect();
   const edge = (selector, side) => shell.querySelector(selector)?.getBoundingClientRect()[side];
   const zoomLeft = edge(".zoom-bar", "left");
@@ -136,7 +151,7 @@ function applyLayout() {
     insert.hidden = true;
   }
   const moreShown = !viewOnly && hiddenNow.size > 0;
-  if (nodes.length && (tail.length || moreShown)) nodes.push(el("i", { class: "tool-sep" }));
+  if (nodes.length && tail.length) nodes.push(el("i", { class: "tool-sep" }));
   nodes.push(...tail);
   if (moreShown) {
     if (nodes.length) nodes.push(el("i", { class: "tool-sep" }));
@@ -165,8 +180,9 @@ function renderPopover() {
     ...order.filter((id) => hidden.has(id)).map((id) => {
       const info = toolInfo(id);
       const on = id === "lock" ? Boolean(app.stickyTool) : app.mode === id;
+      const key = info.key.replace(" or Space", "");
       return el("button", { class: `more-item${on ? " on" : ""}`, type: "button", role: "menuitem", dataset: { more: id }, title: info.title }, [
-        el("span", { class: "more-icon", html: info.svg }), el("span", { class: "more-label", text: info.label }), info.key ? el("kbd", { text: info.key }) : null,
+        el("span", { class: "more-icon", html: info.svg }), el("span", { class: "more-label", text: info.label }), key ? el("kbd", { text: key }) : null,
       ]);
     }),
     el("button", { class: "more-item more-customize", type: "button", role: "menuitem", dataset: { more: "customize" } }, [el("span", { class: "more-icon", html: iconMarkup("sliders") }), el("span", { class: "more-label", text: "Customize toolbar" })]),

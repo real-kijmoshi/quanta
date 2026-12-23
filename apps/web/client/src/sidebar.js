@@ -1,10 +1,11 @@
-// The sidebar: finding, opening, renaming, organising and deleting boards.
-
-
+// The boards panel: finding, opening, renaming, organising and deleting
+// boards. It floats over the canvas and closes when you go back to work,
+// unless it is pinned.
 import { $, download, el, emit, on, prefs, relativeTime, setPrefs, slug, toast } from "./core.js";
 import { deleteBoard, flushSave, importBoard, loadWorkspace, moveBoard, object, objectList, openBoard, readBoard, renameBoard, searchWorkspace, state } from "./doc.js";
 import { closeModal, createDialog, openMenu, openModal } from "./dialog.js";
 import { icon } from "./icons.js";
+import { boardThumb } from "./switcher.js";
 import { editFolder, folderPath, folderTree } from "./folders.js";
 import { openDefaultBoard } from "./screens.js";
 import { copyBoardLink, openShare } from "./share.js";
@@ -13,41 +14,63 @@ import { setMode } from "./canvas.js";
 import { centerOn, restoreView, view } from "./view.js";
 import { confirmSheet, openNewFile, openPanel } from "./ui.js";
 
-// The same width at which styles/mobile.css turns the sidebar into a drawer.
-const drawer = globalThis.matchMedia?.("(max-width: 1100px)");
-
 let boardFilter = "all";
 let renaming = false;
+let open = false;
+let pinned = false;
 
 const owner = () => state.workspace.access?.owner !== false;
-const plural = (count, noun) => `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
 const report = (error) => toast(error.message || "That did not work. Please try again.", "bad");
 
-export function setSidebarHidden(collapsed) {
-  $("#app").classList.toggle("sidebar-hidden", collapsed);
-  const sidebar = $("#sidebar");
+function paint() {
+  const panel = $("#sidebar");
   const toggle = $("#sidebarToggle");
-  const hadFocus = collapsed && sidebar.contains(document.activeElement);
-  sidebar.inert = collapsed;
-  sidebar.setAttribute("aria-hidden", String(collapsed));
-  // An open drawer covers the board, so nothing behind it takes focus.
-  const workspace = $(".workspace");
-  if (workspace) workspace.inert = !collapsed && Boolean(drawer?.matches);
-  toggle.setAttribute("aria-expanded", String(!collapsed));
+  const pin = $("#sidebarPinBtn");
+  panel.classList.toggle("open", open);
+  panel.inert = !open;
+  panel.setAttribute("aria-hidden", String(!open));
+  toggle.setAttribute("aria-expanded", String(open));
   toggle.setAttribute("aria-controls", "sidebar");
-  if (hadFocus) toggle.focus();
-  setTimeout(() => window.dispatchEvent(new Event("resize")), 180);
+  document.body.classList.toggle("boards-open", open);
+  document.body.classList.toggle("boards-pinned", pinned);
+  pin.setAttribute("aria-pressed", String(pinned));
+  const pinLabel = pinned ? "Unpin boards panel" : "Pin boards panel";
+  pin.title = pinLabel;
+  pin.setAttribute("aria-label", pinLabel);
+  emit("boards:panel");
 }
 
-const closeDrawer = () => {
-  if (drawer?.matches) setSidebarHidden(true);
-};
+function setPanelOpen(value) {
+  if (open === value) return;
+  open = value;
+  paint();
+}
+
+function closePanel({ unpin = false } = {}) {
+  if (!open) return;
+  const panel = $("#sidebar");
+  const hadFocus = panel.contains(document.activeElement);
+  open = false;
+  if (unpin && pinned) {
+    pinned = false;
+    setPrefs("boardsPinned", false);
+  }
+  paint();
+  if (hadFocus) $("#sidebarToggle").focus();
+}
+
+function setPinned(value) {
+  pinned = value;
+  setPrefs("boardsPinned", pinned);
+  if (pinned) open = true;
+  paint();
+}
 
 /** Open another board. Resolves false if it turns out not to be there. */
 export async function switchBoard(id) {
   if (!id) return false;
   if (id === state.board?.id) {
-    closeDrawer();
+    if (!pinned) closePanel();
     return true;
   }
   const loading = $("#boardLoading");
@@ -60,7 +83,7 @@ export async function switchBoard(id) {
       return false;
     }
     restoreView(id);
-    closeDrawer();
+    if (!pinned) closePanel();
     return true;
   } finally {
     clearTimeout(slow);
@@ -75,23 +98,27 @@ export function mountSidebar() {
     setPrefs("boardSort", sort.value);
     renderSidebar();
   };
+  pinned = prefs("boardsPinned", false) === true;
+  open = pinned;
+  paint();
   $("#newBoardBtn").addEventListener("click", () => openNewFile());
   $("#newFolderBtn").addEventListener("click", () => editFolder());
+  $("#sidebarClose").addEventListener("click", () => closePanel({ unpin: true }));
+  $("#sidebarPinBtn").addEventListener("click", () => setPinned(!pinned));
   $("#sidebarToggle").addEventListener("click", () => {
-    const collapsed = !$("#app").classList.contains("sidebar-hidden");
-    setSidebarHidden(collapsed);
-    // The drawer is a momentary thing; only the desktop choice is remembered.
-    if (!drawer?.matches) setPrefs("sidebarHidden", collapsed);
-    else if (!collapsed) $("#newBoardBtn").focus();
+    if (open) closePanel({ unpin: true });
+    else setPanelOpen(true);
   });
-  const preferred = () => (drawer?.matches ? true : prefs("sidebarHidden", false));
-  setSidebarHidden(preferred());
-  drawer?.addEventListener?.("change", () => setSidebarHidden(preferred()));
+  $("#canvasShell").addEventListener("pointerdown", (event) => {
+    if (!open || pinned) return;
+    if (event.target.closest(".island, .toolbar, .ink-bar, .obj-toolbar, .menu, .tools-more, .writing-desk")) return;
+    closePanel();
+  });
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !drawer?.matches || $("#app").classList.contains("sidebar-hidden") || document.querySelector("dialog[open]")) return;
+    if (event.key !== "Escape" || !open || document.querySelector("dialog[open]")) return;
     event.preventDefault();
-    event.stopPropagation();
-    setSidebarHidden(true);
+    event.stopImmediatePropagation();
+    closePanel({ unpin: true });
   });
 
   const search = $("#searchInput");
@@ -120,7 +147,10 @@ export function mountSidebar() {
   });
 
   on("workspace", renderSidebar);
-  on("board:opened", renderSidebar);
+  on("board:opened", () => {
+    renderSidebar();
+    if (!pinned) closePanel();
+  });
   on("board:renamed", renderSidebar);
   on("boards:starred", renderSidebar);
   on("boards:filter", (filter) => {
@@ -131,26 +161,22 @@ export function mountSidebar() {
 
 // ---------------------------------------------------------------------- rows
 
-function boardMeta(row) {
-  const size = row.objects ? plural(row.objects, "card") : row.strokes ? "handwriting" : "empty";
-  return row.updatedAt ? `Edited ${relativeTime(row.updatedAt)} · ${size}` : size;
-}
-
 export function boardItem(row, scope = "") {
   const active = row.id === state.board?.id;
-
   const starred = prefs("starredBoards", []).includes(row.id);
+  const time = el("time", { class: "row-time", text: row.updatedAt ? relativeTime(row.updatedAt) : "New" });
   const open = el("button", {
     type: "button",
     class: "board-row",
-    dataset: { board: row.id, key: `${scope}board:${row.id}`, kind: "board" },
+    dataset: { board: row.id, key: `${scope}board:${row.id}` },
     "aria-current": active ? "page" : null,
-    title: `${row.name} (board)`,
+    title: row.name,
     draggable: "true",
   }, [
-    icon("board"),
-    el("span", { class: "row-main" }, [el("strong", { text: row.name }), el("small", { text: boardMeta(row) })]),
+    boardThumb(row),
+    el("span", { class: "row-name" }, [el("span", { text: row.name })]),
     starred ? icon("star", "row-star") : null,
+    time,
     starred ? el("span", { class: "sr-only", text: "Starred" }) : null,
   ]);
   const actions = el("button", {
@@ -362,7 +388,7 @@ async function renderSearch(query) {
 function focusObject(id) {
   const target = object(id);
   if (!target) return;
-  closeDrawer();
+  if (!pinned) closePanel();
   centerOn(target.x + target.w / 2, target.y + target.h / 2, Math.max(view.zoom, 0.8));
   setMode("select");
   select([id]);
