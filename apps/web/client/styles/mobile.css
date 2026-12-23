@@ -25,7 +25,8 @@
   .top-spacer { display: none; }
   .board-name { flex: 1 1 60px; width: auto; max-width: 260px; }
   .panel-toggles { gap: 0; margin-right: 0; }
-  .top-action { min-width: 52px; }
+  .top-action { min-width: 40px; }
+  .top-action span { display: none; }
   #teamCount { display: none; }
   .team-btn { padding: 0 var(--space-2); }
   .peer-stack { display: none; }

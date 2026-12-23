@@ -74,8 +74,8 @@
   }
   html, body { overscroll-behavior: none; }
 
-  .top-chrome { top: calc(var(--m-safe-t) + 8px); left: calc(8px + var(--m-safe-l)); right: calc(8px + var(--m-safe-r)); gap: 8px; }
-  .top-left, .top-right { height: 48px; padding: 3px 4px; }
+  .top-chrome { height: calc(var(--bar-h) + var(--m-safe-t)); padding: var(--m-safe-t) var(--m-safe-r) 0 var(--m-safe-l); gap: 0; }
+  .top-left, .top-right { padding: 0 6px; }
   .top-left { flex: 1 1 auto; min-width: 0; }
   .top-left .title-group { flex: 1 1 auto; min-width: 0; }
   .top-left .icon-btn, .top-left .favorite-board { display: none; }
@@ -90,7 +90,7 @@
   .share-btn { height: 40px; padding: 0 12px; }
   .top-right .island-btn { width: 40px; height: 40px; }
 
-  .boards-panel { z-index: 44; top: calc(12px + var(--m-safe-t)); bottom: calc(12px + var(--m-safe-b)); left: calc(12px + var(--m-safe-l)); width: min(300px, calc(100vw - 24px - var(--m-safe-l) - var(--m-safe-r))); }
+  .boards-panel { z-index: 44; width: min(320px, calc(100vw - 48px)); padding: var(--m-safe-t) 0 var(--m-safe-b) var(--m-safe-l); box-shadow: var(--shadow-md); }
   .side-actions .primary-btn, .side-search input, .nav-item { min-height: 44px; }
   #searchInput { font-size: var(--text-lg); }
   .minimap { display: none; }

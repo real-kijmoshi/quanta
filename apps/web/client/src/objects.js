@@ -26,7 +26,7 @@ import { buildPlot, renderPlot, setParamInText } from "./plot.js";
 import { escapeHtml, renderRich, tex, toggleTask } from "./rich.js";
 import { availableLanguages, pythonWhere, runCodeObject } from "./run.js";
 import { displayInk } from "./theme.js";
-import { view } from "./view.js";
+import { shellRect, view } from "./view.js";
 
 const nodes = new Map();
 // Reverse connector lookup: moving a card visits its connectors, not the board.
@@ -858,7 +858,10 @@ export function updateSelectionUI() {
     toolbarKey = key;
   }
   toolbar.hidden = false;
-  toolbar.style.left = `${left + width / 2}px`;
+  // Keep all of it on screen, whatever edge the selection is near.
+  const room = shellRect().width;
+  const half = Math.min(toolbar.offsetWidth, room) / 2 + 8;
+  toolbar.style.left = `${Math.round(Math.max(half, Math.min(left + width / 2, room - half)))}px`;
   toolbar.style.top = `${Math.max(64, top - 14)}px`;
 }
 
