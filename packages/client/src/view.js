@@ -57,15 +57,17 @@ export const shellRect = () => (cachedRect ??= shell.getBoundingClientRect());
 export function usableRect() {
   const box = shellRect();
   const side = Math.min(INSET_SIDE, box.width / 4);
-  const top = Math.min(INSET_TOP, box.height / 4);
+  const dock = box.width > 760 ? document.body?.dataset?.dock : "";
+  const top = Math.min(INSET_TOP + (dock === "top" ? 70 : 0), box.height / 4);
   const stacked = shell.classList?.contains("bars-stacked");
   const bottomInset = stacked ? 140 : box.width <= 760 ? 132 : INSET_BOTTOM;
   const bottom = Math.max(top + 1, box.height - Math.min(bottomInset, box.height / 4));
-  // Open panels cover the edges of a wide canvas (--boards-space and --panel-space).
-  const wide = box.width > 760;
-  const left = side + (wide && document.body?.classList?.contains("boards-open") ? 328 : 0);
+  // Open panels and a side toolbar cover the edges of a wide canvas
+  // (--boards-space, --panel-space and data-dock).
+  const boards = box.width > 1000 && document.body?.classList?.contains("boards-open");
+  const left = side + (boards ? 328 : 0) + (dock === "left" ? 64 : 0);
   const open = box.width > 1100 ? document.querySelector?.(".panel:not([hidden])") : null;
-  const right = Math.max(left + 1, box.width - side - (open ? open.offsetWidth + 12 : 0));
+  const right = Math.max(left + 1, box.width - side - (open ? open.offsetWidth + 12 : 0) - (dock === "right" ? 64 : 0));
   return { left, top, right, bottom, width: right - left, height: bottom - top, cx: (left + right) / 2, cy: (top + bottom) / 2 };
 }
 
@@ -374,6 +376,28 @@ export function fitRect(rect, padding = 80, maxZoom = 1.4, { animate = false } =
   view.x = area.cx - target.centre.x * target.zoom;
   view.y = area.cy - target.centre.y * target.zoom;
   applyView();
+}
+
+/**
+ * Bring a box in board coordinates into the clear part of the screen with the
+ * smallest move that does it, zooming out only when it is too big to fit.
+ */
+export function reveal({ x, y, w, h }) {
+  const area = usableRect();
+  const pad = Math.min(16, area.width / 16);
+  const zoom = Math.min(view.zoom, fitTarget({ x, y, r: x + w, b: y + h }, pad, MAX_ZOOM).zoom);
+  const shift = (from, size, low, high) => Math.max(low + pad - from, Math.min(0, high - pad - from - size));
+  // Zoom around the box itself, then slide it the rest of the way in.
+  const left = view.x + (x + w / 2) * view.zoom - (w * zoom) / 2;
+  const top = view.y + (y + h / 2) * view.zoom - (h * zoom) / 2;
+  const dx = shift(left, w * zoom, area.left, area.right);
+  const dy = shift(top, h * zoom, area.top, area.bottom);
+  if (zoom === view.zoom && !dx && !dy) return;
+  const centre = {
+    x: x + w / 2 + (area.cx - left - dx - (w * zoom) / 2) / zoom,
+    y: y + h / 2 + (area.cy - top - dy - (h * zoom) / 2) / zoom,
+  };
+  glideTo({ zoom, centre }, 220);
 }
 
 export function fitBoard({ animate = false } = {}) {

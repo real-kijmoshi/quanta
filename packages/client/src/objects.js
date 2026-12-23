@@ -33,7 +33,7 @@ import { escapeHtml, renderRich, tex, toggleTask } from "./rich.js";
 import { availableLanguages, pythonWhere, runCodeObject, trustCode } from "./run.js";
 import { safeColor, safeNumber } from "./safe.js";
 import { displayInk } from "./theme.js";
-import { placeBar, view, viewportWorldRect } from "./view.js";
+import { placeBar, reveal, view, viewportWorldRect } from "./view.js";
 
 const nodes = new Map();
 // Reverse connector lookup: moving a card visits its connectors, not the board.
@@ -1212,6 +1212,7 @@ export function createObjectAt(type, point, extra = {}) {
   syncObjects([obj.id]);
   select([obj.id]);
   if (!["image", "comment", "frame", "arrow", "portal"].includes(type) && extra.edit !== false) startEdit(obj.id);
+  if (type !== "arrow" && extra.edit !== false) reveal(obj);
   if (type === "portal" && !props.boardId) emit("portal:pick", obj.id);
   if (type === "frame" && !props.page) toast("Frame added — frames become presentation slides");
   return obj;

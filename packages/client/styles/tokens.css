@@ -4,7 +4,7 @@
 
    Breakpoints (custom properties cannot be used in media queries):
      <= 1100px folder name and peer avatars give way to the count
-     <=  900px boards-open trims the top-left island
+     <= 1000px the boards panel lies over the bars instead of moving them
      <=  760px phone layout */
 
 :root {

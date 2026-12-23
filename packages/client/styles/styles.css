@@ -235,7 +235,8 @@ body.booting #app { visibility: hidden; }
 .top-chrome .island { pointer-events: auto; border-radius: 15px; }
 .top-left, .top-right { display: flex; align-items: center; gap: 2px; height: 100%; padding: 0 5px; }
 .top-left { flex: 0 1 auto; min-width: 0; }
-@media (min-width: 761px) {
+/* With less room than this the panel lies over the bars instead of moving them. */
+@media (min-width: 1001px) {
   body.boards-open { --boards-space: calc(var(--boards-w) + var(--edge)); }
 }
 .title-group { display: flex; align-items: center; gap: var(--space-1); min-width: 0; flex: 1 1 auto; }

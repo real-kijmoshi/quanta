@@ -8,10 +8,6 @@
   .account-art { padding: var(--space-5); }
   .account-art-notes > div { width: 125px; height: 130px; font-size: var(--text-md); padding: var(--space-4); }
 }
-@media (max-width: 900px) {
-  body.boards-open .top-left .favorite-board, body.boards-open .top-left .save-status { display: none; }
-  body.boards-open .board-name { min-width: 0; }
-}
 
 @media (pointer: coarse) {
   .empty-board .keys-hint { display: none; }

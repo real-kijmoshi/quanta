@@ -104,8 +104,10 @@ body.space-pan .canvas-shell { cursor: grabbing; }
 .obj textarea[readonly] { pointer-events: none; cursor: default; user-select: none; }
 .obj textarea:not([readonly]),
 .obj input { user-select: text; }
-.obj textarea::placeholder { color: rgba(32, 34, 37, .3); }
+.obj textarea::placeholder { color: color-mix(in srgb, currentColor 55%, transparent); }
 .obj.editing { box-shadow: 0 0 0 2px var(--accent), var(--shadow-md); }
+/* The card is already framed while it is edited; a second box around its text would only be noise. */
+.obj.editing textarea:focus-visible { outline: none; }
 .obj-note {
   background: var(--note-yellow);
   box-shadow: var(--shadow-sm);
@@ -644,7 +646,6 @@ body.presenting .canvas-grid { opacity: .4; }
 [data-theme="studio"] .plot-sliders input[type="range"] { accent-color: var(--accent); }
 [data-theme="studio"] .obj-text,
 [data-theme="studio"] .shape-label { color: var(--ink); }
-[data-theme="studio"] .obj textarea::placeholder { color: rgba(236, 238, 242, .3); }
 [data-theme="studio"] .obj-frame:not(.page) { border-color: var(--line); background: rgba(255, 255, 255, .015); }
 [data-theme="studio"] .frame-name { color: var(--muted); }
 [data-theme="studio"] .obj-frame.page { background: var(--white); box-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 4px 14px rgba(0, 0, 0, .3); }
@@ -741,9 +742,8 @@ body.presenting .minimap, body.presenting .qc-layer, body.read-only .qc-layer { 
 .obj-note[data-color="plain"] { color: var(--ink); }
 .obj-note .rich, .obj-note textarea { font-weight: 650; letter-spacing: -.012em; line-height: 1.42; }
 .obj-note.selected, .obj-note.editing { box-shadow: 0 1px 2px rgba(37, 40, 36, .1), 0 12px 22px -8px var(--lift); }
-.obj-note.editing { outline: 1.75px solid var(--select-line); outline-offset: 3px; }
+.obj-note.editing { outline: 2.5px solid var(--select-line); outline-offset: 0; }
 .canvas-shell.carrying .obj-note { box-shadow: 0 1px 3px rgba(37, 40, 36, .18); }
-.obj-note textarea::placeholder { color: color-mix(in srgb, var(--note-ink) 45%, transparent); }
 
 .shape-label { font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
 .obj-shape[data-color]:not([data-color="plain"]) .shape-label { color: var(--note-ink); }
