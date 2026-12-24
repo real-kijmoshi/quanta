@@ -71,3 +71,12 @@ export async function lassoAround(page, box, pad = 25) {
   for (const [a, c] of path.slice(1)) await page.mouse.move(a, c, { steps: 6 });
   await page.mouse.up();
 }
+
+/** Wait until a check in the page holds. page.waitForFunction takes the promise of an async check for a yes. */
+export async function until(page, check, arg, { timeout = 20000 } = {}) {
+  const end = Date.now() + timeout;
+  while (!(await page.evaluate(check, arg))) {
+    if (Date.now() > end) throw new Error(`Timed out waiting for ${check}`);
+    await page.waitForTimeout(40);
+  }
+}

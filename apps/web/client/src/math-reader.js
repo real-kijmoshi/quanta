@@ -1,19 +1,17 @@
-// Reads handwritten maths from the strokes themselves, on this device, with the CoMER model
-// (through ink-on). Nothing is uploaded; the model is fetched once and kept by the browser.
+// Reads handwritten maths on this device with the TexTeller model. Nothing is uploaded; the
+// model is fetched once and kept by the browser.
 import { strokeBounds } from "./stroke.js";
 import { inkLines } from "./recognition-model.js";
 
-const SIDE = 448; // the square the accurate reader looks at
-// Each reader has its own worker, kept while it is being used so the model is loaded once.
-const READERS = {
-  quick: { files: "../vendor/comer/models/vocab.json", script: () => new Worker(new URL("./math-reader-worker.js", import.meta.url), { type: "module" }), idle: 120_000 },
-  accurate: { files: "../vendor/accurate/ort-wasm-simd-threaded.asyncify.mjs", script: () => new Worker(new URL("./math-reader-accurate-worker.js", import.meta.url), { type: "module" }), idle: 600_000 },
-};
+const SIDE = 448; // the square the reader looks at
+const IDLE = 600_000; // the worker is kept while it is being used, so the model is loaded once
+let worker = null;
+let timer = 0;
 let busy = false;
 
-/** Is this reader part of the build? A build made offline leaves them out. */
-export async function readerAvailable(kind = "quick") {
-  try { return (await fetch(new URL(READERS[kind].files, import.meta.url))).ok; } catch { return false; }
+/** Is the reader part of the build? A build made offline leaves it out. */
+export async function readerAvailable() {
+  try { return (await fetch(new URL("../vendor/reader/ort-wasm-simd-threaded.asyncify.mjs", import.meta.url), { method: "HEAD" })).ok; } catch { return false; }
 }
 
 const isBar = (item) => item.r - item.x >= 24 && item.b - item.y <= (item.r - item.x) * 0.25;
@@ -74,7 +72,7 @@ export function readerStrokes(strokes) {
   });
 }
 
-/** One line drawn as the accurate reader was taught to see writing: bold, black on white, filling a square. */
+/** One line drawn as the reader was taught to see writing: bold, black on white, filling a square. */
 export function linePicture(strokes, side = SIDE) {
   const drawn = readerStrokes(strokes);
   const points = drawn.flatMap((stroke) => stroke.points);
@@ -110,45 +108,34 @@ export function linePicture(strokes, side = SIDE) {
   return Float32Array.from({ length: side * side }, (_, i) => (pixels[i * 4] / 255 - 0.9545467) / 0.15394445);
 }
 
-async function prepare(kind, lines) {
-  if (kind === "accurate") {
-    const inputs = lines.map((line) => linePicture(line.strokes));
-    return { message: { inputs, side: SIDE }, transfer: inputs.map((input) => input.buffer) };
-  }
-  const { preprocessStrokes } = await import("../vendor/comer/core.js");
-  const inputs = lines.map((line) => preprocessStrokes(readerStrokes(line.strokes)));
-  return { message: { inputs }, transfer: inputs.flatMap((input) => [input.tensor.buffer, input.mask.buffer]) };
-}
-
 /** One entry of LaTeX per line of writing. */
-export async function readMath(strokes, progress = () => {}, kind = "quick") {
+export async function readMath(strokes, progress = () => {}) {
   if (busy) throw new Error("Still reading the last selection");
   const lines = mathLines(strokes);
   if (!lines.length) throw new Error("Select handwriting to read.");
   if (lines.length > 12) throw new Error("Select up to 12 lines at a time.");
-  const reader = READERS[kind];
   busy = true;
-  clearTimeout(reader.timer);
+  clearTimeout(timer);
   try {
-    const { message, transfer } = await prepare(kind, lines);
+    const inputs = lines.map((line) => linePicture(line.strokes));
     return await new Promise((resolve, reject) => {
-      reader.worker ??= reader.script();
+      worker ??= new Worker(new URL("./math-reader-worker.js", import.meta.url), { type: "module" });
       const id = Math.random();
-      reader.worker.onmessage = ({ data }) => {
+      worker.onmessage = ({ data }) => {
         if (data.id !== id) return;
         if (data.type === "progress") progress(data.message);
         else if (data.type === "result") resolve(data.lines);
         else reject(new Error(data.message));
       };
-      reader.worker.onerror = (event) => reject(new Error(event.message || "The handwriting reader could not start"));
-      reader.worker.postMessage({ id, ...message }, transfer);
+      worker.onerror = (event) => reject(new Error(event.message || "The handwriting reader could not start"));
+      worker.postMessage({ id, inputs, side: SIDE }, inputs.map((input) => input.buffer));
     });
   } catch (error) {
-    reader.worker?.terminate();
-    reader.worker = null;
+    worker?.terminate();
+    worker = null;
     throw error;
   } finally {
     busy = false;
-    reader.timer = setTimeout(() => { reader.worker?.terminate(); reader.worker = null; }, reader.idle);
+    timer = setTimeout(() => { worker?.terminate(); worker = null; }, IDLE);
   }
 }

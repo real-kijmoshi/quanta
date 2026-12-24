@@ -76,31 +76,11 @@ const vendor = {
 for (const [to, from] of Object.entries(vendor)) {
   await cp(new URL('../../' + from, root), new URL(`vendor/${to}`, app), { recursive: true });
 }
-// Reading handwritten maths on this device: ink-on (Apache-2.0) runs the CoMER model with onnxruntime-web.
-// The code comes from node_modules; the 7.6 MB of weights from the ink-on release, checked against a pinned hash.
-const comer = new URL('vendor/comer/', app);
-const inkOn = new URL('../../node_modules/ink-on/dist-lib/', root);
-await mkdir(new URL('chunks/', comer), { recursive: true });
-await mkdir(new URL('ort/', comer), { recursive: true });
-await cp(new URL('core.js', inkOn), new URL('core.js', comer));
-for (const chunk of (await readdir(new URL('chunks/', inkOn))).filter((name) => name.endsWith('.js'))) {
-  const code = await readFile(new URL(`chunks/${chunk}`, inkOn), 'utf8');
-  if (!code.includes('from "onnxruntime-web"')) throw new Error(`ink-on ${chunk} no longer imports onnxruntime-web the way the build expects`);
-  await writeFile(new URL(`chunks/${chunk}`, comer), code.replace('from "onnxruntime-web"', 'from "../ort/ort.wasm.min.mjs"'));
-}
-for (const file of ['ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) {
-  await cp(new URL(`../../node_modules/onnxruntime-web/dist/${file}`, root), new URL(`ort/${file}`, comer));
-}
-const WEIGHTS = {
-  'encoder_int8.onnx': '272f17c7b120db61db6cd8d77e695d0139144044abd57d9b23284435a5d916fa',
-  'decoder_int8.onnx': '658901d81ca3aa4b62b0da262e8fe67ebcfdac19cfb52ca2cfd076bebd481088',
-  'vocab.json': '6ef75b588049981d2b5b2ceedcc7066dddcbb0c7d04ee2cbfb0ec861f192a850',
-};
-const weightCache = new URL('.cache/comer/', root);
-await mkdir(weightCache, { recursive: true });
+const downloads = new URL('.cache/reader/', root);
+await mkdir(downloads, { recursive: true });
 /** A file from the network that has to be exactly the one this build was checked against; kept between builds. */
 async function pinned(url, sha, to) {
-  const cached = new URL(sha, weightCache);
+  const cached = new URL(sha, downloads);
   let bytes = existsSync(cached) ? await readFile(cached) : null;
   if (!bytes || createHash('sha256').update(bytes).digest('hex') !== sha) {
     const response = await fetch(url);
@@ -122,12 +102,10 @@ async function optional(folder, what, files) {
     console.warn(`${what} left out: ${error.message}`);
   }
 }
-await optional(new URL('models/', comer), 'The handwriting reader', Object.entries(WEIGHTS)
-  .map(([name, sha]) => [`https://github.com/kimseungdae/ink-on/releases/download/v0.1.0/${name}`, sha, name]));
-// The optional accurate reader (TexTeller, Apache-2.0). Only its runtime ships with the site; the
-// 256 MB of weights come from Hugging Face when somebody asks for it (math-reader-accurate-worker.js).
+// Reads handwritten maths on this device (TexTeller, Apache-2.0). Only its runtime ships with the site; the
+// 256 MB of weights come from Hugging Face when somebody asks for it (math-reader-worker.js).
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/';
-await optional(new URL('vendor/accurate/', app), 'The accurate handwriting reader', [
+await optional(new URL('vendor/reader/', app), 'The handwriting reader', [
   ['https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js', '8b5a3171f8876bab2b1820a7d65eb87628e3d30bb5ea85b9dd398e76eb34decb', 'transformers.min.js'],
   [`${ORT}ort-wasm-simd-threaded.asyncify.mjs`, '0966b6105cd936744498aa60df7a22cbd47af3374dbc64a9ab561c08a71e3611', 'ort-wasm-simd-threaded.asyncify.mjs'],
   [`${ORT}ort-wasm-simd-threaded.asyncify.wasm`, '49871f5a4409519797e127440868a6d1923339d9185907f301a5b2a1d90af082', 'ort-wasm-simd-threaded.asyncify.wasm'],
@@ -155,7 +133,7 @@ for (const dir of ['', '../shared/']) {
 }
 // Of KaTeX, only what rich.js loads; browsers with service workers use woff2.
 const offline = precache.filter((file) => file !== 'sw.js'
-  && !/^vendor\/(comer|accurate)\//.test(file) // fetched when somebody first selects handwriting, then kept by the browser
+  && !/^vendor\/reader\//.test(file) // fetched when somebody first selects handwriting, then kept by the browser
   && !/^vendor\/katex\/(?!katex\.min\.(js|css)$|fonts\/.*\.woff2$)/.test(file)).sort();
 // The version changes with any precached file or the worker itself, which is
 // how browsers notice an update. QUANTA_BUILD_ID forces a new one.

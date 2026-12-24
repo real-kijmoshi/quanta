@@ -2,7 +2,7 @@
 // formulas, on handwriting (the reader is stubbed here), and on a doubtful reading.
 import assert from "node:assert/strict";
 import { launchBrowser, startStaticServer } from "./harness.mjs";
-import { lassoAround, write } from "../../../../tests/handwriting-helper.mjs";
+import { lassoAround, until, write } from "../../../../tests/handwriting-helper.mjs";
 
 const browser = await launchBrowser();
 const site = await startStaticServer();
@@ -12,7 +12,7 @@ try {
   page.on("pageerror", (error) => errors.push(error.stack));
   page.setDefaultTimeout(12000);
   await page.goto(site.origin + "/app/");
-  await page.waitForFunction(async () => (await import("./src/doc.js")).state.board);
+  await until(page, async () => (await import("./src/doc.js")).state.board);
   await page.evaluate(async () => {
     const doc = await import("./src/doc.js");
     await doc.openBoard((await doc.createBoard("Maths")).id);
@@ -33,7 +33,7 @@ try {
   await toolbarButton("Solve").waitFor();
   await toolbarButton("Plot").waitFor();
   await toolbarButton("Solve").click();
-  await page.waitForFunction(async () => (await import("./src/doc.js")).objectList().some((o) => o.type === "math"));
+  await until(page, async () => (await import("./src/doc.js")).objectList().some((o) => o.type === "math"));
   let [solved] = await cards("math");
   assert.match(solved.text, /x1 = \(-b - sqrt\(D\)\)\/\(2a\)/);
   assert.equal(solved.props.smart.from, "solve");
@@ -51,7 +51,7 @@ try {
   // Plot the same thing: where the two sides meet are the solutions.
   await page.evaluate(async (id) => (await import("./src/objects.js")).select([id]), equation);
   await toolbarButton("Plot").click();
-  await page.waitForFunction(async () => (await import("./src/doc.js")).objectList().some((o) => o.type === "plot"));
+  await until(page, async () => (await import("./src/doc.js")).objectList().some((o) => o.type === "plot"));
   const [plot] = await cards("plot");
   assert.match(plot.text, /f\(x\) = x\^2 - 5x \+ 6/);
   assert.match(plot.text, /\(2, 0\)/);
@@ -60,7 +60,7 @@ try {
   // A circle is a curve in x and y, drawn as one.
   await addCard("note", "x^2 + y^2 = 9", 100, 500);
   await toolbarButton("Plot").click();
-  await page.waitForFunction(async () => (await import("./src/doc.js")).objectList().filter((o) => o.type === "plot").length === 2);
+  await until(page, async () => (await import("./src/doc.js")).objectList().filter((o) => o.type === "plot").length === 2);
   const circle = (await cards("plot")).find((p) => p.text.includes("y^2"));
   assert.match(circle.text, /x: -5\.\.5/);
   await page.waitForSelector(`[data-id="${circle.id}"] path.plot-curve[d^="M"]`);
@@ -69,8 +69,8 @@ try {
   await addCard("note", "Buy milk and eggs tomorrow", 600, 500);
   assert.equal(await toolbarButton("Solve").count(), 0);
 
-  // Real handwriting, no stand-ins: written with the pen, circled with the lasso, read by the model on
-  // this device from the strokes, and worked out by the board. No question is asked when it makes sense.
+  // Real handwriting: written with the pen and circled with the lasso. The reader is a large download,
+  // so it is asked for first, and nothing is fetched or changed when the answer is no.
   // Out of the way first: the lasso takes a card it covers, and these would be read along with the ink.
   await page.evaluate(async () => {
     const doc = await import("./src/doc.js");
@@ -78,41 +78,35 @@ try {
   });
   await page.mouse.click(1000, 700);
   await page.keyboard.press("Escape");
-  const readOnDevice = async (text, left, top) => {
-    const box = await write(page, text, left, top, 56);
-    await lassoAround(page, box);
-    await page.locator("#lassoBar button.tb-smart", { hasText: "Solve" }).click();
-  };
+  const outside = [];
+  page.on("request", (request) => { if (/huggingface|transformers\.min/.test(request.url())) outside.push(request.url()); });
   const mathBefore = (await cards("math")).length;
-  await readOnDevice("2x+3=11", 330, 560);
-  // The quick reader is always checked, and offers the accurate one.
-  const asked = page.locator("dialog.smart-confirm");
-  await asked.waitFor({ timeout: 90000 });
-  assert.match(await asked.textContent(), /quick reader[\s\S]*accurate reader \(256 MB, once\)/);
-  assert.match(await asked.locator("textarea").inputValue(), /2 ?x ?\+ ?3 ?= ?11/);
-  await asked.getByRole("button", { name: "Use this" }).click();
-  await page.waitForFunction(async (n) => (await import("./src/doc.js")).objectList().filter((o) => o.type === "math").length === n + 1, mathBefore);
-  await page.waitForFunction(() => /x = 4/.test(document.querySelector("#toast")?.textContent ?? ""));
-  // A stacked fraction stays one expression: (x+1) over 2, a bar, = 4.
-  await page.evaluate(async () => (await import("./src/objects.js")).select([]));
-  await page.keyboard.press("Escape");
-  await write(page, "x+1", 760, 380, 44);
-  await page.mouse.move(740, 448); await page.mouse.down(); await page.mouse.move(850, 449, { steps: 12 }); await page.mouse.up();
-  await write(page, "2", 788, 462, 44);
-  const fraction = await write(page, "=4", 885, 420, 56);
-  await lassoAround(page, { x: 740, y: 350, r: fraction.r, b: 520 });
+  await lassoAround(page, await write(page, "2x+3=11", 330, 560, 56));
   await page.locator("#lassoBar button.tb-smart", { hasText: "Solve" }).click();
-  await asked.waitFor({ timeout: 60000 });
-  await asked.getByRole("button", { name: "Use this" }).click();
-  await page.waitForFunction(() => /x = 7/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 60000 })
-    .catch(async (error) => { throw new Error(`${error.message}\ntoast: ${await page.locator("#toast").textContent()}`); });
+  const offer = page.locator("dialog.smart-confirm");
+  await offer.waitFor();
+  assert.match(await offer.textContent(), /256 MB[\s\S]*stays on this device/);
+  await offer.getByRole("button", { name: "Not now" }).click();
+  await page.waitForTimeout(300);
+  assert.equal((await cards("math")).length, mathBefore);
+  assert.deepEqual(outside, []);
+  assert.equal(await page.evaluate(async () => (await import("./src/math-reader.js")).readerAvailable()), true, "the build has the reader's runtime");
+  // A stacked fraction stays one expression: x over 2, a bar, = 4.
+  const lines = await page.evaluate(async () => {
+    const { mathLines } = await import("./src/math-reader.js");
+    const stroke = (...points) => ({ tool: "pen", size: 3, points: points.map(([x, y]) => [x, y, 0.5]) });
+    const fraction = [stroke([760, 380], [790, 424]), stroke([790, 380], [760, 424]), stroke([740, 448], [850, 449]), stroke([770, 470], [800, 470], [770, 510], [800, 510]), stroke([885, 440], [915, 440]), stroke([885, 460], [915, 460])];
+    const next = [stroke([740, 700], [770, 744]), stroke([770, 700], [740, 744])];
+    return mathLines([...fraction, ...next]).map((line) => line.strokes.length);
+  });
+  assert.deepEqual(lines, [6, 2]);
   await page.evaluate(async () => { const doc = await import("./src/doc.js"); doc.removeStrokes(Object.keys(doc.state.board.strokes)); (await import("./src/ink.js")).clearInkSelection(); });
 
   // Handwriting: lasso it, and the reader's lines are worked out by the same engine.
   await page.evaluate(async () => {
     const smart = await import("./src/smart.js");
     window.__reads = 0;
-    smart.connectAssistant({ ready: () => true, read: async () => { window.__reads += 1; return { lines: ["2x + 3 = 11"], unsure: false }; } });
+    smart.connectAssistant({ ready: () => true, prepare: null, read: async () => { window.__reads += 1; return { lines: ["2x + 3 = 11"], unsure: false }; } });
     const doc = await import("./src/doc.js");
     const ink = await import("./src/ink.js");
     const objects = await import("./src/objects.js");
@@ -122,7 +116,7 @@ try {
     ink.selectInk(["w1", "w2"]);
   });
   await page.locator("#lassoBar button.tb-smart", { hasText: "Solve" }).click();
-  await page.waitForFunction(async () => (await import("./src/doc.js")).objectList().filter((o) => o.type === "math").length === 2);
+  await until(page, async () => (await import("./src/doc.js")).objectList().filter((o) => o.type === "math").length === 2);
   const handwritten = (await cards("math")).find((card) => card.text.includes("2x + 3 = 11"));
   assert.match(handwritten.text, /x = \(11 - 3\)\/2/);
   assert.equal(await page.evaluate(() => window.__reads), 1);
@@ -131,7 +125,7 @@ try {
   // Plot reads nothing again: the reading is remembered for the same ink.
   await page.evaluate(async () => (await import("./src/ink.js")).selectInk(["w1", "w2"]));
   await page.locator("#lassoBar button.tb-smart", { hasText: "Plot" }).click();
-  await page.waitForFunction(async () => (await import("./src/doc.js")).objectList().filter((o) => o.type === "plot").length === 3);
+  await until(page, async () => (await import("./src/doc.js")).objectList().filter((o) => o.type === "plot").length === 3);
   assert.equal(await page.evaluate(() => window.__reads), 1);
 
   // A doubtful reading is shown first, and the person's fix is what gets solved.
@@ -149,7 +143,7 @@ try {
   assert.match(await check.textContent(), /The 7 could be a 1/);
   await check.locator("textarea").fill("x + 1 = 3");
   await check.getByRole("button", { name: "Use this" }).click();
-  await page.waitForFunction(async () => (await import("./src/doc.js")).objectList().some((o) => o.type === "math" && o.text.includes("x + 1 = 3")));
+  await until(page, async () => (await import("./src/doc.js")).objectList().some((o) => o.type === "math" && o.text.includes("x + 1 = 3")));
   assert.match(await page.locator("#toast").textContent(), /x = 2/);
 
   // A decimal point that was written and not read is asked about: 4.5 must not quietly become 45.
@@ -209,7 +203,7 @@ try {
   // On a phone the answer comes into sight, clear of the bars.
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await phone.goto(site.origin + "/app/");
-  await phone.waitForFunction(async () => (await import("./src/doc.js")).state.board);
+  await until(phone, async () => (await import("./src/doc.js")).state.board);
   await phone.evaluate(async () => {
     const doc = await import("./src/doc.js");
     await doc.openBoard((await doc.createBoard("Phone")).id);

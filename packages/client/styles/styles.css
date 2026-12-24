@@ -551,7 +551,6 @@ body.booting #app { visibility: hidden; }
 .lasso-bar .tb-btn { white-space: nowrap; }
 .smart-confirm textarea { width: 100%; margin: 12px 0 8px; font-size: var(--text-lg); font-family: var(--mono); resize: vertical; }
 .smart-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-.smart-confirm-other { display: block; width: 100%; }
 
 .ai-msg .ai-text > .ai-prose > * + * { margin-top: 8px; }
 .ai-msg .ai-text :is(.ai-live, .ai-prose) { min-width: 0; }

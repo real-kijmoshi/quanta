@@ -9,7 +9,7 @@ import { api, object, objectList, state, strokeList, updateObject } from "./doc.
 import { inkSelection } from "./ink.js";
 import { createObjectAt, select, setCardOffers } from "./objects.js";
 import { boxesTouch, paintStroke, strokeBounds } from "./stroke.js";
-import { looksMathy, plotText, solveText, suggest } from "./solve.js";
+import { looksMathy, normalize, plotText, solveText, suggest } from "./solve.js";
 import { stripComment } from "./math.js";
 import { reveal, viewportWorldRect } from "./view.js";
 
@@ -136,9 +136,6 @@ const scheduleShare = () => {
 
 const readings = new Map(); // what was read from the same ink, so Solve then Plot reads it once
 
-/** After a change of reader, the same ink is read again. */
-export const forgetReadings = () => readings.clear();
-
 async function read(selection) {
   const cached = readings.get(selection.stamp);
   if (cached) return cached;
@@ -235,8 +232,8 @@ function busy(on) {
   }
 }
 
-/** What was read, in a box to correct before anything is worked out. Null when cancelled, "again" to use the other reader. */
-function confirmReading({ lines, note, alternative }) {
+/** What was read, in a box to correct before anything is worked out. Null when cancelled. */
+function confirmReading({ lines, note }) {
   return new Promise((resolve) => {
     const box = el("dialog", { class: "sheet-box narrow smart-confirm", "aria-label": "Check what was read" });
     const input = el("textarea", { class: "folder-input", rows: Math.min(8, Math.max(2, lines.length + 1)), spellcheck: "false", "aria-label": "What was written, one line each" });
@@ -247,7 +244,6 @@ function confirmReading({ lines, note, alternative }) {
       el("header", {}, [el("h2", { text: "Is this what you wrote?" })]),
       el("p", { class: "hint", text: note || "Handwriting can be read two ways. Fix anything that is wrong, then go on." }),
       input,
-      alternative ? el("button", { class: "ghost-btn smart-confirm-other", type: "button", text: alternative.label, onclick: () => done("again") }) : null,
       el("div", { class: "smart-confirm-actions" }, [
         el("button", { class: "ghost-btn", type: "button", text: "Cancel", onclick: () => done(null) }),
         el("button", { class: "solid-btn", type: "button", text: "Use this", onclick: () => done(input.value.split("\n").map((line) => line.trim()).filter(Boolean)) }),
@@ -293,9 +289,9 @@ async function settle(reading, selection) {
     reading = { ...reading, unsure: true, note: "You wrote a dot that is missing here. Is there a decimal point?" };
   }
   if (!reading.unsure || !reading.lines.length) return reading;
+  toast(""); // the question takes over
   const checked = await confirmReading(reading);
   if (checked === null) throw new Error("Cancelled");
-  if (checked === "again") return settle(await reading.alternative.run(), selection);
   return { ...reading, lines: checked, unsure: false, checked: true };
 }
 
@@ -303,7 +299,8 @@ async function source(selection, action) {
   let handwriting = null;
   const wantsInk = selection.strokeIds.length > 0 || selection.images.length > 0;
   if (wantsInk && assistant.ready()) {
-    toast("Reading your handwriting…");
+    if (!readings.has(selection.stamp)) await assistant.prepare?.(selection);
+    toast("Reading your handwriting…", "", { hold: true });
     handwriting = await read(selection);
     if (!handwriting.lines.length && !selection.typed.length) throw new Error("I could not read that. Select just the expression, or write it a little bigger.");
     handwriting = await settle(handwriting, selection);
@@ -331,7 +328,7 @@ export async function runSmart(action) {
       const drawn = plotText(text);
       if (drawn.ok) { action = "plot"; result = drawn; }
     }
-    const said = handwriting ? `Read “${oneLine(handwriting.lines.join(" ; "))}”. ` : "";
+    const said = handwriting ? `Read “${oneLine(handwriting.lines.map(normalize).join(" ; "))}”. ` : "";
     if (!result.ok) {
       if (assistant.ask && assistant.ready()) {
         toast(`${said}${result.error} Asking the assistant…`);
@@ -350,7 +347,8 @@ export async function runSmart(action) {
     }
     emit("smart:done", { action, text });
   } catch (error) {
-    toast(error.message, "bad");
+    if (error.message === "Cancelled") toast("Cancelled");
+    else toast(error.message, "bad");
   } finally {
     busy(false);
   }

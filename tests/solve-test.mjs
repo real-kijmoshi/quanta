@@ -20,6 +20,8 @@ assert.equal(normalize('\\frac{x}{2} + 1 = 5'), '((x)/(2)) + 1 = 5');
 assert.equal(normalize('x² − 5x + 6 = 0'), 'x^2 - 5x + 6 = 0');
 assert.equal(normalize('$\\sqrt{x+1} \\cdot 3$'), 'sqrt(x+1) * 3');
 assert.equal(normalize('2^{n+1}'), '2^(n+1)');
+assert.equal(normalize('x^{2}-5x+6=0'), 'x^2-5x+6=0');
+assert.equal(normalize('x^{2}3'), 'x^(2)3'); // not x^23
 assert.equal(normalize('Solve for x: 3x = 9'), '3x = 9');
 assert.equal(normalize('integrate(f, 0, 1)'), 'integrate(f, 0, 1)', 'a call is not a request');
 assert.equal(normalize('2π r'), '2pi r');

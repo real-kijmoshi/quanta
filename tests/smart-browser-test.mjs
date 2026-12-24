@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { createServer as createPort } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lassoAround, write } from "./handwriting-helper.mjs";
+import { lassoAround, until, write } from "./handwriting-helper.mjs";
 import { resolvePlaywright } from "./study-browser-helper.mjs";
 import { launch, stop } from "./server-under-test.mjs";
 
@@ -46,7 +46,7 @@ try {
   page.on("pageerror", (error) => errors.push(error.stack));
   page.setDefaultTimeout(12000);
   await page.goto(base);
-  await page.waitForFunction(async () => (await import("/src/doc.js")).state.board);
+  await until(page, async () => (await import("/src/doc.js")).state.board);
   await page.waitForFunction(() => /connected|ready|openai/i.test(document.querySelector("#aiState")?.textContent ?? ""), null, { timeout: 15000 }).catch(() => {});
 
   const cards = (type) => page.evaluate(async (kind) => (await import("/src/doc.js")).objectList().filter((o) => o.type === kind).map((o) => ({ id: o.id, text: o.text, props: o.props })), type);
@@ -63,7 +63,7 @@ try {
   await addCard("text", "x^2 - 5x + 6 = 0");
   for (const name of ["Solve", "Plot"]) await toolbarButton(name).waitFor();
   await toolbarButton("Solve").click();
-  await page.waitForFunction(async () => (await import("/src/doc.js")).objectList().some((o) => o.type === "math"));
+  await until(page, async () => (await import("/src/doc.js")).objectList().some((o) => o.type === "math"));
   assert.match(await page.locator("#toast").textContent(), /x1 = 2, x2 = 3/);
   assert.equal(asked.length, 0, "typed maths never needs the model");
 
@@ -74,7 +74,7 @@ try {
   await lassoAround(page, written);
   const lasso = (name) => page.locator("#lassoBar button.tb-smart", { hasText: name });
   await lasso("Solve").click();
-  await page.waitForFunction(async () => (await import("/src/doc.js")).objectList().filter((o) => o.type === "math").length === 2, null, { timeout: 20000 })
+  await until(page, async () => (await import("/src/doc.js")).objectList().filter((o) => o.type === "math").length === 2)
     .catch(async (error) => { throw new Error(`${error.message}\ntoast: ${await page.locator("#toast").textContent()}\nerrors: ${errors.join("\n")}\nasked: ${asked.length}`); });
   assert.equal(asked.length, 1);
   assert.equal(asked[0].tools, undefined, "reading sends no tools");
@@ -87,7 +87,7 @@ try {
   // The handwriting stays selected, with its own bar only, so Plot works on it next without reading it again.
   assert.equal(await page.locator("#objectToolbar:not([hidden]) button.tb-smart").count(), 0, "one bar, not two");
   await lasso("Plot").click();
-  await page.waitForFunction(async () => (await import("/src/doc.js")).objectList().filter((o) => o.type === "plot").length === 1);
+  await until(page, async () => (await import("/src/doc.js")).objectList().filter((o) => o.type === "plot").length === 1);
   assert.equal(asked.length, 1, "the reading is remembered");
 
   // Ask opens the assistant with the selection in view; what was read and calculated goes with the question.
@@ -108,7 +108,7 @@ try {
   await page.keyboard.press("Enter");
   await page.waitForSelector("#aiChat .ai-live.plot svg, #aiChat .ai-plot svg", { timeout: 20000 });
   await page.locator("#aiChat .ai-live button", { hasText: /add to board/i }).first().click();
-  await page.waitForFunction(async () => (await import("/src/doc.js")).objectList().some((o) => o.type === "plot" && o.text.includes("x^2 - 5x + 6")));
+  await until(page, async () => (await import("/src/doc.js")).objectList().some((o) => o.type === "plot" && o.text.includes("x^2 - 5x + 6")));
 
   assert.deepEqual(errors, []);
   console.log("PASS server edition: typed solve without the model, handwriting read by the assistant then solved, ask with what was read, live graph in the answer");

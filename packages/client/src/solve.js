@@ -27,7 +27,8 @@ export function normalize(input) {
     s = s.replace(/\\d?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "(($1)/($2))");
     s = s.replace(/\\sqrt\s*\[([^\]{}]*)\]\s*\{([^{}]*)\}/g, "(($2)^(1/($1)))");
     s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, "sqrt($1)");
-    s = s.replace(/\^\s*\{([^{}]*)\}/g, "^($1)");
+    // x^{2} is x^2, unless what follows would run into the exponent.
+    s = s.replace(/\^\s*\{\s*(\d+|[a-zA-Z])\s*\}(?![\w.(])/g, "^$1").replace(/\^\s*\{([^{}]*)\}/g, "^($1)");
     s = s.replace(/_\s*\{([^{}]*)\}/g, (_, sub) => (/^\w+$/.test(sub) ? `_${sub}` : `_(${sub})`));
     if (s === before) break;
   }
