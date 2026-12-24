@@ -41,6 +41,8 @@ const common = [
   "client/src/present.js",
   "client/src/rich.js",
   "client/src/smart.js",
+  "client/src/solution-view.js",
+  "client/src/solution.js",
   "client/src/solve.js",
   "client/src/stroke.js",
   "client/src/switcher.js",

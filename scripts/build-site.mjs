@@ -6,7 +6,7 @@ await rm(output, { recursive: true, force: true });
 await cp(new URL("../apps/web/dist/site/", import.meta.url), output, { recursive: true });
 
 // Fail before uploading a partial Pages deployment.
-for (const path of ["index.html", "app/index.html", "app/styles/styles.css", "app/src/view.js", "app/src/grid.js", "app/src/smart.js", "app/src/solve.js", "app/vendor/quick/encoder.onnx", "app/vendor/quick/decoder.onnx", "app/demo/signatures.json", "app/sw-manifest.json", "app/src/p2p-session.js", "app/src/p2p-config.js", "install.sh", "install.ps1"]) {
+for (const path of ["index.html", "app/index.html", "app/styles/styles.css", "app/src/view.js", "app/src/grid.js", "app/src/smart.js", "app/src/solve.js", "app/src/solution.js", "app/src/solution-view.js", "app/vendor/quick/encoder.onnx", "app/vendor/quick/decoder.onnx", "app/demo/signatures.json", "app/sw-manifest.json", "app/src/p2p-session.js", "app/src/p2p-config.js", "install.sh", "install.ps1"]) {
   await access(new URL(path, output));
 }
 

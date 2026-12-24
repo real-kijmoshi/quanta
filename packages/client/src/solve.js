@@ -275,8 +275,10 @@ function solveOne(lhs, rhs, v, scope, lines, state) {
   if (degree === 1) {
     const [c0, b0] = [left[0] ?? 0, left[1] ?? 0];
     const [c1, b1] = [right[0] ?? 0, right[1] ?? 0];
-    const top = minusText(c1, c0);
-    const bottom = minusText(b0, b1, nice);
+    // Written so the divisor is not negative: 4/1, never (-4)/(-1).
+    const flip = b0 - b1 < 0;
+    const top = flip ? minusText(c0, c1) : minusText(c1, c0);
+    const bottom = flip ? minusText(b1, b0, nice) : minusText(b0, b1, nice);
     const value = (c1 - c0) / (b0 - b1);
     lines.push(`${v} = ${bottom === "1" ? group(top) : `${group(top)}/${group(bottom)}`}`);
     state.answers.push(`${v} = ${nice(value)}`);
