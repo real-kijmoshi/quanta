@@ -2,7 +2,7 @@
 // following a collaborator's view.
 import { $, app, clamp, emit, on, prefs, setPrefs } from "./core.js";
 import { boardSettings, objectList, sendPresence, state, strokeList } from "./doc.js";
-import { dotPattern } from "./grid.js";
+import { mountDots } from "./grid.js";
 
 export const view = { x: 0, y: 0, zoom: 1 };
 
@@ -15,6 +15,7 @@ const INSET_SIDE = 24;
 let shell = null;
 let world = null;
 let grid = null;
+let drawDots = null;
 let saveTimer = null;
 let backgroundKey = "";
 let movingTimer = null;
@@ -25,10 +26,8 @@ export function mountView() {
   shell = $("#canvasShell");
   world = $("#world");
   grid = $("#canvasGrid");
-  on("theme", () => {
-    dotColor = undefined;
-    applyView({ quiet: true });
-  });
+  drawDots = mountDots(grid);
+  on("theme", () => applyView({ quiet: true }));
   window.addEventListener("resize", () => {
     cachedRect = null;
     emit("view");
@@ -141,24 +140,15 @@ const BACKGROUNDS = {
   blank: { base: 24, layers: () => [] },
 };
 
-let dotColor;
-
 function applyBackground() {
   const kind = boardSettings().background;
   if (kind === "dots") {
-    // Read once per theme, not per frame: computed style would force a recalc.
-    dotColor ??= getComputedStyle(grid).getPropertyValue("--grid-dot").trim() || undefined;
-    const key = `dots:${view.zoom}:${dotColor}`;
-    if (key !== backgroundKey) {
-      backgroundKey = key;
-      const pattern = dotPattern(view.zoom, dotColor);
-      grid._dotPattern = pattern;
-      grid.style.backgroundImage = pattern.image;
-      grid.style.backgroundSize = `${pattern.size}px ${pattern.size}px`;
+    if (backgroundKey !== kind) {
+      backgroundKey = kind;
+      grid.style.backgroundImage = "";
       grid.dataset.kind = kind;
     }
-    const { step, size } = grid._dotPattern;
-    grid.style.backgroundPosition = `${view.x % size - step / 2}px ${view.y % size - step / 2}px`;
+    drawDots(view);
     return;
   }
   const spec = BACKGROUNDS[kind] ?? BACKGROUNDS.dots;

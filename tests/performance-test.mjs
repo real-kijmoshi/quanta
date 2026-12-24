@@ -458,11 +458,47 @@ vm.runInContext('paintLiveNow(); scheduleLive(); scheduleLive()', live);
 assert.equal(inkFrames.size, 1, 'peer and selection redraws still coalesce');
 console.log('Ink latency regressions passed: mouse, stylus, and touch paint synchronously at three zoom levels; predictions stay preview-only.');
 
-const { dotPattern } = await import('../packages/client/src/grid.js');
+const { dotLattice, mountDots } = await import('../packages/client/src/grid.js');
 for (const zoom of [.05, .06, .13, .5, 1, 2, 8]) {
-  const pattern = dotPattern(zoom);
-  assert.ok(pattern.step >= 14 && pattern.step <= 28);
-  const svg = decodeURIComponent(pattern.image.slice(24, -2));
-  assert.equal((svg.match(/<circle /g) ?? []).length, 4, 'grid tile has four non-overlapping dots');
-  assert.equal((svg.match(/r="1.25"/g) ?? []).length, 4, 'dots never grow at high or low zoom');
+  const { step, size, fine } = dotLattice(zoom);
+  assert.ok(step >= 14 && step <= 28);
+  assert.equal(size, step * 2);
+  assert.ok(fine >= 0 && fine <= 1);
 }
+assert.deepEqual(dotLattice(1), { step: 28, size: 56, fine: 1 }, 'every dot is full at 100%');
+
+// Safari shows nothing until a new image has loaded, so zooming must only change
+// numbers in the one pattern: no new markup and no image for each step.
+const svgNode = () => ({ attributes: {}, setAttribute(name, value) { this.attributes[name] = value; } });
+const dotNodes = { pattern: svgNode(), g: svgNode(), circles: Array.from({ length: 4 }, svgNode) };
+let dotMarkup = '';
+let dotBuilds = 0;
+const dotGrid = {
+  style: new Proxy({}, { set(target, name, value) { assert.doesNotMatch(String(value), /url\(/, 'the dots never need an image'); target[name] = value; return true; } }),
+  dataset: {},
+  set innerHTML(value) { dotMarkup = value; dotBuilds++; },
+  querySelector: (name) => dotNodes[name],
+  querySelectorAll: () => dotNodes.circles,
+};
+const dotView = vm.createContext({
+  view: { x: 0, y: 0, zoom: 1 }, grid: dotGrid, drawDots: mountDots(dotGrid), backgroundKey: '',
+  boardSettings: () => ({ background: 'dots' }),
+});
+vm.runInContext(viewSource.slice(viewSource.indexOf('function applyBackground()'), cameraStart), dotView);
+for (let zoom = .05; zoom <= 8; zoom *= 1.03) {
+  Object.assign(dotView.view, { x: 40 - 300 * zoom, y: 60 - 200 * zoom, zoom });
+  vm.runInContext('applyBackground()', dotView);
+  const { x, y, width, height } = dotNodes.pattern.attributes;
+  const { step } = dotLattice(zoom);
+  assert.equal(width, step * 2);
+  assert.equal(height, step * 2);
+  // The first dot of the tile stays on the board's own lattice.
+  for (const [at, origin] of [[x + dotNodes.circles[0].attributes.cx, dotView.view.x], [y + dotNodes.circles[0].attributes.cy, dotView.view.y]]) {
+    const turns = (at - origin) / width;
+    assert.ok(Math.abs(turns - Math.round(turns)) < 1e-6, 'dots stay attached to the board');
+  }
+}
+assert.equal(dotBuilds, 1, 'zooming never rebuilds the dots');
+assert.equal((dotMarkup.match(/<circle r="1.25"\/>/g) ?? []).length, 4, 'four dots a tile, whose size never changes');
+assert.doesNotMatch(dotMarkup, /<image|data:/, 'the dots never need an image');
+console.log('Board dots passed: one pattern at every zoom, no image to load.');

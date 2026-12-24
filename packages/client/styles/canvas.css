@@ -262,6 +262,8 @@ body.space-pan .canvas-shell { cursor: grabbing; }
 body.presenting .selection-frame { display: none !important; }
 body.presenting .canvas-grid { opacity: .4; }
 .canvas-grid { background-image: none; }
+.canvas-grid svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--grid-dot); stroke: none; }
+.canvas-grid:not([data-kind="dots"]) svg { display: none; }
 .ink-canvas { z-index: 3; }
 .ink-highlight { z-index: 3; mix-blend-mode: multiply; }
 .ink-live { z-index: 4; }
