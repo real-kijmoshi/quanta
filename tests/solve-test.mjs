@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { diff, toSource, antiderivative, polyOf } from '../packages/client/src/algebra.js';
 import { evaluate, evaluateCard, makeScope, parse } from '../packages/client/src/math.js';
 import { buildPlot, renderPlot } from '../packages/client/src/plot.js';
+import { checkAnswer, explain, similar, solutionOf } from '../packages/client/src/solution.js';
 import { findRoots, looksMathy, normalize, parseReading, plotText, readable, solveText, splitStatements, suggest } from '../packages/client/src/solve.js';
 
 const near = (a, b, tolerance = 1e-6) => assert.ok(Math.abs(a - b) <= tolerance * Math.max(1, Math.abs(b)), `${a} is not ${b}`);
@@ -245,6 +246,29 @@ for (const [read, shown] of [
   const [line] = parseReading(JSON.stringify({ lines: [read] })).lines;
   assert.equal(readable(line), shown);
   assert.deepEqual(solveText(readable(line)).answers, solveText(line).answers, shown);
+}
+
+// ------------------------------------------------------------ the solution view
+{
+  assert.deepEqual(solveText('2+2=x').lines, ['# 2 + 2 = x', 'x = 4'], 'no (-4)/(-1)');
+  const worked = solutionOf(solveText('5x - 2 = 3x + 8').lines.join('\n'));
+  assert.equal(explain(worked).label, 'Linear equation');
+  assert.match(explain(worked).steps.at(-2).tex, /= 5$/);
+  assert.equal(solutionOf('# 2x = 4\nx = 3'), null, 'an edited card is shown as written');
+  assert.equal(solutionOf('a = 3'), null);
+  // Every practice problem can be worked, and its own answer is accepted.
+  for (const label of ['Linear equation', 'Quadratic equation', 'Calculation', 'Derivative']) {
+    for (let i = 0; i < 200; i += 1) {
+      const practice = similar(label);
+      const again = solutionOf(solveText(practice.problem).lines.join('\n'));
+      assert.ok(again, practice.problem);
+      assert.equal(explain(again).label, label, practice.problem);
+      assert.equal(checkAnswer(practice, practice.formula ?? practice.values.join(', ')), true, practice.problem);
+      assert.equal(checkAnswer(practice, '12345'), false, practice.problem);
+    }
+  }
+  assert.equal(checkAnswer({ values: [4] }, 'x = 4'), true);
+  assert.equal(checkAnswer({ values: [4] }, ''), null);
 }
 
 console.log('solve tests passed');

@@ -11,6 +11,8 @@ import { createObjectAt, select, setCardOffers } from "./objects.js";
 import { boxesTouch, paintStroke, strokeBounds } from "./stroke.js";
 import { looksMathy, plotText, readable, solveText, suggest } from "./solve.js";
 import { stripComment } from "./math.js";
+import { connectTutor } from "./solution-view.js";
+import { solutionOf } from "./solution.js";
 import { reveal, viewportWorldRect } from "./view.js";
 
 /** Cards whose text can be a formula. Code is code, even when it contains an equals sign. */
@@ -346,7 +348,8 @@ export async function runSmart(action) {
       toast(`${said}Plotted${result.points ? ` · ${result.points} solution${result.points === 1 ? "" : "s"} marked` : ""}`);
     } else {
       const body = result.lines.join("\n");
-      place("math", body, selection, { smart: { from: "solve", read: Boolean(handwriting) } });
+      // A solution card shows the problem, the answer and two buttons, so it needs room for them.
+      place("math", body, selection, { smart: { from: "solve", read: Boolean(handwriting) }, ...(solutionOf(body) ? { w: 340, h: 184 } : {}) });
       toast(`${said}${result.answers.join(", ") || "Done"}`);
     }
     emit("smart:done", { action, text });
@@ -391,6 +394,10 @@ export function cardOffer(items) {
 
 export function mountSmart() {
   setCardOffers(cardOffer);
+  connectTutor({
+    ready: () => Boolean(assistant.ask && assistant.ready()),
+    ask: (prompt, work) => assistant.ask({ prompt, send: true, mode: "teach", work }),
+  });
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.("[data-act='smart']");
     if (!button) return;

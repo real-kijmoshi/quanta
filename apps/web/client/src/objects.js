@@ -27,6 +27,7 @@ import { escapeHtml, renderRich, tex, toggleTask } from "./rich.js";
 import { availableLanguages, pythonWhere, runCodeObject } from "./run.js";
 import { displayInk } from "./theme.js";
 import { placeBar, reveal, uncover, view } from "./view.js";
+import { renderSolutionCard } from "./solution-view.js";
 
 const nodes = new Map();
 // Reverse connector lookup: moving a card visits its connectors, not the board.
@@ -442,6 +443,8 @@ function renderMath(node, obj) {
     );
     return;
   }
+  const view = node.querySelector(".math-view");
+  if (renderSolutionCard(view, obj.text)) return;
   const rows = lines
     .filter((line) => line.kind !== "blank")
     .map((line) => {
@@ -456,7 +459,7 @@ function renderMath(node, obj) {
       const note = line.comment ? `<span class="mnote">${escapeHtml(line.comment)}</span>` : "";
       return `<div class="mrow${line.kind === "error" ? " bad" : ""}"><span class="mexpr">${body}${note}</span>${result}</div>`;
     });
-  node.querySelector(".math-view").innerHTML = rows.join("") || `<div class="mrow comment">Double-click to enter math, one line at a time</div>`;
+  view.innerHTML = rows.join("") || `<div class="mrow comment">Double-click to enter math, one line at a time</div>`;
 }
 
 function renderPlotCard(node, obj) {
