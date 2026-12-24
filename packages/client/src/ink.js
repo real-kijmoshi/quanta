@@ -35,6 +35,7 @@ import {
   strokeInPolygon,
   strokePath,
 } from "./stroke.js";
+import { smartButton } from "./icons.js";
 import { placeBar, screenToWorld, shellRect, view, viewportWorldRect } from "./view.js";
 
 export const INK_COLORS = ["#1f2328", "#2747d6", "#d93a2b", "#16834f", "#8b3fd1", "#e08a00", "#0e8fa8", "#e8417d"];
@@ -778,6 +779,11 @@ function mountLassoBar() {
     el("div", { class: "tb-group" }, INK_COLORS.slice(0, 6).map((color) =>
       el("button", { class: "ink-color small", style: `--ink:${displayInk(color)}`, title: "Recolour ink", dataset: { act: "color", color }, type: "button" }),
     )),
+    el("div", { class: "tb-group" }, [
+      smartButton("solve", "Solve", "Work out what you wrote. Handwriting is read by the assistant."),
+      smartButton("plot", "Plot", "Draw the function you wrote as a graph"),
+      smartButton("ask", "Ask", "Ask the assistant about this"),
+    ]),
     el("div", { class: "tb-group" }, [
       el("button", { class: "tb-btn", dataset: { act: "duplicate" }, type: "button", title: shortcut("Duplicate (Ctrl+D)"), text: "Duplicate" }),
       el("button", { class: "tb-btn danger", dataset: { act: "delete" }, type: "button", title: "Delete (Del)", text: "Delete" }),

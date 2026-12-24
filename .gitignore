@@ -13,3 +13,4 @@ dist/
 .commandcode/
 .playwright-mcp/
 target/
+apps/web/.cache/

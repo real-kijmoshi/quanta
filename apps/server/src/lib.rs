@@ -12,6 +12,7 @@ pub mod exec;
 pub mod http;
 pub mod mcp;
 pub mod model;
+pub mod selection;
 pub mod server;
 pub mod sharing;
 pub mod startup;

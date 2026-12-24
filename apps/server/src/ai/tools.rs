@@ -14,7 +14,7 @@ pub const LAYOUTS: &[&str] = &["grid", "row", "column", "tree"];
 
 const DRAFT: &str = "http://json-schema.org/draft-07/schema#";
 
-const CARD_TEXT: &str = "Types: note and text (Markdown with $LaTeX$ math), code (javascript or python; runs for real), math (one expression per line, evaluated and typeset; supports f(x) = ... definitions), plot (graphs `f(x) = ...` lines; `a = 2` lines become sliders; `x: -5..5` sets the range), shape (a box of the given `shape` with text in it, for flowcharts), frame (a titled area; its text is the title), kanban (column names as `## To do`, cards under them as `- [ ] text` or `- [x] text`), table (a Markdown table).";
+const CARD_TEXT: &str = "Types: note and text (Markdown with $LaTeX$ math), code (javascript or python; runs for real), math (one expression per line, evaluated and typeset; supports f(x) = ... definitions), plot (graphs `f(x) = ...` or `y = ...` lines, curves in x and y such as `x^2 + y^2 = 9`, and points such as `(2, 3)`; `a = 2` lines become sliders; `x: -5..5` sets the range), shape (a box of the given `shape` with text in it, for flowcharts), frame (a titled area; its text is the title), kanban (column names as `## To do`, cards under them as `- [ ] text` or `- [x] text`), table (a Markdown table).";
 
 /// The tools that change cards, described once for the assistant and for MCP.
 fn edit_tools() -> Vec<(&'static str, &'static str, String, Value, &'static [&'static str])> {
@@ -170,7 +170,7 @@ pub fn mcp_tools() -> Vec<Value> {
         }), &["name"]), write.clone()),
         tool("search_boards", "Search boards", "Full-text search across every board's objects in this workspace.", schema(json!({
             "query": { "type": "string", "minLength": 1, "maxLength": 200 }
-        }), &["query"]), read),
+        }), &["query"]), read.clone()),
         tool("undo_last_change", "Undo last change", "Take back your own last change to a board, deletions included. What somebody changed since stays. Call it again to go further back.", schema(json!({
             "boardId": { "type": "string", "description": WHICH }
         }), &[]), write.clone()),
@@ -182,6 +182,13 @@ pub fn mcp_tools() -> Vec<Value> {
         let hint = if name == "delete_object" { &destructive } else { &write };
         tools.push(tool(name, title, &about, schema(Value::Object(fields), required), hint.clone()));
     }
+    tools.push(tool(
+        "get_selection",
+        "Get selection",
+        "What the person has selected on the board right now: the cards, with their text, and a picture of any handwriting so that you can read it. \"This\", \"here\" and \"my work\" mean this. Call it first when they point at something. It is empty unless they have the board open with something selected.",
+        schema(json!({ "boardId": { "type": "string", "description": "Leave out to use the board they selected on most recently." } }), &[]),
+        read,
+    ));
     tools
 }
 
@@ -368,7 +375,7 @@ pub fn validate_mcp_args(name: &str, arguments: &Value) -> Result<Value, String>
 }
 
 pub fn is_write_tool(name: &str) -> bool {
-    !matches!(name, "list_boards" | "read_board" | "search_boards")
+    !matches!(name, "list_boards" | "read_board" | "search_boards" | "get_selection")
 }
 
 fn base36(mut value: u64) -> String {

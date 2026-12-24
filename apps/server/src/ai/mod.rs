@@ -708,7 +708,11 @@ async fn answer(
     // Models on this computer read far less at once, and forget the start when it is too much.
     let board_text = context::board_text(&doc, look, if selected.id == "ollama" { 24_000 } else { 60_000 });
     let mut tools = tools::ai_tools();
-    if look.teach {
+    if look.read {
+        // Reading handwriting changes nothing and needs nothing from the board. A terminal
+        // program's reply schema cannot be empty, so it keeps the one tool that only reads.
+        tools.retain(|tool| matches!(selected.id.as_str(), "codex" | "claude-code") && tool["name"] == "read_board");
+    } else if look.teach {
         tools.retain(|tool| tool["name"] == "read_board");
     }
     let mut history: Vec<Value> = convo.to_vec();

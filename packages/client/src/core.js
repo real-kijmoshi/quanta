@@ -130,7 +130,8 @@ export function initials(name) {
 }
 
 let toastTimer = null;
-export function toast(message, kind = "") {
+/** `hold` keeps it up until the next message, for work that takes a while. */
+export function toast(message, kind = "", { hold = false } = {}) {
   const node = $("#toast");
   if (!node) return;
   // A popover sits in the top layer, so messages show above open dialogs.
@@ -139,6 +140,7 @@ export function toast(message, kind = "") {
   node.textContent = message;
   node.className = `toast show ${kind}`;
   clearTimeout(toastTimer);
+  if (hold) return;
   // Longer messages and failures stay long enough to read.
   const time = Math.min(8000, Math.max(2800, String(message).length * 60)) + (kind === "bad" ? 2000 : 0);
   toastTimer = setTimeout(() => {

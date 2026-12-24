@@ -6,8 +6,9 @@
 //   (cos(t), sin(2t))        a parametric curve over t
 //   (1, 2)                   a point
 //   a = 1.5                  a parameter, shown with a slider
+//   x^2 + y^2 = 9            a curve in x and y, such as a circle
 //   x: -10..10   y: -2..2    axis ranges (y is automatic when omitted)
-import { evaluate, freeNames, makeScope, parseLine, formatNumber } from "./math.js";
+import { evaluate, freeNames, makeScope, parse, parseLine, formatNumber } from "./math.js";
 
 export const PLOT_COLORS = ["#2747d6", "#d93a2b", "#16834f", "#8b3fd1", "#e08a00", "#0e8fa8", "#e8417d"];
 
@@ -19,6 +20,21 @@ function evalNumber(text, scope) {
   const value = evaluate(line.ast, scope);
   if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("Expected a finite number");
   return value;
+}
+
+/** `x^2 + y^2 = 9` as the tree of `left - right`, or null when the line is not a curve in x and y. */
+function implicitTree(raw) {
+  const code = raw.replace(/(^|\s)(#|\/\/).*$/, "");
+  const at = code.indexOf("=");
+  if (at <= 0 || code.indexOf("=", at + 1) !== -1 || /[<>!]=?|==/.test(code)) return null;
+  try {
+    const a = parse(code.slice(0, at));
+    const b = parse(code.slice(at + 1));
+    const names = new Set([...freeNames(a), ...freeNames(b)]);
+    return names.has("x") && names.has("y") ? { t: "bin", op: "-", a, b } : null;
+  } catch {
+    return null;
+  }
 }
 
 const isLiteral = (ast) => ast.t === "num" || (ast.t === "neg" && ast.a.t === "num");
@@ -44,7 +60,9 @@ export function buildPlot(source) {
     try {
       line = parseLine(raw);
     } catch (error) {
-      model.errors.push({ line: index, error: error.message });
+      const tree = implicitTree(raw);
+      if (tree) model.curves.push({ kind: "implicit", label: "", ast: tree, color: nextColor(), line: index });
+      else model.errors.push({ line: index, error: error.message });
       return;
     }
     if (line.kind === "blank" || line.kind === "comment") return;
@@ -60,6 +78,11 @@ export function buildPlot(source) {
         return;
       }
       const names = freeNames(line.ast);
+      // `x = y^2` is a curve too, with x on the left.
+      if (line.kind === "assign" && line.name === "x" && names.has("y") && !names.has("x")) {
+        model.curves.push({ kind: "implicit", label: "", ast: { t: "bin", op: "-", a: { t: "var", name: "x" }, b: line.ast }, color: nextColor(), line: index });
+        return;
+      }
       if (line.kind === "assign" && line.name !== "y" && !names.has("x") && !names.has("t")) {
         const value = evaluate(line.ast, scope);
         scope.vars[line.name] = value;
@@ -95,6 +118,7 @@ function sampleCurves(model, xRange, samples) {
   const [x0, x1] = xRange;
   const [t0, t1] = model.ranges.t ?? [0, Math.PI * 2];
   return model.curves.map((curve) => {
+    if (curve.kind === "implicit") return { ...curve, points: [] };
     const points = [];
     const inner = makeScope(scope);
     for (let i = 0; i <= samples; i += 1) {
@@ -130,6 +154,52 @@ function autoY(curves, fallback) {
   return [lo - pad, hi + pad];
 }
 
+/** The curve where an expression in x and y is zero, drawn with marching squares. */
+function implicitPath(curve, scope, view, w, h) {
+  const { xa, xb, ya, yb } = view;
+  const nx = Math.min(150, Math.max(24, Math.round(w / 4)));
+  const ny = Math.min(120, Math.max(24, Math.round(h / 4)));
+  const inner = makeScope(scope);
+  const grid = [];
+  for (let j = 0; j <= ny; j += 1) {
+    const row = [];
+    inner.vars.y = ya + ((yb - ya) * j) / ny;
+    for (let i = 0; i <= nx; i += 1) {
+      inner.vars.x = xa + ((xb - xa) * i) / nx;
+      try {
+        const v = evaluate(curve.ast, inner);
+        row.push(typeof v === "number" && Number.isFinite(v) ? v : NaN);
+      } catch {
+        row.push(NaN);
+      }
+    }
+    grid.push(row);
+  }
+  const px = (i) => (i / nx) * w;
+  const py = (j) => h - (j / ny) * h;
+  const out = [];
+  for (let j = 0; j < ny; j += 1) {
+    for (let i = 0; i < nx; i += 1) {
+      const v00 = grid[j][i];
+      const v10 = grid[j][i + 1];
+      const v11 = grid[j + 1][i + 1];
+      const v01 = grid[j + 1][i];
+      if ([v00, v10, v11, v01].some(Number.isNaN)) continue;
+      const code = (v00 < 0 ? 1 : 0) | (v10 < 0 ? 2 : 0) | (v11 < 0 ? 4 : 0) | (v01 < 0 ? 8 : 0);
+      if (code === 0 || code === 15) continue;
+      const cross = (a, b) => a / (a - b);
+      // The points where the curve leaves the cell: bottom (a), right (b), top (c), left (d).
+      const A = [px(i + cross(v00, v10)), py(j)];
+      const B = [px(i + 1), py(j + cross(v10, v11))];
+      const C = [px(i + cross(v01, v11)), py(j + 1)];
+      const D = [px(i), py(j + cross(v00, v01))];
+      const segments = { 1: [[A, D]], 2: [[A, B]], 3: [[D, B]], 4: [[B, C]], 5: [[A, D], [B, C]], 6: [[A, C]], 7: [[D, C]], 8: [[D, C]], 9: [[A, C]], 10: [[A, B], [D, C]], 11: [[B, C]], 12: [[D, B]], 13: [[A, B]], 14: [[A, D]] }[code];
+      for (const [from, to] of segments) out.push(`M${from[0].toFixed(1)} ${from[1].toFixed(1)}L${to[0].toFixed(1)} ${to[1].toFixed(1)}`);
+    }
+  }
+  return out.join("");
+}
+
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 /** Render a plot model as an SVG string sized w × h. */
@@ -145,6 +215,9 @@ export function renderPlot(model, w, h) {
       [xa, xb] = [Math.min(...xs) - pad, Math.max(...xs) + pad];
     }
   }
+  const curvesOnly = sampled.length > 0 && sampled.every((c) => c.kind === "implicit");
+  // A circle should look like one: with nothing said, give both axes the same scale.
+  if (curvesOnly && !model.ranges.x) [xa, xb] = [(-6 * w) / h, (6 * w) / h];
   let [ya, yb] = model.ranges.y ?? autoY(sampled, [-6, 6]);
   if (!model.ranges.y && !sampled.length && model.points.length) {
     const ys = model.points.map((p) => p.y);
@@ -182,6 +255,10 @@ export function renderPlot(model, w, h) {
   // Curves, broken at gaps and vertical asymptotes.
   const jump = (yb - ya) * 2;
   for (const curve of sampled) {
+    if (curve.kind === "implicit") {
+      parts.push(`<path class="plot-curve" d="${implicitPath(curve, model.scope, { xa, xb, ya, yb }, w, h)}" stroke="${curve.color}"/>`);
+      continue;
+    }
     let d = "";
     let pen = false;
     let previous = null;

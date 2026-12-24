@@ -5,7 +5,7 @@ use crate::{
     ai::{self, ChatRequest, Context},
     error::{Error, Result},
     model::*,
-    mcp, now_ms, store,
+    mcp, now_ms, selection, store,
 };
 use axum::{
     body::Body,
@@ -449,6 +449,17 @@ pub async fn route(cx: &mut Ctx<'_>) -> Result<Response> {
 
     if path == "/api/ai" && method == "POST" {
         return assistant(cx, &index, &access).await;
+    }
+
+    // What the person has selected, for an assistant that works beside them over MCP.
+    if path == "/api/selection" && method == "POST" {
+        let body = cx.json_body(4 * 1024 * 1024).await?;
+        let board_id = string(&body, "boardId").unwrap_or_default().to_string();
+        if !access::can_board(&index, &access, &board_id) {
+            return refuse(404, "No such board");
+        }
+        selection::set(selection::key(&access, &board_id), selection::parse(&body));
+        return ok(json!({ "ok": true }));
     }
 
     no_route(cx)

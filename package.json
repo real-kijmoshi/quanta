@@ -29,10 +29,12 @@
     "build:site": "node scripts/build-site.mjs",
     "demo:bake": "node scripts/bake-demo.mjs",
     "check": "node scripts/check.mjs",
-    "test": "npm run check && npm run test:merge && npm run test:performance && npm run test:selection && npm run test:canvas && npm run test:session && npm run test:library && npm run test:share && npm run test:site && npm run test:trailer && npm run test:recovery && npm run test:collaboration && npm run test:shell && npm run test:legacy",
+    "test": "npm run check && npm run test:solve && npm run test:merge && npm run test:performance && npm run test:selection && npm run test:canvas && npm run test:session && npm run test:library && npm run test:share && npm run test:site && npm run test:trailer && npm run test:recovery && npm run test:collaboration && npm run test:shell && npm run test:legacy",
+    "test:smart": "node tests/smart-browser-test.mjs",
     "test:beta": "node tests/beta-browser-test.mjs",
     "test:study": "node tests/outline-layout-test.mjs && node tests/study-deck-test.mjs",
-    "test:server": "node tests/websocket-test.mjs && node tests/folders-test.mjs && node tests/hosted-test.mjs && node tests/connections-test.mjs && node tests/assistant-test.mjs && node tests/sharing-test.mjs && node tests/startup-test.mjs",
+    "test:server": "node tests/websocket-test.mjs && node tests/folders-test.mjs && node tests/hosted-test.mjs && node tests/connections-test.mjs && node tests/assistant-test.mjs && node tests/smart-browser-test.mjs && node tests/sharing-test.mjs && node tests/startup-test.mjs",
+    "test:solve": "node tests/solve-test.mjs",
     "test:performance": "node tests/performance-test.mjs",
     "test:selection": "node tests/selection-test.mjs",
     "test:canvas": "node tests/canvas-test.mjs",
@@ -56,7 +58,7 @@
     "build:static": "node apps/web/scripts/build-site.mjs",
     "p2p": "npm run build:static && node apps/web/scripts/p2p.mjs",
     "signal": "node apps/relay/server.mjs",
-    "test:p2p": "npm run build:static && node apps/web/tests/p2p/static-smoke.mjs && node apps/web/tests/p2p/offline-test.mjs && node apps/web/tests/p2p-sync-test.mjs && node apps/web/tests/contract/run-all.mjs"
+    "test:p2p": "npm run build:static && node apps/web/tests/p2p/static-smoke.mjs && node apps/web/tests/p2p/smart-test.mjs && node apps/web/tests/p2p/offline-test.mjs && node apps/web/tests/p2p-sync-test.mjs && node apps/web/tests/contract/run-all.mjs"
   },
   "dependencies": {
     "katex": "^0.19.1",

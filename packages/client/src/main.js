@@ -4,6 +4,7 @@ import { api, loadWorkspace, openBoard, reconnectLive, state } from "./doc.js";
 import { mountView, restoreView } from "./view.js";
 import { mountInk } from "./ink.js";
 import { mountObjects } from "./objects.js";
+import { mountSmart } from "./smart.js";
 import { mountCanvas, setMode } from "./canvas.js";
 import { mountDirect } from "./direct.js";
 import { mountUi, promptName } from "./ui.js";
@@ -46,6 +47,7 @@ async function boot() {
   mountView();
   mountInk();
   mountObjects();
+  mountSmart();
   mountCanvas();
   mountUi();
   mountDirect();

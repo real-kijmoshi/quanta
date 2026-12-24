@@ -5,6 +5,8 @@ import { api, createBoard, loadWorkspace, openBoard, reconnectLive, state } from
 import { mountView, restoreView } from "./view.js";
 import { mountInk } from "./ink.js";
 import { mountObjects } from "./objects.js";
+import { mountSmart } from "./smart.js";
+import { mountSmartLocal } from "./smart-local.js";
 import { mountCanvas, setMode } from "./canvas.js";
 import { mountUi, promptName } from "./ui.js";
 import { showAccessScreen, showMissingBoard, showStartupError } from "./screens.js";
@@ -36,6 +38,8 @@ async function boot() {
   mountView();
   mountInk();
   mountObjects();
+  mountSmart();
+  mountSmartLocal();
   mountCanvas();
   mountUi();
   mountToolbar();

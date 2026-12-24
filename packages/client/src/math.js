@@ -64,6 +64,9 @@ const FUNCTIONS = {
   mean: (...a) => a.flat().reduce((s, v) => s + v, 0) / a.flat().length,
 };
 
+/** Names the engine already knows as functions, for callers that must tell `f(x)` from `a(x)`. */
+export const isBuiltinFunction = (name) => Object.hasOwn(FUNCTIONS, name) || ["integrate", "deriv", "solve"].includes(name);
+
 /** Constants are shadowed by anything the card defines with the same name. */
 export const CONSTANTS = {
   pi: Math.PI,

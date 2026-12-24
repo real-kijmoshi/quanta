@@ -156,8 +156,8 @@
   body:has(.ink-bar:not([hidden])) .zoom-bar { display: none; }
 
   .toast { bottom: calc(var(--m-above-secondary) + 8px); }
-  /* The pen options wrap to several rows here, so the message goes under the top bar. */
-  body:has(.ink-bar:not([hidden])) .toast { top: calc(var(--m-safe-t) + var(--bar-h) + 16px); bottom: auto; }
+  /* The pen options and those of a selection wrap to several rows here, so the message goes under the top bar. */
+  body:has(:is(.ink-bar, .obj-toolbar):not([hidden])) .toast { top: calc(var(--m-safe-t) + var(--bar-h) + 16px); bottom: auto; }
   .follow-banner, .board-loading { top: calc(var(--m-safe-t) + 66px); max-width: calc(100% - 24px); }
   .empty-board { top: 40%; }
   .empty-curve { width: 150px; height: 62px; }

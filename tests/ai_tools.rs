@@ -72,7 +72,7 @@ fn mcp_tool_definitions_match_reference() {
         names,
         [
             "list_boards", "read_board", "create_board", "search_boards", "undo_last_change", "add_object", "update_object",
-            "update_objects", "delete_object", "connect_cards", "set_color", "add_cards", "arrange_cards"
+            "update_objects", "delete_object", "connect_cards", "set_color", "add_cards", "arrange_cards", "get_selection"
         ]
     );
     let list = &tools[0];

@@ -53,14 +53,19 @@ export function mountView() {
 let cachedRect = null;
 export const shellRect = () => (cachedRect ??= shell.getBoundingClientRect());
 
+// How tall the options on a phone's tray are, of the pen or of what is selected. Undo rides above them.
+let trayOptions = 0;
+export const setTrayOptions = (height) => { trayOptions = height; };
+
 export function usableRect() {
   const box = shellRect();
   const side = Math.min(INSET_SIDE, box.width / 4);
   const dock = box.width > 760 ? document.body?.dataset?.dock : "";
   const top = Math.min(INSET_TOP + (dock === "top" ? 70 : 0), box.height / 4);
   const stacked = shell.classList?.contains("bars-stacked");
-  const bottomInset = stacked ? 140 : box.width <= 760 ? 132 : INSET_BOTTOM;
-  const bottom = Math.max(top + 1, box.height - Math.min(bottomInset, box.height / 4));
+  const phone = box.width <= 760;
+  const bottomInset = phone && trayOptions ? Math.max(132, trayOptions + 140) : stacked ? 140 : phone ? 132 : INSET_BOTTOM;
+  const bottom = Math.max(top + 1, box.height - Math.min(bottomInset, box.height / (phone ? 2.5 : 4)));
   // Open panels and a side toolbar cover the edges of a wide canvas
   // (--boards-space, --panel-space and data-dock); on tablets they lie on the board.
   const boards = box.width > 760 && document.body?.classList?.contains("boards-open");

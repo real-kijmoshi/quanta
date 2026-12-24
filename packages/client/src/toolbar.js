@@ -2,6 +2,7 @@
 // order. Tools taken off the bar stay one tap away in the "More" popover and
 // keep their keyboard shortcuts.
 import { $, app, el, emit, on, prefs, setPrefs } from "./core.js";
+import { setTrayOptions } from "./view.js";
 import { canEdit } from "./doc.js";
 import { iconMarkup } from "./icons.js";
 import { dressTool, mountTray } from "./tray.js";
@@ -91,8 +92,9 @@ export function mountToolbar() {
   // tray; what is above them moves up by their height.
   const options = [$("#inkBar"), $("#objectToolbar"), $("#lassoBar")];
   const raised = new ResizeObserver(() => {
-    const shown = options.find((node) => node?.offsetHeight);
-    if (shown) document.body.style.setProperty("--ink-h", `${shown.offsetHeight}px`);
+    const height = Math.max(0, ...options.map((node) => node?.offsetHeight ?? 0));
+    if (height) document.body.style.setProperty("--ink-h", `${height}px`);
+    setTrayOptions(height);
   });
   for (const node of options) if (node) raised.observe(node);
   // The boards panel narrows the free canvas; measure again once the bar has moved.

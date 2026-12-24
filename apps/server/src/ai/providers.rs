@@ -430,6 +430,10 @@ pub async fn api_turn(
         "tools": tool_defs,
         "stream": false
     });
+    // Providers refuse an empty list of tools; a request without any asks for none.
+    if tool_defs.is_empty() {
+        body.as_object_mut().map(|fields| fields.remove("tools"));
+    }
     if provider == "ollama" {
         // Ollama drops the beginning, with the instructions, of anything longer than its small default.
         let letters: usize = messages.as_array().into_iter().flatten().filter_map(|message| message["content"].as_str()).map(str::len).sum();
@@ -641,7 +645,7 @@ pub async fn anthropic_turn(
         })
         .collect();
     let url = format!("{}/v1/messages", anthropic_base());
-    let body = json!({
+    let mut body = json!({
         "model": model,
         "max_tokens": 8000,
         "system": system,
@@ -649,6 +653,9 @@ pub async fn anthropic_turn(
         "messages": messages,
         "stream": true
     });
+    if tools.is_empty() {
+        body.as_object_mut().map(|fields| fields.remove("tools"));
+    }
     let mut request = http_client()
         .post(url)
         .header("content-type", "application/json")

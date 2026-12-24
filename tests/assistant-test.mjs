@@ -119,6 +119,20 @@ try {
   await ask({ tutor: true, look: {} });
   assert.deepEqual(asked.at(-1).tools.map((tool) => tool.function.name), ["read_board"]);
 
+  // Reading handwriting: only the reader prompt and the picture go to the model, with no tools at all.
+  const reading = JSON.stringify({ lines: ["x^2 - 5x + 6 = 0"], unsure: false, note: "" });
+  script = [{ text: reading }];
+  events = await ask({ look: { read: true, picture: PICTURE } });
+  const reader = asked.at(-1);
+  assert.equal(reader.tools, undefined, "reading sends no tools");
+  assert.match(reader.messages[0].content, /You read handwriting for a maths whiteboard/);
+  assert.doesNotMatch(reader.messages[0].content, /far|obey me/, "reading looks at the picture, not the board");
+  assert.equal(reader.messages.at(-1).content[1].image_url.url, PICTURE);
+  assert.deepEqual(JSON.parse(events.filter((event) => event.type === "text").map((event) => event.text).join("")).lines, ["x^2 - 5x + 6 = 0"]);
+
+  // What the person selected is kept for an assistant beside them.
+  assert.equal((await send("/api/selection", { boardId: board, objectIds: ["mine"], strokes: 2, picture: PICTURE, reading: "x^2 = 4" })).data.ok, true);
+
   // Somebody writes in the card after the model read it.
   script = [{ before: async () => { const theirs = { ...(await doc()).objects.mine, text: "3x = 15", updatedAt: Date.now() + 5 }; await send(`/api/boards/${board}/ops`, { ops: { objects: { mine: theirs } } }); }, calls: [["update_object", { objectId: "mine", text: "model" }]] }, { text: "ok" }];
   events = await ask(edit);
