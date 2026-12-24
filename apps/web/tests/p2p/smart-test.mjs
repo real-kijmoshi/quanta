@@ -69,8 +69,8 @@ try {
   await addCard("note", "Buy milk and eggs tomorrow", 600, 500);
   assert.equal(await toolbarButton("Solve").count(), 0);
 
-  // Real handwriting: written with the pen and circled with the lasso. The reader is a large download,
-  // so it is asked for first, and nothing is fetched or changed when the answer is no.
+  // Real handwriting: written with the pen, circled with the lasso, and read by the quick reader that
+  // ships with the site. What it read is always shown first; the large reader is offered, not fetched.
   // Out of the way first: the lasso takes a card it covers, and these would be read along with the ink.
   await page.evaluate(async () => {
     const doc = await import("./src/doc.js");
@@ -84,13 +84,21 @@ try {
   await lassoAround(page, await write(page, "2x+3=11", 330, 560, 56));
   await page.locator("#lassoBar button.tb-smart", { hasText: "Solve" }).click();
   const offer = page.locator("dialog.smart-confirm");
-  await offer.waitFor();
-  assert.match(await offer.textContent(), /256 MB[\s\S]*stays on this device/);
-  await offer.getByRole("button", { name: "Not now" }).click();
+  await offer.waitFor({ timeout: 60000 });
+  assert.equal((await offer.locator("textarea").inputValue()).replaceAll(" ", ""), "2x+3=11");
+  await offer.getByRole("button", { name: /accurate reader \(256 MB, once\)/ }).waitFor();
+  await offer.getByRole("button", { name: "Cancel" }).click();
   await page.waitForTimeout(300);
   assert.equal((await cards("math")).length, mathBefore);
   assert.deepEqual(outside, []);
-  assert.equal(await page.evaluate(async () => (await import("./src/math-reader.js")).readerAvailable()), true, "the build has the reader's runtime");
+  for (const kind of ["quick", "accurate"]) assert.equal(await page.evaluate(async (name) => (await import("./src/math-reader.js")).readerAvailable(name), kind), true, `the build has the ${kind} reader's runtime`);
+  // It was kept: with no connection the same browser still reads.
+  await page.context().setOffline(true);
+  await page.evaluate(async () => (await import("./src/smart.js")).forgetReadings());
+  await page.locator("#lassoBar button.tb-smart", { hasText: "Solve" }).click();
+  await offer.waitFor({ timeout: 60000 });
+  await page.context().setOffline(false);
+  await offer.getByRole("button", { name: "Cancel" }).click();
   // A stacked fraction stays one expression: x over 2, a bar, = 4.
   const lines = await page.evaluate(async () => {
     const { mathLines } = await import("./src/math-reader.js");
@@ -106,7 +114,7 @@ try {
   await page.evaluate(async () => {
     const smart = await import("./src/smart.js");
     window.__reads = 0;
-    smart.connectAssistant({ ready: () => true, prepare: null, read: async () => { window.__reads += 1; return { lines: ["2x + 3 = 11"], unsure: false }; } });
+    smart.connectAssistant({ ready: () => true, read: async () => { window.__reads += 1; return { lines: ["2x + 3 = 11"], unsure: false }; } });
     const doc = await import("./src/doc.js");
     const ink = await import("./src/ink.js");
     const objects = await import("./src/objects.js");
@@ -128,10 +136,10 @@ try {
   await until(page, async () => (await import("./src/doc.js")).objectList().filter((o) => o.type === "plot").length === 3);
   assert.equal(await page.evaluate(() => window.__reads), 1);
 
-  // A doubtful reading is shown first, and the person's fix is what gets solved.
+  // A doubtful reading is shown first. The other reader can be asked, and the person's fix is what gets solved.
   await page.evaluate(async () => {
     const smart = await import("./src/smart.js");
-    smart.connectAssistant({ ready: () => true, read: async () => ({ lines: ["x + 1 = 7"], unsure: true, note: "The 7 could be a 1." }) });
+    smart.connectAssistant({ ready: () => true, read: async () => ({ lines: ["x + 1 = 9"], unsure: true, alternative: { label: "The other reader", run: async () => ({ lines: ["x + 1 = 7"], unsure: true, note: "The 7 could be a 1." }) } }) });
     const doc = await import("./src/doc.js");
     const ink = await import("./src/ink.js");
     doc.addStrokes([{ id: "w3", tool: "pen", color: "#1f2328", size: 3, style: "ballpoint", points: [[700, 300, 0.5], [760, 340, 0.5], [820, 300, 0.5]] }]);
@@ -140,7 +148,9 @@ try {
   await page.locator("#lassoBar button.tb-smart", { hasText: "Solve" }).click();
   const check = page.locator("dialog.smart-confirm");
   await check.waitFor().catch(async (error) => { throw new Error(`${error.message}\ntoast: ${await page.locator("#toast").textContent()}\npage errors: ${errors.join("\n")}`); });
-  assert.match(await check.textContent(), /The 7 could be a 1/);
+  assert.equal(await check.locator("textarea").inputValue(), "x + 1 = 9");
+  await check.getByRole("button", { name: "The other reader" }).click();
+  await until(page, () => /The 7 could be a 1/.test(document.querySelector("dialog.smart-confirm")?.textContent ?? ""));
   await check.locator("textarea").fill("x + 1 = 3");
   await check.getByRole("button", { name: "Use this" }).click();
   await until(page, async () => (await import("./src/doc.js")).objectList().some((o) => o.type === "math" && o.text.includes("x + 1 = 3")));

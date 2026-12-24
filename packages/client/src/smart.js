@@ -136,6 +136,9 @@ const scheduleShare = () => {
 
 const readings = new Map(); // what was read from the same ink, so Solve then Plot reads it once
 
+/** After a change of reader, the same ink is read again. */
+export const forgetReadings = () => readings.clear();
+
 async function read(selection) {
   const cached = readings.get(selection.stamp);
   if (cached) return cached;
@@ -232,8 +235,8 @@ function busy(on) {
   }
 }
 
-/** What was read, in a box to correct before anything is worked out. Null when cancelled. */
-function confirmReading({ lines, note }) {
+/** What was read, in a box to correct before anything is worked out. Null when cancelled, "again" to use the other reader. */
+function confirmReading({ lines, note, alternative }) {
   return new Promise((resolve) => {
     const box = el("dialog", { class: "sheet-box narrow smart-confirm", "aria-label": "Check what was read" });
     const input = el("textarea", { class: "folder-input", rows: Math.min(8, Math.max(2, lines.length + 1)), spellcheck: "false", "aria-label": "What was written, one line each" });
@@ -244,6 +247,7 @@ function confirmReading({ lines, note }) {
       el("header", {}, [el("h2", { text: "Is this what you wrote?" })]),
       el("p", { class: "hint", text: note || "Handwriting can be read two ways. Fix anything that is wrong, then go on." }),
       input,
+      alternative ? el("button", { class: "ghost-btn smart-confirm-other", type: "button", text: alternative.label, onclick: () => done("again") }) : null,
       el("div", { class: "smart-confirm-actions" }, [
         el("button", { class: "ghost-btn", type: "button", text: "Cancel", onclick: () => done(null) }),
         el("button", { class: "solid-btn", type: "button", text: "Use this", onclick: () => done(input.value.split("\n").map((line) => line.trim()).filter(Boolean)) }),
@@ -292,6 +296,7 @@ async function settle(reading, selection) {
   toast(""); // the question takes over
   const checked = await confirmReading(reading);
   if (checked === null) throw new Error("Cancelled");
+  if (checked === "again") return settle(await reading.alternative.run(), selection);
   return { ...reading, lines: checked, unsure: false, checked: true };
 }
 
@@ -299,7 +304,6 @@ async function source(selection, action) {
   let handwriting = null;
   const wantsInk = selection.strokeIds.length > 0 || selection.images.length > 0;
   if (wantsInk && assistant.ready()) {
-    if (!readings.has(selection.stamp)) await assistant.prepare?.(selection);
     toast("Reading your handwriting…", "", { hold: true });
     handwriting = await read(selection);
     if (!handwriting.lines.length && !selection.typed.length) throw new Error("I could not read that. Select just the expression, or write it a little bigger.");
