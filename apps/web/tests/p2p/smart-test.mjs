@@ -142,6 +142,33 @@ try {
   await page.waitForFunction(async () => (await import("./src/doc.js")).objectList().some((o) => o.type === "math" && o.text.includes("x + 1 = 3")));
   assert.match(await page.locator("#toast").textContent(), /x = 2/);
 
+  // A decimal point that was written and not read is asked about: 4.5 must not quietly become 45.
+  const dots = await page.evaluate(async () => {
+    const { lostDots, connectAssistant } = await import("./src/smart.js");
+    const { readerStrokes } = await import("./src/math-reader.js");
+    const line = (id, x) => ({ id, tool: "pen", color: "#1f2328", size: 3, style: "ballpoint", points: [[x, 420, 0.5], [x + 20, 470, 0.5]] });
+    const dot = { id: "d1", tool: "pen", color: "#1f2328", size: 3, style: "ballpoint", points: [[735, 470, 0.5]] };
+    const strokes = [line("d0", 700), dot, line("d2", 745), line("d3", 790)];
+    connectAssistant({ ready: () => true, read: async () => ({ lines: ["45x = 9"], unsure: false }) });
+    (await import("./src/doc.js")).addStrokes(strokes);
+    (await import("./src/ink.js")).selectInk(strokes.map((s) => s.id));
+    return {
+      lost: ["45x = 9", "4.5x = 9", "4 \\cdot 5x = 9", "45\\pi = 9"].map((l) => lostDots(strokes, [l])),
+      none: lostDots([strokes[0], strokes[2]], ["45x = 9"]),
+      drawn: readerStrokes(strokes)[1].points.length, // one point would be painted as nothing
+    };
+  });
+  assert.deepEqual(dots, { lost: [1, 0, 0, 1], none: 0, drawn: 2 });
+  await page.locator("#lassoBar button.tb-smart", { hasText: "Solve" }).click();
+  await check.waitFor();
+  assert.match(await check.textContent(), /decimal point/);
+  await check.locator("textarea").fill("4.5x = 9");
+  await check.getByRole("button", { name: "Use this" }).click();
+  await page.waitForFunction(() => /x = 2/.test(document.querySelector("#toast")?.textContent ?? ""));
+  await page.evaluate(async () => {
+    (await import("./src/smart.js")).connectAssistant({ ready: () => true, read: async () => ({ lines: ["x + 1 = 7"], unsure: true, note: "" }) });
+  });
+
   // Cancelling the check changes nothing.
   const before = (await cards("math")).length;
   await page.evaluate(async () => {

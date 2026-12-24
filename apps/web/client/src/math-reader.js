@@ -41,6 +41,35 @@ export function mathLines(strokes) {
   return lines;
 }
 
+const GLYPH = 45; // the size of a typical stroke, in the reader's pixels
+const DOT = 5; // the width a decimal point is drawn at, so it is still there after the reader scales the line down
+
+/**
+ * The strokes of one line as the reader wants them: at one size, whatever size they were written at,
+ * and with every dot drawn. A tap is a stroke of a single point, which the reader would paint as
+ * nothing, and 3.45 would silently become 345.
+ */
+export function readerStrokes(strokes) {
+  const sizes = strokes.map((stroke) => {
+    const xs = stroke.points.map((p) => p[0]);
+    const ys = stroke.points.map((p) => p[1]);
+    return { x: Math.min(...xs), y: Math.min(...ys), r: Math.max(...xs), b: Math.max(...ys) };
+  }).map((box) => ({ ...box, size: Math.max(box.r - box.x, box.b - box.y) }));
+  const large = Math.max(...sizes.map((box) => box.size));
+  // Dots say nothing about how large the writing is.
+  const glyphs = sizes.map((box) => box.size).filter((size) => size > large * 0.08).sort((a, b) => a - b);
+  const typical = glyphs[glyphs.length >> 1] || 1;
+  const scale = GLYPH / typical;
+  return strokes.map((stroke, i) => {
+    const box = sizes[i];
+    if (box.size < typical * 0.12) {
+      const [x, y] = [(box.x + box.r) / 2 * scale, (box.y + box.b) / 2 * scale];
+      return { points: [{ x: x - 1, y }, { x: x + 1, y }], lineWidth: DOT };
+    }
+    return { points: stroke.points.map(([x, y]) => ({ x: x * scale, y: y * scale })), lineWidth: 3 };
+  });
+}
+
 /** One entry of LaTeX per line of writing. */
 export async function readMath(strokes, progress = () => {}) {
   if (busy) throw new Error("Still reading the last selection");
@@ -48,7 +77,7 @@ export async function readMath(strokes, progress = () => {}) {
   if (!lines.length) throw new Error("Select handwriting to read.");
   if (lines.length > 12) throw new Error("Select up to 12 lines at a time.");
   const { preprocessStrokes } = await import("../vendor/comer/core.js");
-  const inputs = lines.map((line) => preprocessStrokes(line.strokes.map((stroke) => ({ points: stroke.points.map(([x, y]) => ({ x, y })), lineWidth: 3 }))));
+  const inputs = lines.map((line) => preprocessStrokes(readerStrokes(line.strokes)));
   busy = true;
   clearTimeout(idleTimer);
   try {

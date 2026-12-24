@@ -245,6 +245,27 @@ function confirmReading({ lines, note }) {
 
 const NEEDS_ASSISTANT = "Handwriting needs the assistant to read it. Connect one in the Assistant panel, or type the expression in a card.";
 
+/**
+ * Dots that were written and are not in what was read. A decimal point is the easiest mark to
+ * miss and the worst one to lose: 3.45 becomes 345 and solves without complaint.
+ */
+export function lostDots(strokes, lines) {
+  const boxes = strokes.filter((stroke) => stroke.tool !== "highlighter").map((stroke) => {
+    const xs = stroke.points.map((p) => p[0]);
+    const ys = stroke.points.map((p) => p[1]);
+    return { size: Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) };
+  });
+  const large = Math.max(0, ...boxes.map((box) => box.size));
+  const sizes = boxes.map((box) => box.size).filter((size) => size > large * 0.08).sort((a, b) => a - b);
+  const typical = sizes[sizes.length >> 1] ?? 0;
+  const dots = boxes.filter((box) => box.size < typical * 0.12).length;
+  if (!dots) return 0;
+  // Dots that belong to something else: a times dot, a division sign, i, j, ! and a colon.
+  const text = lines.join("\n").replace(/\\cdot|·|⋅/g, ".").replace(/\\div|÷|:/g, "..").replace(/\\?(?:pi|xi|psi|phi|chi)(?![a-z])/gi, "");
+  const read = (text.match(/[.,!ij]/g) ?? []).length;
+  return Math.max(0, dots - read);
+}
+
 async function source(selection, action) {
   let handwriting = null;
   const wantsInk = selection.strokeIds.length > 0 || selection.images.length > 0;
@@ -252,11 +273,14 @@ async function source(selection, action) {
     toast("Reading your handwriting…");
     handwriting = await read(selection);
     if (!handwriting.lines.length && !selection.typed.length) throw new Error("I could not read that. Select just the expression, or write it a little bigger.");
+    if (handwriting.lines.length && !handwriting.checked && lostDots(selection.strokeIds.map((id) => state.board.strokes[id]).filter(Boolean), handwriting.lines)) {
+      handwriting = { ...handwriting, unsure: true, note: "You wrote a dot that is missing here. Is there a decimal point?" };
+    }
     // Better to ask than to solve the wrong problem: a doubtful reading is shown first, to be fixed.
     if (handwriting.unsure && handwriting.lines.length) {
       const checked = await confirmReading(handwriting);
       if (checked === null) throw new Error("Cancelled");
-      handwriting = { ...handwriting, lines: checked, unsure: false };
+      handwriting = { ...handwriting, lines: checked, unsure: false, checked: true };
       readings.set(selection.stamp, handwriting);
     }
   } else if (wantsInk && !selection.typed.length) {
