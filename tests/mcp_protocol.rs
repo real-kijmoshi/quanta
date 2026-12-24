@@ -433,6 +433,7 @@ async fn prompts_are_listed_and_carry_what_the_person_added() {
 #[tokio::test]
 async fn get_selection_shows_what_the_person_selected_with_a_picture_of_their_writing() {
     let (app, _dir) = test_app().await;
+    let owner = Access::owner();
     let board = new_board(&app, "Maths").await;
     let empty = tool(&app, "get_selection", json!({})).await;
     assert!(empty["isError"] == true && said(&empty).contains("Nothing is selected"), "{empty}");
@@ -440,7 +441,7 @@ async fn get_selection_shows_what_the_person_selected_with_a_picture_of_their_wr
     let added = tool(&app, "add_object", json!({"boardId": board, "type": "note", "text": "my homework"})).await;
     let id = added["structuredContent"]["object"]["id"].as_str().unwrap().to_string();
     quanta::selection::set(
-        quanta::selection::key(None, &board),
+        quanta::selection::key(&owner, &board),
         quanta::selection::parse(&json!({"boardId": board, "objectIds": [id], "strokes": 4, "picture": "data:image/png;base64,aGk=", "reading": "x + 1 = 2"})),
     );
     let got = tool(&app, "get_selection", json!({})).await;
@@ -452,6 +453,6 @@ async fn get_selection_shows_what_the_person_selected_with_a_picture_of_their_wr
     let other = Access { user_id: Some("somebody-else".into()), ..Access::owner() };
     let seen = handle(&app, &other, json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_selection","arguments":{"boardId": board}}})).await.unwrap();
     assert!(seen["result"]["isError"] == true, "{seen}");
-    quanta::selection::set(quanta::selection::key(None, &board), quanta::selection::parse(&json!({"boardId": board})));
+    quanta::selection::set(quanta::selection::key(&owner, &board), quanta::selection::parse(&json!({"boardId": board})));
     assert!(tool(&app, "get_selection", json!({"boardId": board})).await["isError"] == true);
 }

@@ -1,7 +1,7 @@
 // Board objects: DOM rendering, text editing, selection, and the selection
 // toolbar. Geometry lives in the document; this module only reflects it.
 import { $, app, el, emit, on, peerStyle, relativeTime, setPrefs, shortcut, toast } from "./core.js";
-import { icon } from "./icons.js";
+import { icon, smartButton } from "./icons.js";
 import {
   addObject,
   beginGesture,
@@ -986,7 +986,7 @@ export function setCardOffers(fn) {
   toolbarKey = "";
 }
 
-const smartButtons = (offered) => offered && el("div", { class: "tb-group" }, offered.map(([value, label, title]) => el("button", { class: "tb-btn tb-smart", dataset: { act: "smart", value }, type: "button", title, text: label })));
+const smartButtons = (offered) => offered && el("div", { class: "tb-group" }, offered.map((offer) => smartButton(...offer)));
 
 function toolbarContent(items) {
   const parts = [];

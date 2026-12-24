@@ -193,6 +193,37 @@ try {
   await page.waitForTimeout(300);
   assert.equal((await cards("math")).length, before);
 
+  // A card somebody wrote on is paper: its own formula is not solved along with the writing.
+  const asked2 = await page.evaluate(async () => {
+    const doc = await import("./src/doc.js");
+    const ink = await import("./src/ink.js");
+    const { gather } = await import("./src/smart.js");
+    const card = (id, x) => doc.addObject({ id, type: "note", x, y: 3000, w: 300, h: 200, text: "x^2 + y^2 = 9" }).id;
+    const [paper, beside] = [card("paper", 3000), card("beside", 3400)];
+    doc.addStrokes([{ id: "w5", tool: "pen", color: "#1f2328", size: 3, style: "ballpoint", points: [[3100, 3100, 0.5], [3160, 3140, 0.5]] }]);
+    const typed = (ids) => { ink.selectInk(["w5"], ids); return gather().typed; };
+    return [typed([paper]), typed([beside])];
+  });
+  assert.deepEqual(asked2, [[], ["x^2 + y^2 = 9"]]);
+
+  // On a phone the answer comes into sight, clear of the bars.
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await phone.goto(site.origin + "/app/");
+  await phone.waitForFunction(async () => (await import("./src/doc.js")).state.board);
+  await phone.evaluate(async () => {
+    const doc = await import("./src/doc.js");
+    await doc.openBoard((await doc.createBoard("Phone")).id);
+    const card = doc.addObject({ type: "note", x: 40, y: 90, w: 220, h: 110, text: "x^2 - 5x + 6 = 0" });
+    (await import("./src/objects.js")).select([card.id]);
+  });
+  await phone.locator("#objectToolbar button.tb-smart", { hasText: "Solve" }).tap();
+  await phone.locator(".obj-math").waitFor();
+  await phone.waitForTimeout(600);
+  const [answer, history, tray] = [await phone.locator(".obj-math").boundingBox(), await phone.locator(".history-bar").boundingBox(), await phone.locator("#objectToolbar").boundingBox()];
+  assert.ok(answer.x >= 0 && answer.x + answer.width <= 390 && answer.y >= 60, JSON.stringify(answer));
+  assert.ok(answer.y + answer.height <= Math.min(history.y, tray.y) + 1, JSON.stringify([answer, history, tray]));
+  await phone.close();
+
   assert.deepEqual(errors, []);
   console.log("PASS select-to-solve and select-to-plot on typed cards and handwriting, with the reading checked first");
 } finally {

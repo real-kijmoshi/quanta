@@ -458,7 +458,7 @@ pub async fn route(cx: &mut Ctx<'_>) -> Result<Response> {
         if !access::can_board(&index, &access, &board_id) {
             return refuse(404, "No such board");
         }
-        selection::set(selection::key(access.user_id.as_deref(), &board_id), selection::parse(&body));
+        selection::set(selection::key(&access, &board_id), selection::parse(&body));
         return ok(json!({ "ok": true }));
     }
 

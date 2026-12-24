@@ -39,6 +39,8 @@ const PATHS = {
   list: '<path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/>',
   play: '<path d="M7 5v14l11-7z"/>',
   comment: '<path d="M20 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4z"/>',
+  solve: '<path d="M19 4H6l7 8-7 8h13"/>',
+  plot: '<path d="M4 4v16h16"/><path d="M6 16c3-9 5-9 7-3s4 3 6-6"/>',
   sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
   print: '<path d="M7 9V4h10v5M7 18H4v-7h16v7h-3M7 15h10v5H7z"/>',
   code: '<path d="m8 7-5 5 5 5m8-10 5 5-5 5m-2-13-4 16"/>',
@@ -68,5 +70,19 @@ export function icon(name, className = "") {
   node.className = `icon ${className}`.trim();
   node.setAttribute("aria-hidden", "true");
   node.innerHTML = iconMarkup(name);
+  return node;
+}
+
+const SMART_ICONS = { solve: "solve", plot: "plot" };
+
+/** Solve, Plot and Ask on a selection; smart.js answers the click. */
+export function smartButton(action, label, title) {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.className = "tb-btn tb-smart";
+  node.title = title;
+  node.dataset.act = "smart";
+  node.dataset.value = action;
+  node.append(icon(SMART_ICONS[action] ?? "sparkle"), label);
   return node;
 }

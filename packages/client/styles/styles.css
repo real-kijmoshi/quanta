@@ -545,11 +545,13 @@ body.booting #app { visibility: hidden; }
 
 /* ------------------------------------------------- solve, plot and ask on a selection */
 
-.tb-btn.tb-smart { color: var(--ink); font-weight: 650; }
+.tb-btn.tb-smart { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); white-space: nowrap; }
+.tb-btn.tb-smart .icon { width: 17px; height: 17px; }
 .tb-btn.tb-smart[aria-busy="true"] { opacity: .55; cursor: progress; }
 .lasso-bar .tb-btn { white-space: nowrap; }
-.smart-confirm textarea { width: 100%; margin: 8px 0 12px; font-family: var(--mono); resize: vertical; }
-.smart-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.smart-confirm textarea { width: 100%; margin: 12px 0 8px; font-size: var(--text-lg); font-family: var(--mono); resize: vertical; }
+.smart-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.smart-confirm-other { display: block; width: 100%; }
 
 .ai-msg .ai-text > .ai-prose > * + * { margin-top: 8px; }
 .ai-msg .ai-text :is(.ai-live, .ai-prose) { min-width: 0; }
@@ -583,4 +585,3 @@ body.presenting .canvas-grid { opacity: .4; }
 
 body.read-only :is(#addFrameBtn, #importPdfBtn, #paperPicker, #inkBar, #stickyToolBtn, #emptyBoard),
 body.read-only #moreMenu :is(.menu-label, #bgChoices, [data-command="add-frame"], [data-command="import-pdf"], [data-command="insert-image"], [data-command="import-json"], [data-command="duplicate-board"], [data-command="clear-ink"], [data-command="delete-board"]) { display: none; }
-.smart-confirm-other { display: block; width: 100%; margin-top: 8px; }

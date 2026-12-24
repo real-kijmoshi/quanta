@@ -439,10 +439,9 @@ async fn read_board(app: &App, access: &Access, args: &Value) -> Result<Value, S
 /// What the person has selected right now, with a picture of their handwriting to read.
 async fn get_selection(app: &App, access: &Access, args: &Value) -> Result<Value, String> {
     let nothing = || "Nothing is selected right now. Ask the person to select what they mean on the board (a lasso around handwriting works), then call this again.".to_string();
-    let user = access.user_id.as_deref();
     let kept = match board_id(args) {
-        Some(id) => selection::get(&selection::key(user, id)),
-        None => selection::newest(user),
+        Some(id) => selection::get(&selection::key(access, id)),
+        None => selection::newest(access),
     }
     .ok_or_else(nothing)?;
     let doc = resolve_board(app, access, Some(kept.board_id.as_str())).await?;

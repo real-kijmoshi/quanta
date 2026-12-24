@@ -11,7 +11,7 @@ import { createObjectAt, select, setCardOffers } from "./objects.js";
 import { boxesTouch, paintStroke, strokeBounds } from "./stroke.js";
 import { looksMathy, plotText, solveText, suggest } from "./solve.js";
 import { stripComment } from "./math.js";
-import { viewportWorldRect } from "./view.js";
+import { reveal, viewportWorldRect } from "./view.js";
 
 /** Cards whose text can be a formula. Code is code, even when it contains an equals sign. */
 const TEXT_TYPES = new Set(["math", "plot", "text", "note"]);
@@ -55,7 +55,10 @@ export function gather() {
   const cards = asked.length || (ink?.strokeIds?.length ?? 0) ? asked : all;
   const strokeIds = (ink?.strokeIds ?? []).filter((id) => state.board?.strokes[id]);
   const images = cards.filter((o) => o.type === "image" && o.props?.src);
-  const typed = cards.filter((o) => TEXT_TYPES.has(o.type)).flatMap(typedLines);
+  // A card somebody wrote on is the paper for that writing, not another formula in the question.
+  const marks = strokeIds.map((id) => strokeBounds(state.board.strokes[id]));
+  const isPaper = (o) => marks.some((m) => (m.x + m.r) / 2 > o.x && (m.x + m.r) / 2 < o.x + o.w && (m.y + m.b) / 2 > o.y && (m.y + m.b) / 2 < o.y + o.h);
+  const typed = cards.filter((o) => TEXT_TYPES.has(o.type) && !isPaper(o)).flatMap(typedLines);
   const bounds = union([ink?.bounds, ...cards.map(cardBox)]);
   const stamp = strokeIds.map((id) => `${id}@${state.board.strokes[id].updatedAt ?? 0}`).sort();
   return { cards, strokeIds, images, typed, bounds, key: [...cards.map((c) => c.id).sort(), ...strokeIds.sort()].join(",") || "none", stamp: [...stamp, ...cards.map((c) => `${c.id}@${c.updatedAt ?? 0}`)].join(",") };
@@ -159,9 +162,13 @@ export function freeSpot(near, w, h, except = new Set()) {
   const gap = 36;
   const clear = (x, y) => !taken.some((box) => boxesTouch({ x: x - 12, y: y - 12, r: x + w + 12, b: y + h + 12 }, box));
   const base = near ?? { x: 0, y: 0, r: 0, b: 0 };
+  const beside = [base.r + gap, base.y];
+  const below = [base.x, base.b + gap];
+  // On a phone there is rarely room beside it.
+  const seen = viewportWorldRect();
+  const narrow = base.r - base.x + gap + w > seen.r - seen.x;
   const tries = [
-    [base.r + gap, base.y],
-    [base.x, base.b + gap],
+    ...(narrow ? [below, beside] : [beside, below]),
     [base.x - w - gap, base.y],
     [base.x, base.y - h - gap],
   ];
@@ -181,6 +188,7 @@ function place(type, text, selection, extra = {}) {
     updateObject(same.id, { text, ...(extra.h ? { h: Math.max(same.h, extra.h) } : {}), props: { ...same.props, smart: { ...same.props.smart, ...extra.smart } } });
     if (inkSelection()) select([]);
     else select([same.id]);
+    show(same.id);
     return same;
   }
   const w = extra.w ?? (type === "plot" ? 420 : 380);
@@ -189,7 +197,16 @@ function place(type, text, selection, extra = {}) {
   const made = createObjectAt(type, { x: at.x + w / 2, y: at.y + h / 2 }, { x: at.x, y: at.y, w, h, text, edit: false, props: { smart: { key: selection.key, ...extra.smart } } });
   // Handwriting stays selected, so Solve and then Plot work on the same ink without two bars on top of each other.
   if (inkSelection()) select([]);
+  show(made?.id);
   return made;
+}
+
+/** An answer nobody can see is no answer: slide it into sight, once its card and the bars have their final size. */
+function show(id) {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const card = object(id);
+    if (card) reveal(card);
+  }));
 }
 
 /** A card from an answer in the chat, next to what is selected, or in the middle of what is in view. */
@@ -364,9 +381,9 @@ export function cardOffer(items) {
   if (!lines.length) return null;
   const what = suggest(lines.join("\n"));
   const offer = [];
-  if (what.solve && !(items.length === 1 && items[0].type === "math" && items[0].props?.smart?.from === "solve")) offer.push(["solve", "∑ Solve", "Work out the answer, step by step on a new card"]);
-  if (what.plot && items.every((o) => o.type !== "plot" || o.props?.smart?.from !== "plot")) offer.push(["plot", "ƒ Plot", "Graph it"]);
-  if (items.length === 1 && items[0].props?.smart?.from === "solve" && assistant.ask && assistant.ready()) offer.push(["explain", "✦ Explain", "Ask the assistant to explain these steps"]);
+  if (what.solve && !(items.length === 1 && items[0].type === "math" && items[0].props?.smart?.from === "solve")) offer.push(["solve", "Solve", "Work out the answer, step by step on a new card"]);
+  if (what.plot && items.every((o) => o.type !== "plot" || o.props?.smart?.from !== "plot")) offer.push(["plot", "Plot", "Graph it"]);
+  if (items.length === 1 && items[0].props?.smart?.from === "solve" && assistant.ask && assistant.ready()) offer.push(["explain", "Explain", "Ask the assistant to explain these steps"]);
   return offer.length ? offer : null;
 }
 

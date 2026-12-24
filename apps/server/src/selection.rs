@@ -1,6 +1,7 @@
 //! What the person has selected on a board right now, for assistants that work beside them
 //! over MCP. The browser sends it whenever the selection changes. It is kept in memory for a
 //! few minutes, never saved, and only the person who selected it can read it back.
+use crate::model::Access;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -24,9 +25,10 @@ pub struct Selection {
 
 static CURRENT: Mutex<Option<HashMap<String, Selection>>> = Mutex::new(None);
 
-/// Whose selection: the signed-in person, or the owner of a computer without accounts.
-pub fn key(user: Option<&str>, board_id: &str) -> String {
-    format!("{}/{board_id}", user.unwrap_or("owner"))
+/// Whose selection: the account, the owner of a computer without accounts, or an invited guest.
+/// A guest is never taken for the owner, whose assistant would then act on what the guest selected.
+pub fn key(access: &Access, board_id: &str) -> String {
+    format!("{}/{board_id}", access.identity())
 }
 
 fn lock() -> std::sync::MutexGuard<'static, Option<HashMap<String, Selection>>> {
@@ -42,10 +44,11 @@ pub fn set(key: String, selection: Selection) {
         map.remove(&key);
         return;
     }
-    if map.len() >= MAX_KEPT && !map.contains_key(&key) {
-        if let Some(oldest) = map.iter().min_by_key(|(_, kept)| kept.at).map(|(name, _)| name.clone()) {
-            map.remove(&oldest);
-        }
+    if map.len() >= MAX_KEPT
+        && !map.contains_key(&key)
+        && let Some(oldest) = map.iter().min_by_key(|(_, kept)| kept.at).map(|(name, _)| name.clone())
+    {
+        map.remove(&oldest);
     }
     map.insert(key, selection);
 }
@@ -55,8 +58,8 @@ pub fn get(key: &str) -> Option<Selection> {
 }
 
 /// The newest selection of this person on any board, when they did not say which.
-pub fn newest(user: Option<&str>) -> Option<Selection> {
-    let prefix = format!("{}/", user.unwrap_or("owner"));
+pub fn newest(access: &Access) -> Option<Selection> {
+    let prefix = format!("{}/", access.identity());
     lock().as_ref()?.iter().filter(|(name, kept)| name.starts_with(&prefix) && kept.at.elapsed() < KEEP).max_by_key(|(_, kept)| kept.at).map(|(_, kept)| kept.clone())
 }
 
@@ -93,14 +96,18 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    fn user(id: &str) -> Access {
+        Access { user_id: Some(id.into()), ..Access::default() }
+    }
+
     #[test]
     fn keeps_the_latest_and_forgets_an_empty_selection() {
-        let key = key(Some("selection-test-user"), "board-a");
+        let key = key(&user("selection-test-user"), "board-a");
         set(key.clone(), parse(&json!({ "boardId": "board-a", "objectIds": ["one", "two"], "strokes": 3 })));
         let kept = get(&key).unwrap();
         assert_eq!(kept.object_ids, ["one", "two"]);
         assert_eq!(kept.strokes, 3);
-        assert_eq!(newest(Some("selection-test-user")).unwrap().board_id, "board-a");
+        assert_eq!(newest(&user("selection-test-user")).unwrap().board_id, "board-a");
         set(key.clone(), parse(&json!({ "boardId": "board-a", "objectIds": [], "strokes": 0 })));
         assert!(get(&key).is_none());
     }
@@ -116,7 +123,13 @@ mod tests {
 
     #[test]
     fn people_do_not_see_each_others_selections() {
-        set(key(Some("selection-test-a"), "board-b"), parse(&json!({ "boardId": "board-b", "objectIds": ["x"] })));
-        assert!(newest(Some("selection-test-b")).is_none_or(|kept| kept.board_id != "board-b"));
+        set(key(&user("selection-test-a"), "board-b"), parse(&json!({ "boardId": "board-b", "objectIds": ["x"] })));
+        assert!(newest(&user("selection-test-b")).is_none());
+
+        let guest = Access { invitation_id: Some("selection-test-guest".into()), ..Access::default() };
+        set(key(&guest, "board-c"), parse(&json!({ "boardId": "board-c", "objectIds": ["x"] })));
+        assert!(newest(&guest).is_some());
+        assert!(get(&key(&Access::owner(), "board-c")).is_none(), "a guest does not select for the owner");
+        assert!(newest(&Access::owner()).is_none_or(|kept| kept.board_id != "board-c"));
     }
 }
