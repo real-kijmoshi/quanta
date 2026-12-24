@@ -75,6 +75,12 @@ const fmt = (v) => {
   const text = String(Number(v.toPrecision(12)));
   return text.includes("e") ? formatNumber(v).replace(/e(-?\d+)$/, "e$1") : text;
 };
+/** The same number, as a fraction when its decimals do not end: 2/3, not 0.666666666667. */
+const exact = (v) => {
+  const text = fmt(v);
+  const ratio = text.length > 9 ? fraction(v) : null;
+  return ratio && close(ratio[0] / ratio[1], v, 1e-12) ? `${ratio[0]}/${ratio[1]}` : text;
+};
 const lit = (v) => (v < 0 ? `(${fmt(v)})` : fmt(v));
 const close = (a, b, tolerance = 1e-9) => Math.abs(a - b) <= tolerance * Math.max(1, Math.abs(a), Math.abs(b));
 
@@ -90,7 +96,7 @@ export function nice(v) {
 /** `a - b` written out with signs that read well: 11 - 3, 11 + 3, -3. */
 function minusText(p, q, show = fmt) {
   if (q === 0) return show(p);
-  if (p === 0) return `-${q < 0 ? `(${show(q)})` : show(q)}`;
+  if (p === 0) return q < 0 ? show(-q) : `-${show(q)}`;
   return q < 0 ? `${show(p)} + ${show(-q)}` : `${show(p)} - ${show(q)}`;
 }
 const group = (text) => (/[\s/]/.test(text) ? `(${text})` : text);
@@ -275,10 +281,12 @@ function solveOne(lhs, rhs, v, scope, lines, state) {
   if (degree === 1) {
     const [c0, b0] = [left[0] ?? 0, left[1] ?? 0];
     const [c1, b1] = [right[0] ?? 0, right[1] ?? 0];
-    const top = minusText(c1, c0);
-    const bottom = minusText(b0, b1, nice);
+    // The side with more of the unknown goes first, so 2 + 2 = x is x = 4 and not x = -4/-1.
+    const flip = b0 < b1;
+    const top = flip ? minusText(c0, c1, exact) : minusText(c1, c0, exact);
+    const bottom = flip ? minusText(b1, b0, nice) : minusText(b0, b1, nice);
     const value = (c1 - c0) / (b0 - b1);
-    lines.push(`${v} = ${bottom === "1" ? group(top) : `${group(top)}/${group(bottom)}`}`);
+    lines.push(`${v} = ${bottom === "1" ? top : `${group(top)}/${group(bottom)}`}`);
     state.answers.push(`${v} = ${nice(value)}`);
     return [value];
   }
@@ -786,6 +794,22 @@ function tidyReadLine(line) {
     .replace(/\s*([_^])\s*\{\s*([^{}]*?)\s*\}/g, "$1{$2}")
     .replace(/\bd\s+([a-z])\b/g, "d$1");
   return out.replace(/\s{2,}/g, " ").trim();
+}
+
+const ATOM = String.raw`(?:\d+(?:\.\d+)?|\p{L})`;
+const PART = String.raw`(?:${ATOM}|\([^()]*\))`;
+const BRACKETED_ATOM = new RegExp(String.raw`(^|[^\p{L}\p{N}_)\s]\s*)\((${ATOM})\)(?![\p{L}\p{N}(])`, "gu");
+// A fraction alone between plus, minus and equals signs.
+const LONE_FRACTION = new RegExp(String.raw`(^|[-+=<>]\s*)\((${PART}\/${PART})\)(?=\s*(?:$|[-+=<>]))`, "gu");
+/** A line that was read, in the words people write, to be checked: y = 1/x + 3 and not y = \\frac { 1 } { x } + 3. */
+export function readable(line) {
+  let out = normalize(line).replace(/([(|])\s+/g, "$1").replace(/\s+([)^])/g, "$1").replace(/\^\s+/g, "^");
+  for (let before = ""; before !== out;) {
+    before = out;
+    // Brackets go where they hold one number or one letter; 1/(2c) needs its own.
+    out = out.replace(BRACKETED_ATOM, "$1$2").replace(/\(\(([^()]*)\)\)/g, "($1)").replace(LONE_FRACTION, "$1$2");
+  }
+  return out.replace(/(\d) (?=[a-z(])/g, "$1").replace(/([\p{L}\p{N})]) \|(?=\s*(?:$|[-+*=)]))/gu, "$1|").replace(/\s{2,}/g, " ").trim();
 }
 
 export function parseReading(answer) {

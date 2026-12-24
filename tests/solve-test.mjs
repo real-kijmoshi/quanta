@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { diff, toSource, antiderivative, polyOf } from '../packages/client/src/algebra.js';
 import { evaluate, evaluateCard, makeScope, parse } from '../packages/client/src/math.js';
 import { buildPlot, renderPlot } from '../packages/client/src/plot.js';
-import { findRoots, looksMathy, normalize, parseReading, plotText, solveText, splitStatements, suggest } from '../packages/client/src/solve.js';
+import { findRoots, looksMathy, normalize, parseReading, plotText, readable, solveText, splitStatements, suggest } from '../packages/client/src/solve.js';
 
 const near = (a, b, tolerance = 1e-6) => assert.ok(Math.abs(a - b) <= tolerance * Math.max(1, Math.abs(b)), `${a} is not ${b}`);
 
@@ -231,5 +231,20 @@ assert.equal(parseReading('I cannot read the handwriting in this picture.').unsu
 assert.deepEqual(parseReading('{"lines": [], "unsure": true, "note": "nothing to read"}').lines, []);
 assert.equal(parseReading('').unsure, true);
 assert.equal(parseReading('{"lines": ' + JSON.stringify(Array(40).fill('1+1')) + '}').lines.length, 12);
+
+// The unknown's side goes first, whichever side it was written on, and signs are worked out.
+for (const [written, line] of [["2 + 2 = x", "x = 4"], ["3 = 2x", "x = 3/2"], ["7 - 3x = 1", "x = (7 - 1)/3"], ["-x = 4", "x = -4"], ["2/3 = x", "x = 2/3"], ["2x + 3 = 11", "x = (11 - 3)/2"]]) {
+  assert.equal(solveText(written).lines.at(-1), line, written);
+}
+
+// What was read is shown to be checked in plain notation, and still means the same.
+for (const [read, shown] of [
+  ['y = \\frac { 1 } { x } + 3', 'y = 1/x + 3'], ['y = | 2 x |', 'y = |2x|'], ['\\frac { x + 1 } { 2 } = 3', '(x + 1)/2 = 3'], ['y = \\frac { 1 } { 2 x }', 'y = 1/(2x)'],
+  ['1 0 x ^ { 2 } - 7 5 x - 8 = \\frac { 1 0 } { 5 } x', '10x^2 - 75x - 8 = (10/5) x'], ['2 ^ { x + 1 } = 8', '2^(x + 1) = 8'],
+]) {
+  const [line] = parseReading(JSON.stringify({ lines: [read] })).lines;
+  assert.equal(readable(line), shown);
+  assert.deepEqual(solveText(readable(line)).answers, solveText(line).answers, shown);
+}
 
 console.log('solve tests passed');

@@ -9,7 +9,7 @@ import { api, object, objectList, state, strokeList, updateObject } from "./doc.
 import { inkSelection } from "./ink.js";
 import { createObjectAt, select, setCardOffers } from "./objects.js";
 import { boxesTouch, paintStroke, strokeBounds } from "./stroke.js";
-import { looksMathy, normalize, plotText, solveText, suggest } from "./solve.js";
+import { looksMathy, plotText, readable, solveText, suggest } from "./solve.js";
 import { stripComment } from "./math.js";
 import { reveal, viewportWorldRect } from "./view.js";
 
@@ -240,7 +240,7 @@ function confirmReading({ lines, note, alternative }) {
   return new Promise((resolve) => {
     const box = el("dialog", { class: "sheet-box narrow smart-confirm", "aria-label": "Check what was read" });
     const input = el("textarea", { class: "folder-input", rows: Math.min(8, Math.max(2, lines.length + 1)), spellcheck: "false", "aria-label": "What was written, one line each" });
-    input.value = lines.join("\n");
+    input.value = lines.map(readable).join("\n");
     let answer = null;
     const done = (value) => { answer = value; box.close(); };
     box.append(
@@ -332,7 +332,7 @@ export async function runSmart(action) {
       const drawn = plotText(text);
       if (drawn.ok) { action = "plot"; result = drawn; }
     }
-    const said = handwriting ? `Read “${oneLine(handwriting.lines.map(normalize).join(" ; "))}”. ` : "";
+    const said = handwriting ? `Read “${oneLine(handwriting.lines.map(readable).join(" ; "))}”. ` : "";
     if (!result.ok) {
       if (assistant.ask && assistant.ready()) {
         toast(`${said}${result.error} Asking the assistant…`);

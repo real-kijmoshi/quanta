@@ -9,6 +9,19 @@ const FILES = { runtime: "ort-wasm-simd-threaded.wasm", encoder: "encoder.onnx",
 const BYTES = 21_900_000; // the three together, unpacked
 const SYMBOLS = String.raw`! ' ( ) + , - . / 0 1 2 3 4 5 6 7 8 9 < = > A B C E F G H I L M N P R S T V X Y [ \Delta \alpha \beta \cdot \cdots \cos \div \exists \forall \frac \gamma \geq \in \infty \int \lambda \ldots \leq \lim \limits \log \mu \neq \phi \pi \pm \prime \rightarrow \sigma \sin \sqrt \sum \tan \theta \times \{ \} ] ^ _ a b c d e f g h i j k l m n o p q r s t u v w x y z { | }`.split(" ");
 const [FORWARD, BACKWARD, OFFSET] = [1, 2, 3]; // where a line starts from the left, from the right, and where symbols begin
+const ids = (symbols) => symbols.split(" ").map((symbol) => SYMBOLS.indexOf(symbol) + OFFSET);
+const [x, X, y, Y, z, TIMES, SUBSCRIPT] = ids("x X y Y z \\times _");
+const DIGITS = new Set(ids("0 1 2 3 4 5 6 7 8 9"));
+// Next to these there is nothing to multiply; the start and the end of a line (below OFFSET) count too.
+const [OPENS, CLOSES] = [new Set(ids("( { [ = + < > \\leq \\geq")), new Set(ids(") } ] = + < > ^ _ \\leq \\geq"))];
+/** A times sign with nothing on one side is an x. */
+const dangling = (before, after) => (after === TIMES && (before < OFFSET || OPENS.has(before)))
+  || (before === TIMES && (after < OFFSET || CLOSES.has(after)));
+/** A number has no subscript: 75x is not 75 with a small x. */
+const impossible = (before, after) => after === SUBSCRIPT && DIGITS.has(before);
+const NEVER = 50;
+const Z_FOR_2 = 8; // many people write 2 like a z, and far more of them mean 2
+const together = (a, b) => Math.max(a, b) + Math.log1p(Math.exp(-Math.abs(a - b)));
 const BEAM = 3;
 const LONGEST = 160;
 let ready = null;
@@ -56,7 +69,15 @@ async function score(decoder, feature, rows) {
   const tokens = new ort.Tensor("int64", BigInt64Array.from(rows.flat(), BigInt), [rows.length, width]);
   const { scores } = await decoder.run({ feature, tokens });
   const symbols = scores.dims[2];
-  return { symbols, at: (row, place, symbol) => scores.data[(row * width + place) * symbols + symbol] };
+  const raw = (row, place, symbol) => scores.data[(row * width + place) * symbols + symbol];
+  // Large and small x are one shape: what speaks for either speaks for x, and likewise for y.
+  const at = (row, place, symbol) => {
+    if (symbol === X || symbol === Y) return -NEVER;
+    if (symbol === x) return together(raw(row, place, x), raw(row, place, X));
+    if (symbol === y) return together(raw(row, place, y), raw(row, place, Y));
+    return raw(row, place, symbol) - (symbol === z ? Z_FOR_2 : 0);
+  };
+  return { symbols, at };
 }
 
 /** The few best readings from one end to the other. */
@@ -67,7 +88,14 @@ async function search(decoder, feature, start, stop) {
     const scores = await score(decoder, feature, open.map((one) => one.row));
     const next = [];
     open.forEach(({ row, sum }, i) => {
-      for (let symbol = 0; symbol < scores.symbols; symbol += 1) next.push({ row, symbol, sum: sum + scores.at(i, row.length - 1, symbol) });
+      const [last, place] = [row.at(-1), row.length - 1];
+      const pair = (symbol) => (start === FORWARD ? [last, symbol] : [symbol, last]);
+      for (let symbol = 0; symbol < scores.symbols; symbol += 1) {
+        let step = scores.at(i, place, symbol);
+        if (impossible(...pair(symbol)) || dangling(...pair(symbol))) step -= NEVER;
+        else if (symbol === x && dangling(...pair(TIMES))) step = together(step, scores.at(i, place, TIMES));
+        next.push({ row, symbol, sum: sum + step });
+      }
     });
     next.sort((a, b) => b.sum - a.sum);
     open = [];
