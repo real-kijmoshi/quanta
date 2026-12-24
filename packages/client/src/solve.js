@@ -778,7 +778,7 @@ export function suggest(text) {
  */
 /** What a reader leaves in a line of maths: LaTeX spacing, digits split apart, and an x that was taken for a times sign. */
 function tidyReadLine(line) {
-  let out = line.replace(/\\[,;:! ]|~/g, " ").replace(/\\times\s*(?=\^)/g, "x");
+  let out = line.replace(/\\[\[\]()]/g, " ").replace(/\\[,;:! ]|~/g, " ").replace(/\\times\s*(?=\^)/g, "x");
   while (/(\d)\s+(?=\d)/.test(out)) out = out.replace(/(\d)\s+(?=\d)/g, "$1");
   out = out
     .replace(/(\d)\s*\.\s*(?=\d)/g, "$1.")

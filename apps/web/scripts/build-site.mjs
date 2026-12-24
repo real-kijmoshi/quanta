@@ -85,26 +85,40 @@ const WEIGHTS = {
 };
 const weightCache = new URL('.cache/comer/', root);
 await mkdir(weightCache, { recursive: true });
-await mkdir(new URL('models/', comer), { recursive: true });
-try {
-  for (const [name, sha] of Object.entries(WEIGHTS)) {
-    const cached = new URL(name, weightCache);
-    let bytes = existsSync(cached) ? await readFile(cached) : null;
-    if (!bytes || createHash('sha256').update(bytes).digest('hex') !== sha) {
-      const response = await fetch(`https://github.com/kimseungdae/ink-on/releases/download/v0.1.0/${name}`);
-      if (!response.ok) throw new Error(`${name}: ${response.status}`);
-      bytes = Buffer.from(await response.arrayBuffer());
-      if (createHash('sha256').update(bytes).digest('hex') !== sha) throw new Error(`${name} is not the file this build was checked against`);
-      await writeFile(cached, bytes);
-    }
-    await writeFile(new URL(`models/${name}`, comer), bytes);
+/** A file from the network that has to be exactly the one this build was checked against; kept between builds. */
+async function pinned(url, sha, to) {
+  const cached = new URL(sha, weightCache);
+  let bytes = existsSync(cached) ? await readFile(cached) : null;
+  if (!bytes || createHash('sha256').update(bytes).digest('hex') !== sha) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url}: ${response.status}`);
+    bytes = Buffer.from(await response.arrayBuffer());
+    if (createHash('sha256').update(bytes).digest('hex') !== sha) throw new Error(`${url} is not the file this build was checked against`);
+    await writeFile(cached, bytes);
   }
-} catch (error) {
-  // Without the weights the page says handwriting cannot be read; typed formulas still work.
-  if (process.env.CI) throw error;
-  await rm(new URL('models/', comer), { recursive: true, force: true });
-  console.warn(`Handwriting reader left out: ${error.message}`);
+  await writeFile(to, bytes);
 }
+/** Without these files the page says what it cannot do and typed formulas still work, so only CI insists. */
+async function optional(folder, what, files) {
+  await mkdir(folder, { recursive: true });
+  try {
+    for (const [url, sha, name] of files) await pinned(url, sha, new URL(name, folder));
+  } catch (error) {
+    if (process.env.CI) throw error;
+    await rm(folder, { recursive: true, force: true });
+    console.warn(`${what} left out: ${error.message}`);
+  }
+}
+await optional(new URL('models/', comer), 'The handwriting reader', Object.entries(WEIGHTS)
+  .map(([name, sha]) => [`https://github.com/kimseungdae/ink-on/releases/download/v0.1.0/${name}`, sha, name]));
+// The optional accurate reader (TexTeller, Apache-2.0). Only its runtime ships with the site; the
+// 256 MB of weights come from Hugging Face when somebody asks for it (math-reader-accurate-worker.js).
+const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/';
+await optional(new URL('vendor/accurate/', app), 'The accurate handwriting reader', [
+  ['https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js', '8b5a3171f8876bab2b1820a7d65eb87628e3d30bb5ea85b9dd398e76eb34decb', 'transformers.min.js'],
+  [`${ORT}ort-wasm-simd-threaded.asyncify.mjs`, '0966b6105cd936744498aa60df7a22cbd47af3374dbc64a9ab561c08a71e3611', 'ort-wasm-simd-threaded.asyncify.mjs'],
+  [`${ORT}ort-wasm-simd-threaded.asyncify.wasm`, '49871f5a4409519797e127440868a6d1923339d9185907f301a5b2a1d90af082', 'ort-wasm-simd-threaded.asyncify.wasm'],
+]);
 const html = await readFile(new URL('index.html', app), 'utf8');
 await writeFile(new URL('index.html', app), html.replace('<head>', '<head>\n  <link rel="manifest" href="manifest.webmanifest" /><meta name="quanta-demo" content="1" />\n  <meta name="robots" content="noindex" />'));
 await mkdir(new URL('demo/', app), { recursive: true });
@@ -128,7 +142,7 @@ for (const dir of ['', '../shared/']) {
 }
 // Of KaTeX, only what rich.js loads; browsers with service workers use woff2.
 const offline = precache.filter((file) => file !== 'sw.js'
-  && !/^vendor\/comer\//.test(file) // fetched when somebody first selects handwriting, then kept by the browser
+  && !/^vendor\/(comer|accurate)\//.test(file) // fetched when somebody first selects handwriting, then kept by the browser
   && !/^vendor\/katex\/(?!katex\.min\.(js|css)$|fonts\/.*\.woff2$)/.test(file)).sort();
 // The version changes with any precached file or the worker itself, which is
 // how browsers notice an update. QUANTA_BUILD_ID forces a new one.

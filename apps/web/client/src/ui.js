@@ -987,6 +987,7 @@ const COMMANDS = [
   { id: "customize-toolbar", icon: "sliders", title: "Customize toolbar", run: () => emit("settings:open", "canvas") },
   { id: "theme", icon: "theme", title: "Switch theme: Paper / Studio", run: () => setTheme(activeTheme() === "studio" ? "paper" : "studio") },
   { id: "settings", icon: "settings", title: "Settings", keys: shortcut("Ctrl ,"), run: () => emit("settings:open") },
+  { id: "handwriting-reader", icon: "sparkle", title: "Handwriting: switch between the quick and accurate reader (256 MB)", run: () => emit("reader:toggle") },
   { id: "add-page", icon: "page", title: "Add a page", run: () => addPage(pagePaper) },
   { id: "insert-image", icon: "image", title: "Insert image", run: () => $("#imageInput").click() },
   { id: "import-pdf", icon: "upload", title: "Import PDF to annotate", run: () => $("#pdfInput").click() },

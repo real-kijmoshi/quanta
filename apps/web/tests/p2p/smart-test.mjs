@@ -80,11 +80,14 @@ try {
   };
   const mathBefore = (await cards("math")).length;
   await readOnDevice("2x+3=11", 330, 560);
-  await page.waitForFunction(async (n) => (await import("./src/doc.js")).objectList().filter((o) => o.type === "math").length === n + 1, mathBefore, { timeout: 90000 })
-    .catch(async (error) => { throw new Error(`${error.message}\ntoast: ${await page.locator("#toast").textContent()}\ndialog: ${await page.locator("dialog.smart-confirm").count()}\nerrors: ${errors.join("\n")}`); });
-  await page.waitForFunction(() => /Read “2 ?x ?\+ ?3 ?= ?11”\. x = 4/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 15000 })
-    .catch(async (error) => { throw new Error(`${error.message}\ntoast: ${await page.locator("#toast").textContent()}`); });
-  assert.equal(await page.locator("dialog.smart-confirm").count(), 0, "a line that makes sense is not questioned");
+  // The quick reader is always checked, and offers the accurate one.
+  const asked = page.locator("dialog.smart-confirm");
+  await asked.waitFor({ timeout: 90000 });
+  assert.match(await asked.textContent(), /quick reader[\s\S]*accurate reader \(256 MB, once\)/);
+  assert.match(await asked.locator("textarea").inputValue(), /2 ?x ?\+ ?3 ?= ?11/);
+  await asked.getByRole("button", { name: "Use this" }).click();
+  await page.waitForFunction(async (n) => (await import("./src/doc.js")).objectList().filter((o) => o.type === "math").length === n + 1, mathBefore);
+  await page.waitForFunction(() => /x = 4/.test(document.querySelector("#toast")?.textContent ?? ""));
   // A stacked fraction stays one expression: (x+1) over 2, a bar, = 4.
   await page.evaluate(async () => (await import("./src/objects.js")).select([]));
   await page.keyboard.press("Escape");
@@ -94,6 +97,8 @@ try {
   const fraction = await write(page, "=4", 885, 420, 56);
   await lassoAround(page, { x: 740, y: 350, r: fraction.r, b: 520 });
   await page.locator("#lassoBar button.tb-smart", { hasText: "Solve" }).click();
+  await asked.waitFor({ timeout: 60000 });
+  await asked.getByRole("button", { name: "Use this" }).click();
   await page.waitForFunction(() => /x = 7/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 60000 })
     .catch(async (error) => { throw new Error(`${error.message}\ntoast: ${await page.locator("#toast").textContent()}`); });
   await page.evaluate(async () => { const doc = await import("./src/doc.js"); doc.removeStrokes(Object.keys(doc.state.board.strokes)); (await import("./src/ink.js")).clearInkSelection(); });

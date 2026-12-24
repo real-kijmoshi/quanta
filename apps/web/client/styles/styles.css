@@ -612,3 +612,5 @@ body.presenting .app { grid-template-columns: minmax(0, 1fr); }
 .lasso-bar .tb-btn { white-space: nowrap; }
 .smart-confirm textarea { width: 100%; margin: 8px 0 12px; font-family: var(--mono); resize: vertical; }
 .smart-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.smart-confirm-other{display:block;width:100%;margin-top:8px}

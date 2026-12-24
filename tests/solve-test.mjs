@@ -222,6 +222,7 @@ for (const [read, answer] of [
   assert.match(solved.answers.join(", ") + " " + solved.lines.join("\n"), answer, `${read} -> ${lines[0]}`);
 }
 assert.equal(parseReading('{"lines":["1 2 + 3 0"]}').lines[0], '12 + 30');
+assert.equal(parseReading(JSON.stringify({ lines: ['\\[x-y=2\\]'] })).lines[0], 'x-y=2');
 assert.equal(parseReading(JSON.stringify({ lines: ['y = \\times ^ { 2 } - 9'] })).lines[0], 'y = x^{2} - 9');
 assert.deepEqual(parseReading('2x + 1 = 7\n- x^2 = 9').lines, ['2x + 1 = 7', 'x^2 = 9'], 'plain lines are accepted');
 assert.equal(parseReading('I cannot read the handwriting in this picture.').unsure, true);

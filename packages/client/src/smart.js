@@ -133,6 +133,9 @@ const scheduleShare = () => {
 
 const readings = new Map(); // what was read from the same ink, so Solve then Plot reads it once
 
+/** After a change of reader, the same ink is read again. */
+export const forgetReadings = () => readings.clear();
+
 async function read(selection) {
   const cached = readings.get(selection.stamp);
   if (cached) return cached;
@@ -215,8 +218,8 @@ function busy(on) {
   }
 }
 
-/** What was read, in a box to correct before anything is worked out. Null when cancelled. */
-function confirmReading({ lines, note }) {
+/** What was read, in a box to correct before anything is worked out. Null when cancelled, "again" to use the other reader. */
+function confirmReading({ lines, note, alternative }) {
   return new Promise((resolve) => {
     const box = el("dialog", { class: "sheet-box narrow smart-confirm", "aria-label": "Check what was read" });
     const input = el("textarea", { class: "folder-input", rows: Math.min(8, Math.max(2, lines.length + 1)), spellcheck: "false", "aria-label": "What was written, one line each" });
@@ -227,6 +230,7 @@ function confirmReading({ lines, note }) {
       el("header", {}, [el("h2", { text: "Is this what you wrote?" })]),
       el("p", { class: "hint", text: note || "Handwriting can be read two ways. Fix anything that is wrong, then go on." }),
       input,
+      alternative ? el("button", { class: "ghost-btn smart-confirm-other", type: "button", text: alternative.label, onclick: () => done("again") }) : null,
       el("div", { class: "smart-confirm-actions" }, [
         el("button", { class: "ghost-btn", type: "button", text: "Cancel", onclick: () => done(null) }),
         el("button", { class: "solid-btn", type: "button", text: "Use this", onclick: () => done(input.value.split("\n").map((line) => line.trim()).filter(Boolean)) }),
@@ -266,6 +270,18 @@ export function lostDots(strokes, lines) {
   return Math.max(0, dots - read);
 }
 
+/** Better to ask than to solve the wrong problem: a doubtful reading is shown first, to be fixed. */
+async function settle(reading, selection) {
+  if (!reading.checked && reading.lines.length && lostDots(selection.strokeIds.map((id) => state.board.strokes[id]).filter(Boolean), reading.lines)) {
+    reading = { ...reading, unsure: true, note: "You wrote a dot that is missing here. Is there a decimal point?" };
+  }
+  if (!reading.unsure || !reading.lines.length) return reading;
+  const checked = await confirmReading(reading);
+  if (checked === null) throw new Error("Cancelled");
+  if (checked === "again") return settle(await reading.alternative.run(), selection);
+  return { ...reading, lines: checked, unsure: false, checked: true };
+}
+
 async function source(selection, action) {
   let handwriting = null;
   const wantsInk = selection.strokeIds.length > 0 || selection.images.length > 0;
@@ -273,16 +289,8 @@ async function source(selection, action) {
     toast("Reading your handwriting…");
     handwriting = await read(selection);
     if (!handwriting.lines.length && !selection.typed.length) throw new Error("I could not read that. Select just the expression, or write it a little bigger.");
-    if (handwriting.lines.length && !handwriting.checked && lostDots(selection.strokeIds.map((id) => state.board.strokes[id]).filter(Boolean), handwriting.lines)) {
-      handwriting = { ...handwriting, unsure: true, note: "You wrote a dot that is missing here. Is there a decimal point?" };
-    }
-    // Better to ask than to solve the wrong problem: a doubtful reading is shown first, to be fixed.
-    if (handwriting.unsure && handwriting.lines.length) {
-      const checked = await confirmReading(handwriting);
-      if (checked === null) throw new Error("Cancelled");
-      handwriting = { ...handwriting, lines: checked, unsure: false, checked: true };
-      readings.set(selection.stamp, handwriting);
-    }
+    handwriting = await settle(handwriting, selection);
+    readings.set(selection.stamp, handwriting);
   } else if (wantsInk && !selection.typed.length) {
     assistant.needSetup?.();
     throw new Error(NEEDS_ASSISTANT);
