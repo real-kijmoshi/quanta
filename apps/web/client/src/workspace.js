@@ -13,7 +13,6 @@ import { searchableObjectText } from "../../shared/content-search.js";
 
 export function mountWorkspace() {
   $("#commandBtn").onclick = () => emit("palette:open");
-  $("#mobileSidebarClose").onclick = $("#sidebarBackdrop").onclick = () => $("#sidebarToggle").click();
   $("#emptyTemplates").onclick = () => runCommand("new-board");
   $("#teamBtn").onclick = () => togglePanel("teamPanel");
   $("#overviewBtn").onclick = () => togglePanel("overviewPanel");
@@ -35,13 +34,21 @@ export function mountWorkspace() {
       emit("boards:filter", button.dataset.boardFilter);
     };
   });
-  $("[data-quick-add]").onclick = (event) => {
-    if (!state.board) return;
-    const box = shellRect();
-    const point = screenToWorld(box.left + box.width / 2, box.top + box.height / 2);
-    setMode("select");
-    createObjectAt(event.currentTarget.dataset.quickAdd, point);
-  };
+  for (const button of $$("[data-quick-add]")) {
+    const type = button.dataset.quickAdd;
+    const icon = $(`[data-tool="${type}"] svg`)?.cloneNode(true);
+    if (icon) {
+      icon.setAttribute("aria-hidden", "true");
+      button.prepend(icon);
+    }
+    button.onclick = () => {
+      if (!state.board) return;
+      if (type === "pen") return setMode("pen");
+      setMode("select");
+      const box = shellRect();
+      createObjectAt(type, screenToWorld(box.left + box.width / 2, box.top + box.height / 2));
+    };
+  }
   // Keep canvas gestures from starting through the empty-state buttons.
   $("#emptyBoard").addEventListener("pointerdown", (event) => {
     if (event.target.closest("button")) event.stopPropagation();
@@ -84,6 +91,10 @@ function renderStar() {
   button.setAttribute("aria-pressed", String(active));
   button.setAttribute("aria-label", active ? "Unstar this board" : "Star this board");
   button.title = active ? "Unstar this board" : "Star this board";
+  const tile = $('[data-action="star"]');
+  tile.classList.toggle("on", active);
+  tile.setAttribute("aria-pressed", String(active));
+  tile.querySelector("span").textContent = active ? "Starred" : "Star";
 }
 
 function renderSummary() {
@@ -98,7 +109,7 @@ function renderTeam() {
   const peers = [...app.peers.values()];
   const paused = !state.serverless && state.status === "offline";
   $("#teamBtn").hidden = !peers.length;
-  $("#teamCount").textContent = peers.length ? `${peers.length + 1} online` : "Just you";
+  $("#teamCount").textContent = String(peers.length + 1);
   $("#teamBtn").setAttribute("aria-label", `People on this board (${peers.length + 1})`);
   if ($("#teamPanel").hidden) return;
   const person = (peer, self = false) => el("div", { class: "team-person" }, [

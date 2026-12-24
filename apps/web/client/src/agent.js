@@ -98,6 +98,8 @@ function renderAiState() {
   const node = $("#aiState");
   const provider = currentProvider();
   const available = Boolean(provider?.available);
+  // Boards that live only in the browser have nothing to connect to; say that instead of showing an empty form.
+  $("#aiPanel").classList.toggle("no-server", !app.ai.providers?.length);
   node.className = `ai-state ${available ? "on" : "off"}`;
   node.replaceChildren(
     el("span", { class: "dot" }),

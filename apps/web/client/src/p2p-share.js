@@ -68,7 +68,7 @@ function person(peer, you) {
 export function createStatusPill(controller, { onOpen = () => openP2PShareDialog(controller) } = {}) {
   const dot = el("span", { class: "p2p-dot", "aria-hidden": "true" });
   const label = el("span", { class: "p2p-pill-text", "aria-hidden": "true" });
-  const button = el("button", { class: "pill-btn p2p-pill", type: "button", onclick: () => onOpen() }, [dot, label]);
+  const button = el("button", { class: "p2p-pill", type: "button", onclick: () => onOpen() }, [dot, label]);
   const live = el("span", { class: "sr-only", role: "status" });
   const node = el("span", { class: "p2p-pill-wrap" }, [button, live]);
   let last = null;
@@ -98,7 +98,7 @@ export function createStatusPill(controller, { onOpen = () => openP2PShareDialog
 function inviteRow(controller, { title }) {
   const field = el("input", { value: "", readonly: true, placeholder: "Creating link…", "aria-label": "Invite link", onclick: (event) => event.target.select() });
   const status = el("p", { class: "copy-status", role: "status" });
-  const copyButton = el("button", { class: "solid-btn", type: "button", text: "Copy link", disabled: true });
+  const copyButton = el("button", { class: "primary-btn", type: "button", text: "Copy link", disabled: true });
   const shareButton = globalThis.navigator?.share
     ? el("button", { class: "ghost-btn", type: "button", text: "Share…", disabled: true })
     : null;

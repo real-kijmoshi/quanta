@@ -57,15 +57,71 @@ export const shellRect = () => (cachedRect ??= shell.getBoundingClientRect());
 export function usableRect() {
   const box = shellRect();
   const side = Math.min(INSET_SIDE, box.width / 4);
-  const top = Math.min(INSET_TOP, box.height / 4);
+  const dock = box.width > 760 ? document.body?.dataset?.dock : "";
+  const top = Math.min(INSET_TOP + (dock === "top" ? 70 : 0), box.height / 4);
   const stacked = shell.classList?.contains("bars-stacked");
   const bottomInset = stacked ? 140 : box.width <= 760 ? 132 : INSET_BOTTOM;
   const bottom = Math.max(top + 1, box.height - Math.min(bottomInset, box.height / 4));
-  // The open boards panel covers the left of a wide canvas.
-  const panel = box.width > 760 && document.body?.classList?.contains("boards-open") ? 314 : 0;
-  const left = side + panel;
-  const right = Math.max(left + 1, box.width - side);
+  // Open panels and a side toolbar cover the edges of a wide canvas
+  // (--boards-space, --panel-space and data-dock); on tablets they lie on the board.
+  const boards = box.width > 760 && document.body?.classList?.contains("boards-open");
+  const left = side + (boards ? 328 : 0) + (dock === "left" ? 64 : 0);
+  const open = box.width > 760 ? document.querySelector?.(".panel:not([hidden])") : null;
+  const right = Math.max(left + 1, box.width - side - (open ? open.offsetWidth + 12 : 0) - (dock === "right" ? 64 : 0));
   return { left, top, right, bottom, width: right - left, height: bottom - top, cx: (left + right) / 2, cy: (top + bottom) / 2 };
+}
+
+/**
+ * Put a bar beside what it acts on: above or below it, whichever hides less of
+ * the board, and always clear of the islands and open panels. The side is chosen
+ * when `fresh` is set and then kept, so the bar does not jump while the board moves.
+ * `box` is in screen pixels; `skip` holds the ids of the cards the bar belongs to.
+ */
+export function placeBar(bar, box, { fresh = false, skip = new Set(), gap = 14 } = {}) {
+  const area = usableRect();
+  const room = shellRect().width;
+  const free = Math.round(area.width + 32);
+  // Measured only when it may have changed: measuring lays out the whole board.
+  if (fresh || bar._free !== free) {
+    bar.style.maxWidth = room > 760 ? `${Math.min(720, free)}px` : "";
+    Object.assign(bar, { _free: free, _w: bar.offsetWidth, _h: bar.offsetHeight });
+  }
+  // Its content can wrap or change later; then it is placed again.
+  bar._again = () => placeBar(bar, box, { skip, gap });
+  if (!bar._watch && globalThis.ResizeObserver) {
+    bar._watch = new ResizeObserver(() => {
+      if (!bar.offsetWidth || (bar.offsetWidth === bar._w && bar.offsetHeight === bar._h)) return;
+      Object.assign(bar, { _w: bar.offsetWidth, _h: bar.offsetHeight });
+      bar._again();
+    });
+    bar._watch.observe(bar);
+  }
+  const { _w: w, _h: h } = bar;
+  const half = w / 2;
+  const low = area.left - 16 + half;
+  const high = area.right + 16 - half;
+  const x = low > high ? Math.max(half + 8, Math.min(area.cx, high)) : Math.max(low, Math.min(box.left + box.width / 2, high));
+  const above = box.top - gap - h;
+  const below = box.top + box.height + gap;
+  const fits = { above: above >= area.top - 4, below: below + h <= area.bottom + 4 };
+  let side = bar.dataset.side ?? "above";
+  if (fresh && fits.above && fits.below) side = hiddenBy(x - half, below, w, h, skip) < hiddenBy(x - half, above, w, h, skip) * 0.7 ? "below" : "above";
+  if (!fits[side]) side = fits.above || !fits.below ? "above" : "below";
+  bar.dataset.side = side;
+  bar.style.left = `${Math.round(x)}px`;
+  bar.style.top = `${Math.round(side === "below" ? below : Math.max(area.top - 4, above))}px`;
+}
+
+/** How much of the cards a rectangle on screen would cover, in square pixels. */
+function hiddenBy(left, top, w, h, skip) {
+  let sum = 0;
+  for (const o of objectList()) {
+    if (skip.has(o.id) || o.type === "arrow" || o.type === "frame") continue;
+    const x = o.x * view.zoom + view.x;
+    const y = o.y * view.zoom + view.y;
+    sum += Math.max(0, Math.min(left + w, x + o.w * view.zoom) - Math.max(left, x)) * Math.max(0, Math.min(top + h, y + o.h * view.zoom) - Math.max(top, y));
+  }
+  return sum;
 }
 
 const BACKGROUNDS = {
@@ -202,6 +258,62 @@ export function zoomAt(nextZoom, clientX, clientY) {
   applyView();
 }
 
+/**
+ * Whether a scroll that begins with this event comes from a mouse wheel rather
+ * than fingers on a trackpad. Browsers do not say; a wheel turns in whole notches
+ * of 120 units of the old wheelDelta, and a swipe starts with a pixel or two.
+ */
+export function isWheelNotch({ deltaMode, deltaX, wheelDeltaY = 0 }) {
+  if (deltaMode === 1) return true;
+  const units = Math.abs(wheelDeltaY);
+  return !deltaX && units >= 120 && units % 120 === 0;
+}
+
+/** How long after its first event a scroll can still turn out to be a swipe. */
+const WHEEL_DOUBT = 100;
+
+let wheelKind = "";
+let wheelAt = -Infinity;
+let wheelStart = null; // the camera before a wheel turn, and how far it has scrolled since
+
+/** Fingers on a trackpad move the board and pinch to zoom; a mouse wheel zooms. */
+export function wheelView(event) {
+  // One swipe stays what it began as, whatever its later events look like.
+  if (event.timeStamp - wheelAt > 250) {
+    wheelKind = isWheelNotch(event) ? "mouse" : "trackpad";
+    wheelStart = { at: event.timeStamp, x: view.x, y: view.y, zoom: view.zoom, scrolled: 0 };
+  } else if (wheelKind === "mouse" && !event.shiftKey && event.timeStamp - wheelStart.at < WHEEL_DOUBT && !isWheelNotch(event)) {
+    // A swipe that happened to start on a whole notch: undo the zoom and pan instead.
+    wheelKind = "trackpad";
+    stopViewAnimation();
+    view.x = wheelStart.x;
+    view.y = wheelStart.y - wheelStart.scrolled;
+    view.zoom = wheelStart.zoom;
+  }
+  wheelAt = event.timeStamp;
+  wheelStart.scrolled += event.deltaY;
+  if (wheelKind === "mouse") return smoothZoom(Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0025)), event.clientX, event.clientY);
+  stopViewAnimation();
+  // A pinch arrives as a wheel with Ctrl held, in small steps.
+  if (event.ctrlKey || event.metaKey) zoomAt(view.zoom * Math.exp(-clamp(event.deltaY, -50, 50) * 0.01), event.clientX, event.clientY);
+  else panBy(-event.deltaX, -event.deltaY);
+}
+
+/** Safari on a Mac sends its own pinch events instead. Touch screens pinch with pointers. */
+export function mountSafariPinch() {
+  let from = 1;
+  const handle = (event) => {
+    event.preventDefault();
+    if (navigator.maxTouchPoints > 0) return;
+    if (event.type === "gesturestart") {
+      stopViewAnimation();
+      from = view.zoom;
+    } else zoomAt(from * event.scale, event.clientX, event.clientY);
+  };
+  shell.addEventListener("gesturestart", handle);
+  shell.addEventListener("gesturechange", handle);
+}
+
 export function zoomBy(factor) {
   const rect = shellRect();
   glideTo({ zoom: clamp(view.zoom * factor, MIN_ZOOM, MAX_ZOOM), cx: rect.width / 2, cy: rect.height / 2 });
@@ -336,6 +448,37 @@ export function fitRect(rect, padding = 80, maxZoom = 1.4, { animate = false } =
   applyView();
 }
 
+/**
+ * Bring a box in board coordinates into the clear part of the screen with the
+ * smallest move that does it, zooming out only when it is too big to fit.
+ */
+export function reveal({ x, y, w, h }, { shrink = true } = {}) {
+  const area = usableRect();
+  const pad = Math.min(16, area.width / 16);
+  const zoom = shrink ? Math.min(view.zoom, fitTarget({ x, y, r: x + w, b: y + h }, pad, MAX_ZOOM).zoom) : view.zoom;
+  const shift = (from, size, low, high) => Math.max(low + pad - from, Math.min(0, high - pad - from - size));
+  // Zoom around the box itself, then slide it the rest of the way in.
+  const left = view.x + (x + w / 2) * view.zoom - (w * zoom) / 2;
+  const top = view.y + (y + h / 2) * view.zoom - (h * zoom) / 2;
+  const dx = shift(left, w * zoom, area.left, area.right);
+  const dy = shift(top, h * zoom, area.top, area.bottom);
+  if (zoom === view.zoom && !dx && !dy) return;
+  const centre = {
+    x: x + w / 2 + (area.cx - left - dx - (w * zoom) / 2) / zoom,
+    y: y + h / 2 + (area.cy - top - dy - (h * zoom) / 2) / zoom,
+  };
+  glideTo({ zoom, centre }, 220);
+}
+
+/** Slide a box back into sight that something has just covered, a panel for example. The zoom stays. */
+export function uncover(box) {
+  const { width, height } = shellRect();
+  const left = view.x + box.x * view.zoom;
+  const top = view.y + box.y * view.zoom;
+  if (left > width || top > height || left + box.w * view.zoom < 0 || top + box.h * view.zoom < 0) return;
+  reveal(box, { shrink: false });
+}
+
 export function fitBoard({ animate = false } = {}) {
   const bounds = contentBounds();
   if (!bounds) {
@@ -369,14 +512,16 @@ export function restoreView(boardId) {
   }
 }
 
-// A whole board squeezed onto a phone is too small to read. The first view
-// there starts readable at the board's top-left corner instead; fit
+// A whole board squeezed onto the screen can be too small to read. The first
+// view then starts readable at the board's top-left corner instead; fit
 // (Shift+1) still shows everything.
 const READABLE_ZOOM = 0.75;
 function openingView() {
   const bounds = contentBounds();
   const area = usableRect();
-  if (!bounds || area.width > 640 || fitTarget(bounds, 80, 1.4).zoom >= READABLE_ZOOM) {
+  // A big screen shows a map worth looking at sooner than a phone does.
+  const enough = area.width > 640 ? 0.45 : READABLE_ZOOM;
+  if (!bounds || fitTarget(bounds, 80, 1.4).zoom >= enough) {
     fitBoard();
     return;
   }

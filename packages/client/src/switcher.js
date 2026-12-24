@@ -143,8 +143,8 @@ function render() {
   if (picking) rows.push({ id: "__new", name: query ? `New board “${input.value.trim()}”` : "New board", create: true });
   list.replaceChildren(...rows.map((row, index) =>
     el("button", { class: `switcher-row${row.create ? " create" : ""}`, type: "button", role: "option", dataset: { index: String(index) } }, [
-      el("span", { class: "switcher-icon", text: row.create ? "+" : row.starred ? "★" : (row.name.trim()[0] ?? "?").toUpperCase() }),
-      el("span", { class: "switcher-name", text: row.name }),
+      row.create ? el("span", { class: "switcher-icon", text: "+" }) : boardThumb(row),
+      el("span", { class: "switcher-name", text: row.starred ? `★ ${row.name}` : row.name }),
       el("small", { text: row.create ? "" : row.id === state.board?.id ? (picking ? "This board" : "Current") : relativeTime(row.updatedAt) }),
     ])));
   if (!rows.length) list.append(el("p", { class: "switcher-empty", text: `No board matches “${input.value.trim()}”.` }));
@@ -198,7 +198,7 @@ async function commit() {
 
 // maxAge refetches a cached board even when the list says it is unchanged,
 // for windows that should follow edits made by other people.
-async function loadDoc(row, maxAge = Infinity) {
+async function loadDoc(row, maxAge = Infinity, keep = true) {
   if (row.id === state.board?.id) return state.board;
   const cached = docs.get(row.id);
   if (cached && cached.updatedAt === row.updatedAt && Date.now() - cached.at < maxAge) return cached.doc;
@@ -206,7 +206,7 @@ async function loadDoc(row, maxAge = Infinity) {
   // browser's cache, which is also the fallback when the server can't answer.
   let doc = state.serverless ? null : await fetch(`/api/boards/${row.id}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   doc ??= await readCachedBoard(row.id).catch(() => null);
-  if (doc) docs.set(row.id, { doc, updatedAt: row.updatedAt, at: Date.now() });
+  if (doc && keep) docs.set(row.id, { doc, updatedAt: row.updatedAt, at: Date.now() });
   return doc ?? cached?.doc ?? null;
 }
 
@@ -231,6 +231,66 @@ async function preview(row) {
   drawBoard(ctx, doc, canvas.width, canvas.height, ratio);
 }
 
+// ----------------------------------------------------------------- thumbnails
+
+const THUMB = { width: 62, height: 46 };
+const MAX_THUMB_ITEMS = 4000; // a bigger board is not worth fetching for a picture
+const pictures = new Map(); // key -> finished canvas
+const waiting = [];
+let painting = 0;
+
+const thumbKey = (row) => `${row.id}:${row.updatedAt}:${document.documentElement.dataset.theme}`;
+const visible = globalThis.IntersectionObserver && new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries) {
+    if (!isIntersecting) continue;
+    visible.unobserve(target);
+    waiting.push(target);
+  }
+  paintThumbs();
+});
+
+/** A small picture of a board for a list. It is drawn when it scrolls into view. */
+export function boardThumb(row) {
+  const ratio = Math.min(2, devicePixelRatio || 1);
+  const node = el("canvas", { class: "board-thumb", width: THUMB.width * ratio, height: THUMB.height * ratio, "aria-hidden": "true" });
+  node._row = row;
+  const ready = pictures.get(thumbKey(row));
+  if (ready) node.getContext("2d").drawImage(ready, 0, 0);
+  else if ((row.objects ?? 0) + (row.strokes ?? 0) > 0 && (row.objects ?? 0) + (row.strokes ?? 0) < MAX_THUMB_ITEMS) visible?.observe(node);
+  return node;
+}
+
+// The open board changes without its row changing, so its picture is drawn
+// again each time the panel opens.
+on("boards:panel", () => {
+  const node = document.querySelector(".boards-panel.open .board-item.active .board-thumb");
+  if (node) paintThumb(node).catch(() => {});
+});
+
+async function paintThumbs() {
+  // Two at a time, so opening the list never competes with opening a board.
+  while (painting < 2 && waiting.length) {
+    const node = waiting.shift();
+    if (!node.isConnected) continue;
+    painting++;
+    paintThumb(node).catch(() => {}).finally(() => { painting--; paintThumbs(); });
+  }
+}
+
+async function paintThumb(node) {
+  const row = node._row;
+  const doc = await loadDoc(row, Infinity, false);
+  if (!doc) return;
+  const picture = el("canvas", { width: node.width, height: node.height });
+  drawBoard(picture.getContext("2d"), doc, node.width, node.height, node.width / THUMB.width, null, null, 4);
+  for (const key of pictures.keys()) if (key.startsWith(`${row.id}:`)) pictures.delete(key);
+  pictures.set(thumbKey(row), picture);
+  if (!node.isConnected) return;
+  const ctx = node.getContext("2d");
+  ctx.clearRect(0, 0, node.width, node.height);
+  ctx.drawImage(picture, 0, 0);
+}
+
 // The preview is a canvas, so it reads the colours the board itself uses.
 const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
@@ -251,21 +311,39 @@ function docBounds(doc) {
 
 // Draws a board into ctx. Without a camera it fits the whole board; returns
 // the camera used ({ scale, ox, oy } in canvas pixels), or null when empty.
-function drawBoard(ctx, doc, width, height, ratio, camera = null, skip = null) {
+function drawBoard(ctx, doc, width, height, ratio, camera = null, skip = null, margin = 24) {
   const objects = Object.values(doc.objects ?? {}).sort((a, b) => (a.z ?? 0) - (b.z ?? 0));
   const strokes = Object.values(doc.strokes ?? {}).slice(-MAX_PREVIEW_STROKES);
   if (!camera) {
     const box = docBounds(doc);
-    if (!box) { message(ctx, "Empty board"); return null; }
-    const pad = 24 * ratio;
+    if (!box) { if (margin === 24) message(ctx, "Empty board"); return null; }
+    const pad = margin * ratio;
     const scale = Math.min((width - pad * 2) / Math.max(1, box.r - box.x), (height - pad * 2) / Math.max(1, box.b - box.y), 1.5 * ratio);
     camera = { scale, ox: (width - (box.r - box.x) * scale) / 2 - box.x * scale, oy: (height - (box.b - box.y) * scale) / 2 - box.y * scale };
   }
   const { scale, ox, oy } = camera;
   ctx.setTransform(scale, 0, 0, scale, ox, oy);
   const px = 1 / scale; // one device pixel in board units
+  // Text too small to read is drawn as the grey lines it looks like from afar.
+  const lines = (o, x, y, count, widths, height = 7, gap = 21, color = "--line-strong") => {
+    ctx.fillStyle = token(color);
+    for (let i = 0; i < count; i++) ctx.fillRect(x, y + i * gap, (o.w - (x - o.x) * 2) * widths[i % widths.length], height);
+  };
   for (const o of objects) {
     if (o.type === "arrow" || o.type === "comment" || o.id === skip) continue;
+    if (o.type === "text") {
+      const heading = /^#/.test(o.text ?? "");
+      if (15 * scale < 3.5) lines(o, o.x, o.y + 8, heading ? 1 : Math.min(3, Math.max(1, Math.floor(o.h / 24))), [.7, .55, .62], heading ? 22 : 8, 24, heading ? "--ink" : "--line-strong");
+      else {
+        ctx.fillStyle = token("--ink");
+        (o.text ?? "").split("\n").slice(0, 8).forEach((line, i) => {
+          const size = /^# /.test(line) ? 32 : /^#/.test(line) ? 22 : 15;
+          ctx.font = `${size > 15 ? 800 : 500} ${size}px Manrope, sans-serif`;
+          ctx.fillText(line.replace(/[#*$`]/g, "").trim().slice(0, 80), o.x, o.y + 26 + i * 26, o.w);
+        });
+      }
+      continue;
+    }
     const radius = o.type === "portal" ? Math.min(o.w, o.h) / 2 : 8;
     ctx.beginPath();
     ctx.roundRect(o.x, o.y, o.w, o.h, radius);
@@ -275,9 +353,23 @@ function drawBoard(ctx, doc, width, height, ratio, camera = null, skip = null) {
       : token("--white");
     ctx.fill();
     ctx.lineWidth = px;
-    ctx.strokeStyle = token(o.type === "portal" ? "--brand-citron" : "--line");
+    ctx.strokeStyle = token(o.type === "portal" ? "--accent" : "--line");
     ctx.stroke();
     const font = 15;
+    if (o.type === "plot") {
+      ctx.save();
+      ctx.clip();
+      for (const [color, shift, height] of [["#d93a2b", 1.3, .2], ["#2747d6", 0, .34]]) {
+        ctx.beginPath();
+        for (let i = 0; i <= 40; i++) ctx.lineTo(o.x + (o.w * i) / 40, o.y + o.h * (.5 - height * Math.sin(i / 3.4 + shift)));
+        ctx.lineWidth = Math.max(2.5, 1.1 * ratio * px);
+        ctx.strokeStyle = displayInk(color);
+        ctx.stroke();
+      }
+      ctx.restore();
+      continue;
+    }
+    if (font * scale < 3.5 && o.text && ["math", "code"].includes(o.type)) lines(o, o.x + 16, o.y + 22, Math.min(o.text.split("\n").length, Math.floor((o.h - 24) / 30)), [.55, .8, .4, .68], 9, 30);
     if (o.text && font * scale >= 3.5 && !["frame", "image"].includes(o.type)) {
       ctx.fillStyle = o.type === "portal" ? "#fff" : token(o.type === "note" && o.props?.color !== "plain" ? "--note-ink" : "--muted");
       ctx.font = `${font}px Manrope, sans-serif`;

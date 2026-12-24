@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#fcfcfb" />
+  <meta name="theme-color" content="#f5f6ef" />
   <script>
     // Apply the saved theme before first paint (see src/theme.js).
     try {
       const t = localStorage.getItem("quanta:theme");
       const dark = t === "studio" || (t !== "paper" && matchMedia("(prefers-color-scheme: dark)").matches);
       document.documentElement.dataset.theme = dark ? "studio" : "paper";
-      if (dark) document.querySelector('meta[name="theme-color"]').content = "#1f2020";
+      if (dark) document.querySelector('meta[name="theme-color"]').content = "#1f2622";
     } catch {}
   </script>
   <meta name="description" content="Quanta. A space to think. Sketch, solve, and run code together on a whiteboard you control." />
@@ -21,24 +21,30 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles/tokens.css" />
   <link rel="stylesheet" href="styles/styles.css" />
+  <link rel="stylesheet" href="styles/tray.css" />
   <link rel="stylesheet" href="styles/canvas.css" />
-  <link rel="stylesheet" href="styles/notes.css" />
   <link rel="stylesheet" href="styles/chrome.css" />
+  <link rel="stylesheet" href="styles/share.css" />
   <link rel="stylesheet" href="styles/mobile.css" />
-  <link rel="modulepreload" href="src/main.js" />
+  <link rel="stylesheet" href="styles/paper.css" />
+  <link rel="stylesheet" href="styles/web.css" />
+  <link rel="stylesheet" href="styles/notes.css" />
   <link rel="stylesheet" href="styles/p2p.css" />
-  <link rel="stylesheet" href="styles/boards.css" />
+  <link rel="modulepreload" href="src/main.js" />
 </head>
 <body class="booting">
   <div class="app" id="app">
-    <aside class="sidebar" id="sidebar" aria-label="Boards">
-      <div class="side-head">
-        <span class="brand">Boards</span>
-        <button class="mobile-sidebar-close" id="mobileSidebarClose" type="button" aria-label="Close sidebar">×</button>
+    <aside class="boards-panel" id="sidebar" aria-label="Boards" aria-hidden="true" inert>
+      <div class="boards-head">
+        <span class="side-title">Boards</span>
+        <div class="boards-head-actions">
+          <button class="panel-close" id="sidebarPinBtn" type="button" title="Pin boards panel" aria-label="Pin boards panel" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v1H7v-1l3-3zM12 13v7"/></svg></button>
+          <button class="panel-close" id="sidebarClose" type="button" title="Close boards panel" aria-label="Close boards panel">×</button>
+        </div>
       </div>
       <div class="side-actions">
-        <button class="primary-btn" id="newBoardBtn" type="button" title="New board (Ctrl+Shift+N)">New board</button>
-        <button class="ghost-btn" id="newFolderBtn" type="button">New folder</button>
+        <button class="primary-btn" id="newBoardBtn" type="button" title="New board (Ctrl+Shift+N)"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>New board</button>
+        <button class="icon-btn" id="newFolderBtn" type="button" title="New folder" aria-label="New folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v5M9.5 12.5h5"/></svg></button>
       </div>
       <div class="side-search">
         <input id="searchInput" type="search" placeholder="Search boards and content" aria-label="Search boards and content" autocomplete="off" />
@@ -47,66 +53,61 @@
         <button class="nav-item active" type="button" data-board-filter="all" aria-pressed="true">All <span class="count" id="workspaceBoardCount"></span></button>
         <button class="nav-item" type="button" data-board-filter="starred" aria-pressed="false">Starred</button>
         <button class="nav-item" type="button" data-board-filter="shared" aria-pressed="false">Shared</button>
-      </nav>
-      <div class="library-tools">
-        <label for="boardSort">Sort by</label>
-        <select id="boardSort" aria-label="Sort boards">
+        <select id="boardSort" aria-label="Sort boards" title="Sort boards">
           <option value="updated">Last edited</option>
           <option value="name">Name A–Z</option>
           <option value="reverse">Name Z–A</option>
         </select>
-      </div>
+      </nav>
       <div class="side-list" id="boardList">
         <div class="skeleton" role="status" aria-label="Loading boards"><i></i><i></i><i></i></div>
       </div>
-      <button class="workspace-settings" id="workspaceSettingsBtn" type="button"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><span><strong>Settings</strong><small>Tools, toolbar, sharing</small></span></button>
       <div class="side-foot">
+        <button class="workspace-settings" id="workspaceSettingsBtn" type="button" title="Settings"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><strong>Settings</strong><small class="sr-only"></small></button>
         <button class="command-launch" id="commandBtn" type="button" title="Commands (Ctrl+K)">Commands <kbd>Ctrl K</kbd></button>
-        <span class="server-state" id="serverState"></span>
+        <span class="server-state sr-only" id="serverState"></span>
       </div>
     </aside>
-    <button class="sidebar-backdrop" id="sidebarBackdrop" aria-label="Close sidebar"></button>
 
     <main class="workspace">
-      <header class="topbar">
-        <button class="icon-btn" id="sidebarToggle" type="button" title="Toggle sidebar" aria-label="Toggle sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <div class="top-chrome">
+      <header class="island top-left" id="topLeftIsland">
+        <button class="brand-mark" id="sidebarToggle" type="button" title="Boards" aria-label="Boards" aria-expanded="false" aria-controls="sidebar"></button>
         <div class="title-group">
           <button class="board-folder-location" id="boardFolderLocation" type="button" hidden></button>
           <input class="board-name" id="boardName" aria-label="Board name" spellcheck="false" />
           <button class="icon-btn favorite-board" id="favoriteBoardBtn" type="button" title="Star this board" aria-label="Star this board" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg></button>
           <span class="save-status" id="saveStatus" role="status"></span>
         </div>
-        <div class="top-spacer"></div>
-        <div class="peer-stack" id="peerStack" role="group" aria-label="People on this board"></div>
-        <button class="pill-btn team-btn" id="teamBtn" type="button" title="People on this board" hidden><span class="live-dot" aria-hidden="true"></span><span id="teamCount"></span></button>
-        <div class="panel-toggles" role="group" aria-label="Board panels">
-          <button class="top-action" id="pagesBtn" type="button" title="Pages and frames (Shift+G)" aria-label="Pages and frames"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M4 6v15h12"/></svg><span>Pages</span></button>
-          <button class="top-action" id="commentsBtn" type="button" title="Comments (Shift+C)" aria-label="Comments (0)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4z"/></svg><span>Comments</span><b id="commentCount"></b></button>
-          <button class="top-action" id="aiBtn" type="button" title="Assistant (Shift+A)" aria-label="Assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg><span>Assistant</span></button>
-          <button class="top-action" id="presentBtn" type="button" title="Present frames (Shift+P)" aria-label="Present"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z"/></svg><span>Present</span></button>
+      </header>
+
+      <header class="island top-right" id="topRightIsland">
+        <div class="people-group" role="group" aria-label="People on this board">
+          <div class="peer-stack" id="peerStack" role="group" aria-label="People on this board"></div>
+          <button class="me-chip" id="meBtn" type="button" title="Your display name" aria-label="Your name and colour"></button>
+          <button class="people-count" id="teamBtn" type="button" title="People on this board" aria-label="People on this board"><span class="live-dot" aria-hidden="true"></span><span id="teamCount"></span></button>
         </div>
-        <button class="pill-btn accent" id="shareBtn" type="button" title="Share this board">Share</button>
+        <div class="island-actions" role="group" aria-label="Board panels">
+          <button class="island-btn" id="commentsBtn" type="button" title="Comments (Shift+C)" aria-label="Comments (0)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4z"/></svg><b id="commentCount"></b></button>
+          <button class="island-btn" id="presentBtn" type="button" title="Present frames (Shift+P)" aria-label="Present"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z"/></svg></button>
+          <button class="island-btn" id="aiBtn" type="button" title="Assistant (Shift+A)" aria-label="Assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg></button>
+        </div>
+        <button class="share-btn" id="shareBtn" type="button" title="Share this board">Share</button>
         <div class="menu-wrap">
-          <button class="icon-btn" id="moreBtn" type="button" title="Board menu" aria-label="Board menu" aria-expanded="false" aria-controls="moreMenu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+          <button class="island-btn" id="moreBtn" type="button" title="Board menu" aria-label="Board menu" aria-expanded="false" aria-controls="moreMenu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
           <div class="menu" id="moreMenu" hidden>
             <div class="menu-quick" aria-label="Board panels">
-              <button type="button" data-proxy="pagesBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M4 6v15h12"/></svg>Pages</button>
-              <button type="button" data-proxy="commentsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4z"/></svg>Comments</button>
-              <button type="button" data-proxy="aiBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg>Assistant</button>
-              <button type="button" data-proxy="presentBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z"/></svg>Present</button>
-              <button type="button" data-proxy="overviewBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg>Overview</button>
-              <button type="button" data-proxy="notesToolsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>Write</button>
-              <button type="button" data-proxy="teamBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 4.6V20"/></svg>People</button>
-              <button type="button" data-proxy="boardLinksBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Links</button>
-              <button type="button" data-proxy="favoriteBoardBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg>Star</button>
+              <button type="button" id="pagesBtn" title="Pages and frames (Shift+G)" aria-label="Pages and frames"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M4 6v15h12"/></svg><span>Pages</span></button>
+              <button type="button" data-action="comments" title="Comments (Shift+C)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4z"/></svg><span>Comments</span></button>
+              <button type="button" data-action="ai" title="Assistant (Shift+A)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg><span>Assistant</span></button>
+              <button type="button" data-action="present" title="Present frames (Shift+P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z"/></svg><span>Present</span></button>
+              <button type="button" id="notesToolsBtn" title="Writing tools" aria-label="Writing tools" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg><span>Write</span></button>
+              <button type="button" data-action="team" title="People on this board"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 4.6V20"/></svg><span>People</span></button>
+              <button type="button" id="overviewBtn" title="Board overview" aria-label="Board overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg><span>Overview</span></button>
+              <button type="button" id="boardLinksBtn" title="Related boards" aria-label="Related boards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span>Links</span><b id="boardLinksCount"></b></button>
+              <button type="button" data-action="star" title="Star this board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg><span>Star</span></button>
             </div>
-            <hr class="menu-quick-rule" />
-            <div class="menu-tools">
-              <button id="overviewBtn" type="button" title="Find content on this board" aria-label="Board overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg>Board overview</button>
-              <button id="boardLinksBtn" type="button" aria-label="Related boards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Related boards<b id="boardLinksCount"></b></button>
-              <button id="notesToolsBtn" type="button" aria-label="Writing tools" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>Writing tools</button>
-              <hr />
-            </div>
+            <hr />
             <div class="menu-label">Background</div>
             <div class="menu-row" id="bgChoices"></div>
             <hr />
@@ -125,9 +126,8 @@
             <button type="button" data-command="delete-board" class="danger">Delete this board…</button>
           </div>
         </div>
-        <button class="me-chip" id="meBtn" type="button" title="Your display name" aria-label="Your name and colour"></button>
       </header>
-
+      </div>
       <section class="canvas-shell" id="canvasShell" tabindex="0" aria-label="Whiteboard canvas">
         <div class="canvas-grid" id="canvasGrid"></div>
         <div class="world" id="world"></div>
@@ -147,24 +147,31 @@
         <div class="follow-banner" id="followBanner" hidden></div>
         <div class="board-loading" id="boardLoading" role="status" hidden>Opening board…</div>
         <div class="empty-board" id="emptyBoard" hidden>
-          <h2>This board is empty</h2>
-          <p class="keys-hint">Press <kbd>N</kbd> to add a note, or <kbd>P</kbd> to draw.</p>
-          <p class="touch-hint">Pick the pen below to draw, or add a note.</p>
-          <div class="empty-actions"><button class="ghost-btn" type="button" data-quick-add="note">Add a note</button><button class="ghost-btn" type="button" id="emptyTemplates">Start from a template</button></div>
+          <svg class="empty-curve" viewBox="0 0 218 90" aria-hidden="true"><path pathLength="1" d="M20 62c20 0 24-38 46-38s30 46 54 46 26-42 48-42"/><circle cx="196" cy="24" r="7"/></svg>
+          <h2>A space to <span class="swiped">think.</span></h2>
+          <p>Pick up the pen, or start with one of these.</p>
+          <div class="empty-actions">
+            <button type="button" data-quick-add="pen">Draw</button>
+            <button type="button" data-quick-add="note">Note</button>
+            <button type="button" data-quick-add="math">Math</button>
+            <button type="button" data-quick-add="plot">Graph</button>
+            <button type="button" data-quick-add="code">JavaScript</button>
+            <button type="button" id="emptyTemplates">Templates</button>
+          </div>
         </div>
 
         <div class="toolbar" id="toolbar" role="toolbar" aria-label="Tools">
           <button class="tool" data-tool="select" title="Select (V)"><svg viewBox="0 0 24 24"><path d="m5 3 14 9-6.2 1.1L9 19z"/></svg><span>Select</span></button>
           <button class="tool" data-tool="hand" title="Pan (H or Space)"><svg viewBox="0 0 24 24"><path d="M7 12V7a2 2 0 0 1 4 0v4-6a2 2 0 0 1 4 0v6-4a2 2 0 0 1 4 0v8c0 4-3 7-7 7h-1a7 7 0 0 1-6-3L2 15a2 2 0 0 1 3-3l2 2"/></svg><span>Pan</span></button>
           <i class="tool-sep"></i>
-          <button class="tool" data-tool="pen" title="Pen (P) — draw and hold to snap a shape"><svg viewBox="0 0 24 24"><path d="m4 20 4.2-1 10.6-10.6-3.2-3.2L5 15.8zM14.5 6.3l3.2 3.2"/></svg><span>Pen</span></button>
+          <button class="tool" data-tool="pen" title="Pen (P) — draw and hold to snap a shape, click again to fold its options"><svg viewBox="0 0 24 24"><path d="m4 20 4.2-1 10.6-10.6-3.2-3.2L5 15.8zM14.5 6.3l3.2 3.2"/></svg><span>Pen</span></button>
           <button class="tool" data-tool="highlighter" title="Highlighter (M)"><svg viewBox="0 0 24 24"><path d="m5 15 9-9 4 4-9 9H5zM13 7l4 4M3 21h10"/></svg><span>Marker</span></button>
           <button class="tool" data-tool="eraser" title="Eraser (E)"><svg viewBox="0 0 24 24"><path d="m4 15 9-10 7 7-7 8H8zM13 20h8"/></svg><span>Eraser</span></button>
           <button class="tool" data-tool="lasso" title="Lasso (L) — select ink and cards"><svg viewBox="0 0 24 24" stroke-dasharray="3 2"><path d="M20 10c0 4-4 7-9 7s-8-2-8-6 4-7 9-7 8 2 8 6z"/><path d="M11 17c0 3 1 4 3 4 1.5 0 2.5-.7 2.5-1.8S15.5 17.5 14 18"/></svg><span>Lasso</span></button>
           <i class="tool-sep"></i>
           <button class="tool" data-tool="note" title="Sticky note (N)"><svg viewBox="0 0 24 24"><path d="M4 3h16v13l-5 5H4z"/><path d="M15 21v-5h5"/></svg><span>Note</span></button>
           <button class="tool" data-tool="text" title="Text (T)"><svg viewBox="0 0 24 24"><path d="M5 5h14M12 5v14M8 19h8"/></svg><span>Text</span></button>
-          <button class="tool" data-tool="shape" title="Shape (R)"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></svg><span>Shape</span></button>
+          <button class="tool" data-tool="shape" title="Shape (R)"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="12" height="12" rx="2.5"/><circle cx="15.5" cy="15.5" r="5.5"/></svg><span>Shape</span></button>
           <button class="tool" data-tool="arrow" title="Connector (A) — drag between cards"><svg viewBox="0 0 24 24"><path d="M4 20 20 4M11 4h9v9"/></svg><span>Arrow</span></button>
           <button class="tool" data-tool="frame" title="Frame / slide (G)"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 16h16M8 4v16M16 4v16"/></svg><span>Frame</span></button>
           <button class="tool" data-tool="portal" title="Portal (O) — a door to another board"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="6" ry="9"/><ellipse cx="12" cy="12" rx="2.5" ry="5"/></svg><span>Portal</span></button>
@@ -180,19 +187,23 @@
 
         <div class="ink-bar" id="inkBar" hidden aria-label="Ink options"></div>
 
-        <div class="zoom-bar" role="group" aria-label="History and zoom">
+        <div class="island bottom-left history-bar" id="historyBar" role="group" aria-label="History and help">
           <button id="undoBtn" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg></span></button>
           <button id="redoBtn" type="button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0-6 6"/></svg></span></button>
           <i class="tool-sep"></i>
+          <button id="helpBtn" type="button" title="Shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+        </div>
+
+        <div class="island bottom-right zoom-bar" id="zoomBar" role="group" aria-label="Zoom">
           <button id="zoomOut" type="button" title="Zoom out" aria-label="Zoom out"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></span></button>
           <button id="zoomLabel" type="button" title="Reset to 100%" aria-label="Zoom 100%, reset to 100%">100%</button>
           <button id="zoomIn" type="button" title="Zoom in" aria-label="Zoom in"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></button>
           <button id="fitBtn" type="button" title="Fit board (Shift+1)" aria-label="Fit board to screen"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></span></button>
         </div>
 
-        <button class="help-hint" id="helpBtn" type="button" aria-label="Keyboard shortcuts"><kbd>?</kbd> <span>Shortcuts</span></button>
         <div class="drop-hint" id="dropHint" hidden>Drop images or PDFs to add them to the board</div>
       </section>
+
     </main>
   </div>
 
@@ -228,7 +239,7 @@
     <footer class="panel-foot">
       <div class="paper-picker" id="paperPicker"></div>
       <div class="panel-actions">
-        <button class="solid-btn" id="addPageBtn">＋ Add page</button>
+        <button class="solid-btn" id="addPageBtn">Add page</button>
         <button class="ghost-btn" id="importPdfBtn">Import PDF…</button>
       </div>
     </footer>
@@ -258,6 +269,11 @@
       <input id="aiModel" list="aiModels" placeholder="Use the terminal's default model" autocomplete="off">
       <datalist id="aiModels"></datalist>
       <div class="ai-model-hint" id="aiModelHint"></div>
+    </div>
+    <div class="ai-none">
+      <h3>The assistant needs the Quanta app</h3>
+      <p>These boards live in your browser, with no server behind them. Run Quanta on your computer to ask about a board, have your math checked or let the assistant add cards.</p>
+      <a class="ghost-btn" href="https://github.com/real-kijmoshi/quanta#readme" target="_blank" rel="noopener">How to get it</a>
     </div>
     <div class="ai-state" id="aiState" role="status"></div>
     <div class="ai-agent-status" id="webMcpState"></div>

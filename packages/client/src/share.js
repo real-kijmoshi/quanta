@@ -536,7 +536,7 @@ async function buildOwnerLocal(box, body, cleanups, { boardId, folderId }) {
     anywhereBtn.setAttribute("aria-pressed", String(mode === "tunnel"));
     lanBtn.setAttribute("aria-pressed", String(mode === "lan"));
     stopBtn.hidden = !sharing || mode === "local";
-    whereNote.textContent = sharing?.reason || (sharing?.canControl === false ? "Change sharing from the computer running Quanta." : sharing?.mode === "tunnel" && sharing.service ? `The link goes through ${sharing.service}. It works while Quanta is running here.` : "");
+    whereNote.textContent = sharing?.reason || (sharing?.canControl === false ? "Change sharing from the computer running Quanta." : sharing?.mode === "tunnel" && sharing.service ? `The link goes through ${sharing.service}. It works while Quanta is running here.` : sharing && mode === "local" && !baseFor() ? "Copy link turns on the internet link first." : "");
     whereError.textContent = whereProblem ?? sharing?.error ?? "";
     const base = baseFor();
     const link = currentMade && base ? inviteLink(currentMade, base) : null;

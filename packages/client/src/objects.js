@@ -33,7 +33,7 @@ import { escapeHtml, renderRich, tex, toggleTask } from "./rich.js";
 import { availableLanguages, pythonWhere, runCodeObject, trustCode } from "./run.js";
 import { safeColor, safeNumber } from "./safe.js";
 import { displayInk } from "./theme.js";
-import { shellRect, view, viewportWorldRect } from "./view.js";
+import { placeBar, reveal, uncover, view, viewportWorldRect } from "./view.js";
 
 const nodes = new Map();
 // Reverse connector lookup: moving a card visits its connectors, not the board.
@@ -83,6 +83,15 @@ export function mountObjects() {
   world = $("#world");
   frame = $("#selectionFrame");
   toolbar = $("#objectToolbar");
+
+  // A panel that opens over the selected cards moves the board out from under itself.
+  // It waits a frame, for a panel this one replaces to go.
+  const makeRoom = () => requestAnimationFrame(() => {
+    const box = innerWidth > 760 && selectionBounds();
+    if (box) uncover({ x: box.x, y: box.y, w: box.r - box.x, h: box.b - box.y });
+  });
+  on("panel:open", makeRoom);
+  on("boards:panel", () => { if (document.body.classList.contains("boards-open")) makeRoom(); });
 
   on("board:opened", () => {
     for (const node of nodes.values()) node.remove();
@@ -496,7 +505,7 @@ function measureText(text, size) {
 
 function fitNote(node, obj) {
   const base = noteBaseSize(obj.w, obj.h);
-  // Padding is 18 px each side (look.css); leave a little slack for list indents and spacing between paragraphs.
+  // Padding is 18 px each side (canvas.css); leave a little slack for list indents and spacing between paragraphs.
   const size = fitFontSize(obj.text, { width: obj.w - 36 - 8, height: obj.h - 36 - 6, max: base, min: 9, measure: measureText });
   node.style.setProperty("--note-font", `${size}px`);
 }
@@ -506,7 +515,7 @@ function renderRichCard(node, obj) {
   if (!memo(node, `${obj.text}|${obj.type === "note" ? `${obj.w}|${obj.h}` : ""}`)) return;
   if (obj.type === "note") fitNote(node, obj);
   const rich = node.querySelector(".rich");
-  rich.innerHTML = obj.text ? renderRich(obj.text) : `<p class="placeholder">${obj.type === "note" ? "Double-click to write" : "Text"}</p>`;
+  rich.innerHTML = obj.text ? renderRich(obj.text) : `<p class="placeholder">${obj.type === "note" ? WRITE_HINT : "Text"}</p>`;
   if (document.activeElement !== area && area.value !== obj.text) area.value = obj.text ?? "";
 }
 
@@ -986,24 +995,30 @@ function toolbarContent(items) {
   const group = (children) => el("div", { class: "tb-group" }, children);
   const paintable = items.every((o) => o.type === "note" || o.type === "shape");
 
-  if (paintable) {
-    parts.push(group(NOTE_COLORS.map((color) => el("button", { class: "swatch", dataset: { act: "color", value: color, color }, title: color, "aria-label": `${color} colour`, type: "button" }))));
-  }
+  const tints = () => NOTE_COLORS.map((color) => el("button", { class: "swatch", dataset: { act: "color", value: color, color }, title: color, "aria-label": `${color} colour`, type: "button" }));
   if (only("shape")) {
-    const kind = items[0].props?.kind ?? "rect";
+    const props = items[0].props ?? {};
+    const kind = props.kind ?? "rect";
+    const custom = /^#[0-9a-f]{6}$/i.test(props.fill ?? "") ? props.fill : null;
     const pick = el("button", { class: "tb-btn tb-shape", title: `Shape: ${shapeLabel(kind)}`, type: "button", "aria-label": `Shape: ${shapeLabel(kind)}` }, [shapeGlyph(kind)]);
+    const fill = el("button", { class: "tb-btn tb-paint", title: "Fill colour", type: "button" }, [
+      el("i", { class: `tb-dot${props.fill === "none" ? " none" : ""}`, dataset: { color: props.color ?? "plain" }, style: custom ? `background: ${custom}` : "" }), el("span", { text: "Fill" }),
+    ]);
+    const line = el("button", { class: "tb-btn tb-paint", title: "Line colour", type: "button" }, [
+      el("i", { class: "tb-dot line", style: `--line-ink: ${props.stroke ? displayInk(props.stroke) : "var(--shape-stroke)"}` }), el("span", { text: "Line" }),
+    ]);
     parts.push(group([
-      flyout("shapes", pick, SHAPES.map(([id, label]) => {
-        const option = el("button", { class: `tb-btn tb-shape${id === kind ? " on" : ""}`, dataset: { act: "shape", value: id }, title: label, type: "button", "aria-label": label }, [shapeGlyph(id)]);
-        return option;
-      })),
+      flyout("shapes", pick, SHAPES.map(([id, label]) =>
+        el("button", { class: `tb-btn tb-shape${id === kind ? " on" : ""}`, dataset: { act: "shape", value: id }, title: label, type: "button", "aria-label": label }, [shapeGlyph(id)]))),
+      flyout("fill", fill, [
+        ...tints(),
+        el("button", { class: "swatch none", dataset: { act: "fill", value: "none" }, title: "No fill", "aria-label": "No fill", type: "button" }),
+        el("label", { class: "custom-color custom-fill", title: "Custom fill" }, [el("input", { type: "color", value: custom ?? "#ffffff", dataset: { field: "fill" }, "aria-label": "Custom fill" })]),
+      ]),
+      flyout("line", line, INK_COLORS.map((color) => el("button", { class: `ink-color small${props.stroke === color ? " active" : ""}`, style: `--ink:${displayInk(color)}`, dataset: { act: "stroke", value: color }, title: "Line colour", "aria-label": `Line colour ${color}`, type: "button" }))),
     ]));
-    const stroke = items[0].props?.stroke;
-    parts.push(group([
-      el("label", { class: "custom-fill", title: "Fill colour" }, [el("input", { type: "color", value: /^#[0-9a-f]{6}$/i.test(items[0].props?.fill ?? "") ? items[0].props.fill : "#ffffff", dataset: { field: "fill" }, "aria-label": "Fill colour" })]),
-      btn("fill", "No fill", "Transparent inside", "none", { cls: items[0].props?.fill === "none" ? "on" : "" }),
-      ...INK_COLORS.slice(0, 5).map((color) => el("button", { class: `ink-color small${stroke === color ? " active" : ""}`, style: `--ink:${displayInk(color)}`, dataset: { act: "stroke", value: color }, title: "Outline colour", "aria-label": `Outline colour ${color}`, type: "button" })),
-    ]));
+  } else if (paintable) {
+    parts.push(group(tints()));
   }
   if (only("code") && items.length === 1) {
     const lang = items[0].props?.lang ?? "javascript";
@@ -1076,9 +1091,6 @@ function toolbarContent(items) {
 }
 
 let toolbarKey = "";
-// Measured only when it may have changed: measuring lays out the whole board.
-let toolbarRoom = 0;
-let toolbarHalf = 0;
 let openPop = "";
 const ARROW_WIDTHS = [1.5, 2, 4, 6];
 
@@ -1112,21 +1124,16 @@ export function updateSelectionUI() {
   frame.style.height = `${height}px`;
 
   const key = JSON.stringify([cardOffers(items)?.map((offer) => offer[0]), ...items.map((o) => [o.id, o.type, o.props?.kind, o.props?.lang, o.props?.paper, o.props?.head, o.props?.dash, o.props?.locked, o.props?.route, o.props?.startHead, o.props?.endHead, o.props?.width, o.props?.fill, o.props?.stroke, o.props?.group])]);
-  if (key !== toolbarKey) {
+  const changed = key !== toolbarKey;
+  if (changed) {
     toolbar.replaceChildren(...toolbarContent(items));
     toolbarKey = key;
-    toolbarRoom = 0;
   }
+  const fresh = toolbar.hidden || changed;
   toolbar.hidden = false;
-  // Keep all of it on screen, whatever edge the selection is near.
-  const room = shellRect().width;
-  if (room !== toolbarRoom) {
-    toolbarRoom = room;
-    toolbarHalf = toolbar.offsetWidth / 2 + 8;
-  }
-  const half = toolbarHalf;
-  toolbar.style.left = `${Math.round(Math.max(half, Math.min(left + width / 2, room - half)))}px`;
-  toolbar.style.top = `${Math.max(64, top - 14)}px`;
+  // A single note or shape has plus handles around it; the bar stays clear of them.
+  const handles = items.length === 1 && ["note", "shape"].includes(items[0].type) && !locked;
+  placeBar(toolbar, { left, top, width, height }, { fresh, skip: app.selection, gap: handles ? HANDLE_ROOM : 14 });
 }
 
 /** Outline cards that collaborators have selected, in their colour. */
@@ -1202,11 +1209,15 @@ export function stopEdit() {
 
 // ------------------------------------------------------------------ creation
 
+// The plus handles reach further out under a finger.
+const HANDLE_ROOM = globalThis.matchMedia?.("(pointer: coarse)").matches ? 56 : 34;
 const WINDOW_SIZE = { w: 380, h: 250 };
 const RING_SIZE = { w: 180, h: 180 };
 
+const WRITE_HINT = globalThis.matchMedia?.("(pointer: coarse)").matches ? "Tap twice to write" : "Double-click to write";
+
 const SEED_TEXT = {
-  code: "// Ctrl+Enter to run\nconsole.log('hello');",
+  code: "// Press Run to try it\nconsole.log('hello');",
   math: "x = 2\ny = x^3 + 1",
   plot: "a = 1\nf(x) = sin(a x)\nx: -2pi..2pi",
 };
@@ -1231,6 +1242,7 @@ export function createObjectAt(type, point, extra = {}) {
   syncObjects([obj.id]);
   select([obj.id]);
   if (!["image", "comment", "frame", "arrow", "portal"].includes(type) && extra.edit !== false) startEdit(obj.id);
+  if (type !== "arrow" && extra.edit !== false) reveal(obj);
   if (type === "portal" && !props.boardId) emit("portal:pick", obj.id);
   if (type === "frame" && !props.page) toast("Frame added — frames become presentation slides");
   return obj;

@@ -30,8 +30,11 @@ let strokes = [];
 let paints = [];
 let clears = 0;
 let scans = 0;
+let rest = null; // what runs once the zoom has rested
 const context = vm.createContext({
   state: { board: { id: 'board' } },
+  setTimeout: (fn) => { rest = fn; return 1; },
+  clearTimeout: () => { rest = null; },
   view: { x: 0, y: 0, zoom: 1 },
   inkDpr: () => 1,
   strokeList: () => { scans++; return strokes; },
@@ -112,6 +115,28 @@ assert.equal(clears, 2, 'switching boards must discard the old raster');
 vm.runInContext('baseKey = null', context);
 redraw(false);
 assert.equal(clears, 2, 'resizing invalidates retained pixels');
+// While the zoom changes the finished picture is scaled around the same board
+// point; it is drawn again once the zoom rests, leaves a margin bare or doubles.
+Object.assign(context.view, { x: 0, y: 0, zoom: 1 });
+redraw();
+Object.assign(context.view, { x: -50, y: -35, zoom: 1.1 }); // around the middle of 1000 x 700
+redraw(false);
+assert.equal(clears, 0, 'a zoom step reuses the finished ink');
+assert.equal(scans, 0, 'and does not scan the document');
+{
+  const [, x, y, scale] = context.layers.pen.style.transform.match(/translate\((.+)px, (.+)px\) scale\((.+)\)/).map(Number);
+  assert.ok(Math.abs(scale - 1.1) < 1e-9);
+  // The canvas starts 192 px outside the screen, so the middle is at 692, 542 in it.
+  assert.ok(Math.abs(-192 + x + 692 * scale - 500) < 1e-6 && Math.abs(-192 + y + 542 * scale - 350) < 1e-6, 'the point under the zoom stays put');
+}
+paints = []; clears = 0;
+rest();
+assert.equal(clears, 2, 'ink is drawn sharp when the zoom rests');
+assert.equal(context.layers.pen.style.transform, 'translate(0px, 0px)');
+Object.assign(context.view, { x: 200, y: 140, zoom: 0.7 });
+redraw(false);
+assert.equal(clears, 2, 'zooming out past the margin reveals fresh ink at once');
+assert.equal(rest, null, 'and nothing is left to redraw');
 console.log('Pan cache regressions passed: cached movement skips scans and paints; edits, edges, zoom, board changes, and resize invalidate correctly.');
 
 const canvas = readFileSync(new URL('../packages/client/src/canvas.js', import.meta.url), 'utf8');

@@ -5,8 +5,8 @@
   }
 
   :root:not([data-theme="studio"]) .canvas-shell:focus-visible {
-    outline: 2px solid var(--blue);
-    outline-offset: -2px;
+    outline: 1px solid var(--line-strong);
+    outline-offset: -1px;
   }
 
   :root:not([data-theme="studio"]) .notes-mode .canvas-shell {
@@ -18,7 +18,7 @@
   }
 
   :root:not([data-theme="studio"]) .marquee {
-    background: color-mix(in srgb, var(--blue) 10%, transparent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
   }
 
   :root:not([data-theme="studio"]) .writing-guides {

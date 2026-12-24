@@ -6,7 +6,7 @@
 // a real marker), pen ink, and a live layer painted on input for the stroke
 // being drawn, the lasso, and other people's in-progress strokes.
 import { stabilizePoint } from "./writing-model.js";
-import { $, app, el, emit, on, prefs, setPrefs, shortcut, uid } from "./core.js";
+import { $, app, el, emit, on, prefs, setPrefs, shortcut, toast, uid } from "./core.js";
 import { accent, displayInk, drawnTheme } from "./theme.js";
 import {
   addStroke,
@@ -35,7 +35,7 @@ import {
   strokeInPolygon,
   strokePath,
 } from "./stroke.js";
-import { screenToWorld, shellRect, view, viewportWorldRect } from "./view.js";
+import { placeBar, screenToWorld, shellRect, view, viewportWorldRect } from "./view.js";
 
 export const INK_COLORS = ["#1f2328", "#2747d6", "#d93a2b", "#16834f", "#8b3fd1", "#e08a00", "#0e8fa8", "#e8417d"];
 export const HIGHLIGHT_COLORS = ["#ffe14d", "#7cf29a", "#7fd3ff", "#ff9ecf", "#ffb35c"];
@@ -50,14 +50,53 @@ const DEFAULTS = {
   eraserSize: 14,
   snap: true,
   stabilization: 0,
-  fingerDraws: false,
+  fingerDraws: true,
 };
 
-// Phones rarely have a stylus, so there a finger draws unless the person chose
-// otherwise; a stylus still turns finger drawing off once it is used.
-const phone = Boolean(globalThis.matchMedia?.("(pointer: coarse)").matches && globalThis.screen && Math.min(screen.width, screen.height) < 600);
+// A finger draws until a stylus is used; from then on fingers move the board, so
+// a resting palm leaves no ink. An explicit choice in the pen options wins.
+let penSeen = false;
+export const fingersDraw = () => (inkSettings.fingerDrawsChosen ? Boolean(inkSettings.fingerDraws) : !penSeen);
+export function sawPen() {
+  if (penSeen) return;
+  penSeen = true;
+  if (inkSettings.fingerDrawsChosen || !globalThis.matchMedia?.("(any-pointer: coarse)").matches || prefs("penHintSeen", false)) return;
+  setPrefs("penHintSeen", true);
+  toast("Your stylus draws now, and fingers move the board. You can change this in the pen options.");
+}
 const saved = prefs("ink2", {});
-export const inkSettings = { ...DEFAULTS, ...saved, ...(saved.fingerDrawsChosen ? {} : { fingerDraws: phone }) };
+export const inkSettings = { ...DEFAULTS, ...saved, ...(saved.fingerDrawsChosen ? {} : { fingerDraws: true }) };
+const savedRecent = prefs("recent-ink", []);
+let recentInks = Array.isArray(savedRecent) ? savedRecent : [];
+export const recentInkKey = ({ tool, color, size, style }) =>
+  [tool, color, size, tool === "pen" ? style : ""].join(":");
+
+export function currentInkPreset(tool) {
+  return tool === "highlighter"
+    ? { tool, color: inkSettings.highlightColor, size: inkSettings.highlightSize }
+    : { tool, color: inkSettings.color, size: inkSettings.size, style: inkSettings.style };
+}
+
+export function recentInkPresets() {
+  const presets = [...recentInks, currentInkPreset("pen"), currentInkPreset("highlighter")];
+  return [...new Map(presets.map(preset => [recentInkKey(preset), preset])).values()].slice(0, 3);
+}
+
+export function applyInkPreset({ tool, color, size, style }) {
+  setInk(tool === "highlighter" ? { highlightColor: color, highlightSize: size } : { color, size, style });
+}
+
+function rememberInk({ tool, color, size, style }) {
+  const preset = tool === "highlighter" ? { tool, color, size } : { tool, color, size, style };
+  const key = recentInkKey(preset);
+  if (recentInks.length && recentInkKey(recentInks[0]) === key) return;
+  const previous = recentInks.findIndex(ink => recentInkKey(ink) === key);
+  if (previous >= 0) recentInks.splice(previous, 1);
+  recentInks.unshift(preset);
+  recentInks.length = Math.min(3, recentInks.length);
+  setPrefs("recent-ink", recentInks);
+  emit("ink:recent");
+}
 
 const layers = { hl: null, pen: null, live: null };
 const ctx = { hl: null, pen: null, live: null };
@@ -153,6 +192,7 @@ function resize() {
     canvas.style.width = `${width / dpr}px`;
     canvas.style.height = `${height / dpr}px`;
     canvas.style.left = canvas.style.top = `${-padding}px`;
+    canvas.style.transformOrigin = "0 0";
   }
   scheduleRedraw();
   scheduleLive();
@@ -191,26 +231,43 @@ function prepare(context, canvas, { camera = view, padding = 0 } = {}) {
 }
 
 // Retain completed ink pixels. Appending a stroke paints only that stroke;
-// deletion, replacement, zoom, and pans beyond the rendered margin replay ink.
+// deletion, replacement, and pans beyond the rendered margin replay ink. While
+// the zoom is changing the finished picture is scaled; it is drawn again, sharp,
+// once the zoom rests or has changed by about half.
 let baseKey = null;
+const ZOOM_REST = 120; // milliseconds
 let baseView = null;
+let sharpen = false;
+let sharpenTimer = 0;
 let baseDirty = true;
 let painted = new Map();
 let visibleHighlights = 0;
 
 function redrawBase() {
   if (!state.board || !ctx.pen) return;
-  const key = `${state.board.id}:${view.zoom}:${inkDpr()}:${drawnTheme()}`;
-  const reuse = key === baseKey && baseView &&
-    Math.abs(view.x - baseView.x) <= BASE_PADDING && Math.abs(view.y - baseView.y) <= BASE_PADDING;
+  const key = `${state.board.id}:${inkDpr()}:${drawnTheme()}`;
+  const rect = shellRect();
+  const same = key === baseKey && baseView;
+  let scale = same ? view.zoom / baseView.zoom : 1;
+  // Where the drawn picture lands on screen, and whether it still fills it.
+  const shift = (now, before) => BASE_PADDING + now - (BASE_PADDING + before) * scale;
+  const fills = (by, size) => by <= BASE_PADDING && by - BASE_PADDING + (size + BASE_PADDING * 2) * scale >= size;
+  const reuse = same && (scale === 1 || (!sharpen && scale > 0.65 && scale < 1.55)) &&
+    fills(shift(view.x, baseView.x), rect.width) && fills(shift(view.y, baseView.y), rect.height);
   const camera = reuse ? baseView : { ...view };
-  const transform = `translate(${view.x - camera.x}px, ${view.y - camera.y}px)`;
+  if (!reuse) scale = 1;
+  const transform = `translate(${shift(view.x, camera.x)}px, ${shift(view.y, camera.y)}px)${scale === 1 ? "" : ` scale(${scale})`}`;
   layers.hl.style.transform = layers.pen.style.transform = transform;
+  clearTimeout(sharpenTimer);
+  if (scale !== 1) sharpenTimer = setTimeout(() => {
+    sharpen = true;
+    redrawBase();
+    sharpen = false;
+  }, ZOOM_REST);
   // No document changes: even scanning every stroke is unnecessary on a pan.
   if (reuse && !baseDirty) return;
   const strokes = strokeList();
   const visible = new Map();
-  const rect = shellRect();
   const viewport = {
     x: (-camera.x - BASE_PADDING) / camera.zoom,
     y: (-camera.y - BASE_PADDING) / camera.zoom,
@@ -338,6 +395,7 @@ export function beginStroke(event, tool) {
   holdAnchor = { x: event.clientX, y: event.clientY };
   armHold();
   paintLiveNow();
+  emit("ink:drawing", true);
   sendPresence({ inkStroke: active }, { urgent: true });
 }
 
@@ -393,6 +451,7 @@ export function extendStroke(event) {
 
 export function cancelStroke() {
   clearTimeout(holdTimer);
+  emit("ink:drawing", false);
   active = null;
   activeBounds = null;
   sendPresence({ inkStroke: null }, { urgent: true });
@@ -401,6 +460,7 @@ export function cancelStroke() {
 
 export function endStroke() {
   clearTimeout(holdTimer);
+  emit("ink:drawing", false);
   if (!active) return;
   const { predicted, version, ...stroke } = active;
   active = null;
@@ -409,6 +469,7 @@ export function endStroke() {
     // Round coordinates so boards stay compact on disk and on the wire.
     stroke.points = stroke.points.map(([x, y, p]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round((p ?? 0.5) * 100) / 100]);
     addStroke(stroke);
+    rememberInk(stroke);
   }
   sendPresence({ inkStroke: null }, { urgent: true });
   scheduleRedraw();
@@ -719,11 +780,11 @@ function mountLassoBar() {
 function positionLassoBar() {
   if (!lassoBar) return;
   const show = lasso && lasso.mode === "idle" && lasso.bounds;
+  const fresh = lassoBar.hidden;
   lassoBar.hidden = !show;
   if (!show) return;
-  const b = lasso.bounds;
-  lassoBar.style.left = `${((b.x + b.r) / 2) * view.zoom + view.x}px`;
-  lassoBar.style.top = `${Math.max(56, b.y * view.zoom + view.y - 18)}px`;
+  const { x, y, r, b } = lasso.bounds;
+  placeBar(lassoBar, { left: x * view.zoom + view.x, top: y * view.zoom + view.y, width: (r - x) * view.zoom, height: (b - y) * view.zoom }, { fresh, skip: new Set(lasso.objectIds), gap: 18 });
 }
 
 export function deleteInkSelection() {

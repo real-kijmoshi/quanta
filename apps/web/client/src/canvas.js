@@ -16,7 +16,9 @@ import {
   endStroke,
   eraseAt,
   extendStroke,
+  fingersDraw,
   inkSettings,
+  sawPen,
   inkSelection,
   isInkTool,
   lassoHitTest,
@@ -35,7 +37,7 @@ import {
   toggleSelect,
   updateSelectionUI,
 } from "./objects.js";
-import { applyView, screenToWorld, shellRect, view, zoomAt, panBy } from "./view.js";
+import { applyView, mountSafariPinch, screenToWorld, shellRect, view, wheelView, zoomAt, panBy } from "./view.js";
 import { inkCursor } from "./native-cursor.js";
 
 const CREATE_MODES = new Set(["note", "text", "code", "math", "plot", "shape", "frame", "comment", "arrow", "portal", "window"]);
@@ -47,7 +49,6 @@ let cursorKey = "";
 let drag = null;
 const touches = new Map(); // pointerId -> {x, y}
 let pinch = null;
-let penSeen = false;
 
 export function mountCanvas() {
   shell = $("#canvasShell");
@@ -71,8 +72,7 @@ export function mountCanvas() {
     event.preventDefault();
     if (!app.selection.has(node.dataset.id)) select([node.dataset.id]);
   });
-  // Safari pinch on trackpads.
-  shell.addEventListener("gesturestart", (event) => event.preventDefault());
+  mountSafariPinch();
 
   on("mode", () => applyCursor());
   on("ink:settings", () => applyCursor());
@@ -97,8 +97,7 @@ export function applyCursor() {
 function onWheel(event) {
   if (event.target.closest(".obj.editing textarea, .plot-sliders")) return;
   event.preventDefault();
-  const factor = Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0025));
-  zoomAt(view.zoom * factor, event.clientX, event.clientY);
+  wheelView(event);
   stopFollowing();
 }
 
@@ -172,7 +171,7 @@ function onPointerDown(event) {
   // Direct manipulation owns the camera; remote follow updates must not move
   // the board out from under an in-progress stroke or edit.
   stopFollowing();
-  if (event.pointerType === "pen") penSeen = true;
+  if (event.pointerType === "pen") sawPen();
 
   if (event.pointerType === "touch") {
     touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -199,12 +198,11 @@ function onPointerDown(event) {
 
   // Fingers pan while drawing (palm rejection), unless finger drawing is on and
   // no stylus has been used in this session.
-  const fingerDraws = inkSettings.fingerDraws && !penSeen;
   const wantsPan =
     event.button === 1 ||
     app.mode === "hand" ||
     app.spacePan ||
-    (event.pointerType === "touch" && ["pen", "highlighter", "eraser"].includes(app.mode) && !fingerDraws);
+    (event.pointerType === "touch" && ["pen", "highlighter", "eraser"].includes(app.mode) && !fingersDraw());
   if (wantsPan) {
     beginPan(event);
     return;

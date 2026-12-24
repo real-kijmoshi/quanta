@@ -26,7 +26,7 @@ import { buildPlot, renderPlot, setParamInText } from "./plot.js";
 import { escapeHtml, renderRich, tex, toggleTask } from "./rich.js";
 import { availableLanguages, pythonWhere, runCodeObject } from "./run.js";
 import { displayInk } from "./theme.js";
-import { view } from "./view.js";
+import { placeBar, reveal, uncover, view } from "./view.js";
 
 const nodes = new Map();
 // Reverse connector lookup: moving a card visits its connectors, not the board.
@@ -76,6 +76,15 @@ export function mountObjects() {
   world = $("#world");
   frame = $("#selectionFrame");
   toolbar = $("#objectToolbar");
+
+  // A panel that opens over the selected cards moves the board out from under itself.
+  // It waits a frame, for a panel this one replaces to go.
+  const makeRoom = () => requestAnimationFrame(() => {
+    const box = innerWidth > 760 && selectionBounds();
+    if (box) uncover({ x: box.x, y: box.y, w: box.r - box.x, h: box.b - box.y });
+  });
+  on("panel:open", makeRoom);
+  on("boards:panel", () => { if (document.body.classList.contains("boards-open")) makeRoom(); });
 
   on("board:opened", () => {
     for (const node of nodes.values()) node.remove();
@@ -413,7 +422,7 @@ function renderRichCard(node, obj) {
   const area = node.querySelector("textarea");
   if (!memo(node, `${obj.text}`)) return;
   const rich = node.querySelector(".rich");
-  rich.innerHTML = obj.text ? renderRich(obj.text) : `<p class="placeholder">${obj.type === "note" ? "Double-click to write" : "Text"}</p>`;
+  rich.innerHTML = obj.text ? renderRich(obj.text) : `<p class="placeholder">${obj.type === "note" ? WRITE_HINT : "Text"}</p>`;
   if (document.activeElement !== area && area.value !== obj.text) area.value = obj.text ?? "";
 }
 
@@ -549,7 +558,9 @@ function renderShape(node, obj) {
   if (document.activeElement !== area && area.value !== obj.text) area.value = obj.text ?? "";
   if (!memo(node, `${kind}|${obj.w}|${obj.h}|${obj.props?.color}`)) return;
   const group = node.querySelector("svg g");
-  const { w, h } = obj;
+  // A shape being dragged out starts as a dot.
+  const w = Math.max(obj.w, 5);
+  const h = Math.max(obj.h, 5);
   node.querySelector("svg").setAttribute("viewBox", `0 0 ${w} ${h}`);
   const common = `fill="var(--shape-fill)" stroke="var(--shape-stroke)" stroke-width="2"`;
   if (kind === "ellipse") group.innerHTML = `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2 - 2}" ry="${h / 2 - 2}" ${common}/>`;
@@ -864,13 +875,14 @@ export function updateSelectionUI() {
   frame.style.height = `${height}px`;
 
   const key = JSON.stringify([cardOffers(items)?.map((offer) => offer[0]), ...items.map((o) => [o.id, o.type, o.props?.kind, o.props?.lang, o.props?.paper, o.props?.head, o.props?.dash, o.props?.locked])]);
-  if (key !== toolbarKey) {
+  const changed = key !== toolbarKey;
+  if (changed) {
     toolbar.replaceChildren(...toolbarContent(items));
     toolbarKey = key;
   }
+  const fresh = toolbar.hidden || changed;
   toolbar.hidden = false;
-  toolbar.style.left = `${left + width / 2}px`;
-  toolbar.style.top = `${Math.max(64, top - 14)}px`;
+  placeBar(toolbar, { left, top, width, height }, { fresh, skip: app.selection });
 }
 
 /** Outline cards that collaborators have selected, in their colour. */
@@ -938,8 +950,10 @@ export function stopEdit() {
 const WINDOW_SIZE = { w: 380, h: 250 };
 const RING_SIZE = { w: 180, h: 180 };
 
+const WRITE_HINT = globalThis.matchMedia?.("(pointer: coarse)").matches ? "Tap twice to write" : "Double-click to write";
+
 const SEED_TEXT = {
-  code: "// Ctrl+Enter to run\nconsole.log('hello');",
+  code: "// Press Run to try it\nconsole.log('hello');",
   math: "x = 2\ny = x^3 + 1",
   plot: "a = 1\nf(x) = sin(a x)\nx: -2pi..2pi",
 };
@@ -964,6 +978,7 @@ export function createObjectAt(type, point, extra = {}) {
   syncObjects([obj.id]);
   select([obj.id]);
   if (!["image", "comment", "frame", "arrow", "portal"].includes(type) && extra.edit !== false) startEdit(obj.id);
+  if (type !== "arrow" && extra.edit !== false) reveal(obj);
   if (type === "portal" && !props.boardId) emit("portal:pick", obj.id);
   if (type === "frame" && !props.page) toast("Frame added — frames become presentation slides");
   return obj;

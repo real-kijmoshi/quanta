@@ -1,7 +1,7 @@
 // One settings dialog for everything a person can change: who they are, how
 // the canvas and toolbar behave, the assistant, and the workspace itself.
 import { $, app, colorName, el, identity, on, PEER_COLORS, prefs, setIdentity, setPrefs, UNNAMED } from "./core.js";
-import { inkSettings, setInk } from "./ink.js";
+import { fingersDraw, inkSettings, setInk } from "./ink.js";
 import { toggleStickyTool } from "./canvas.js";
 import { account, accountSection } from "./account.js";
 import { assistantSettings } from "./assistants.js";
@@ -17,7 +17,7 @@ const DOCKS = [
 
 export function applyToolbarLayout() {
   document.body.dataset.dock = prefs("toolbarDock", "bottom");
-  document.body.classList.toggle("compact-tools", prefs("compactTools", false) === true);
+  document.body.classList.toggle("compact-tools", prefs("compactTools", true) === true);
   // Floating bars measure the canvas; let them re-place themselves.
   window.dispatchEvent(new Event("resize"));
 }
@@ -105,7 +105,7 @@ function generalSection() {
     el("button", { type: "button", class: `color-dot${color === identity().color ? " on" : ""}`, style: `--peer:${color}`, title: colorName(color), "aria-label": colorName(color), "aria-pressed": String(color === identity().color), onclick: () => { setIdentity({ color }); paint(); } })));
   paint();
   return [
-    row("Theme", "Paper is light; Studio is dark with citron accents. System follows your device. Saved on this device.", choice(THEMES, themeChoice(), setTheme, "Theme")),
+    row("Theme", "Paper is light; Studio is dark. System follows your device. Saved on this device.", choice(THEMES, themeChoice(), setTheme, "Theme")),
     row("Your name", account.enabled ? "Comes from your account." : "Shown beside your cursor, selections, and comments.", name),
     row("Your colour", "Your cursor and selections use it.", colors),
   ];
@@ -121,12 +121,12 @@ function canvasSection() {
       choice(DOCKS, prefs("toolbarDock", "bottom"), (dock) => { setPrefs("toolbarDock", dock); preview.dataset.dock = dock; applyToolbarLayout(); }, "Toolbar position"),
       preview,
     ])),
-    row("Compact", "Icons only, without labels.", switchControl(prefs("compactTools", false), (on) => { setPrefs("compactTools", on); applyToolbarLayout(); }, "Compact toolbar")),
+    row("Compact", "Icons only, without labels.", switchControl(prefs("compactTools", true), (on) => { setPrefs("compactTools", on); applyToolbarLayout(); }, "Compact toolbar")),
     row("Keep the tool", "Stay on the current tool after placing a card instead of returning to Select.", switchControl(app.stickyTool, (on) => toggleStickyTool(on), "Keep the current tool")),
     el("p", { class: "settings-group", text: "Tools on the bar" }),
     toolEditor(),
     el("p", { class: "settings-group", text: "Pen" }),
-    row("Finger draws", "Off: fingers pan and only a stylus draws (palm rejection).", switchControl(inkSettings.fingerDraws, (fingerDraws) => setInk({ fingerDraws }), "Finger draws")),
+    row("Stylus only", "Fingers pan and only a stylus draws (palm rejection).", switchControl(!fingersDraw(), (stylusOnly) => setInk({ fingerDraws: !stylusOnly }), "Stylus only")),
     row("Snap shapes", "Draw a shape and hold still to straighten it.", switchControl(inkSettings.snap, (snap) => setInk({ snap }), "Snap shapes")),
   ];
 }

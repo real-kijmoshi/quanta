@@ -19,12 +19,14 @@ System font fallbacks keep both usable without a font connection.
 
 | Colour | Value | Use |
 | --- | --- | --- |
-| Ink | `#252824` | Mark background, wordmark, primary actions on light |
-| Citron | `#e4ed87` | Mark stroke; selection, focus and the active tool on dark |
-| Leaf | `#3e6526` | Selection, focus and the active tool on light |
-| Wash | `#edf2df` | Selected navigation and soft accents on light |
-| Paper | `#f5f5f3` | Board background on light |
-| Graphite | `#161717` | Board background on dark |
+| Mark ink | `#252824` | Mark background |
+| Citron | `#e4ed87` | Mark stroke only |
+| Ink | `#16181d` | Text on light, dark fills |
+| Cobalt | `#2152dc` | Main action, selection and focus on light |
+| Cobalt, dark theme | `#3565e4` / `#739fff` | Fills / lines and text on dark |
+| Wash | `#ebf0fd` | Selected navigation on light |
+| Board, light | `#f4f5f7` | Board background; bars and panels are white |
+| Board, dark | `#111215` | Board background; bars and panels are `#18191d` |
 
 The website keeps its own warmer paper (`#f8f9f3`) and olive (`#535c24`).
 

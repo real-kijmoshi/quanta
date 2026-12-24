@@ -26,6 +26,9 @@ const CLOUD = "M25 55C10 55 2 45 8 35C0 25 12 12 25 17C30 4 52 2 60 14C72 6 92 1
 /** Markup for the outline. `common` carries the fill and stroke attributes. */
 export function shapeMarkup(kind, w, h, common) {
   const t = 2;
+  // A shape being dragged out starts as a dot.
+  w = Math.max(w, 5);
+  h = Math.max(h, 5);
   const inner = (markup) => markup.replace("{common}", common);
   switch (kind) {
     case "ellipse":

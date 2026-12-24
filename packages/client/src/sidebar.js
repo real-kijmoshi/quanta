@@ -5,6 +5,7 @@ import { $, download, el, emit, on, prefs, relativeTime, setPrefs, slug, toast }
 import { deleteBoard, flushSave, importBoard, loadWorkspace, moveBoard, object, objectList, openBoard, readBoard, renameBoard, searchWorkspace, state } from "./doc.js";
 import { closeModal, createDialog, openMenu, openModal } from "./dialog.js";
 import { icon } from "./icons.js";
+import { boardThumb } from "./switcher.js";
 import { editFolder, folderPath, folderTree } from "./folders.js";
 import { openDefaultBoard } from "./screens.js";
 import { copyBoardLink, openShare } from "./share.js";
@@ -175,8 +176,8 @@ export function boardItem(row, scope = "") {
     title: row.name,
     draggable: "true",
   }, [
-    icon("board"),
-    el("span", { class: "row-name", text: row.name }),
+    boardThumb(row),
+    el("span", { class: "row-name" }, [el("span", { text: row.name })]),
     starred ? icon("star", "row-star") : null,
     time,
     starred ? el("span", { class: "sr-only", text: "Starred" }) : null,

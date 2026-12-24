@@ -10,6 +10,9 @@ import { app, demo, emit, identity, prefs, setPrefs, uid, UNNAMED } from "./core
 import { cacheBoard, readCachedBoard } from "./local-cache.js";
 import { queueChanges, acknowledgeChanges, readOutbox, readRenames, queueRename, settleRename } from "./outbox.js";
 
+/** The shared toolbar asks; every board in this edition is editable. */
+export const canEdit = () => true;
+
 export const state = {
   workspace: { folders: [], boards: [] },
   board: null,

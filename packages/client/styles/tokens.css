@@ -4,7 +4,7 @@
 
    Breakpoints (custom properties cannot be used in media queries):
      <= 1100px folder name and peer avatars give way to the count
-     <=  900px boards-open trims the top-left island
+     <= 1000px the boards panel lies over the bars instead of moving them
      <=  760px phone layout */
 
 :root {
@@ -13,61 +13,70 @@
   /* Brand */
   --brand-ink: #252824;
   --brand-citron: #e4ed87;
-  --brand-wash: #edf2df;
-  --brand-olive: #335420;
+  --brand-wash: #eff3c6;
+  --brand-olive: #4d5620;
 
   /* Text: all three pass 4.5:1 on every surface below. */
-  --ink: #20231f;
-  --muted: #50554e;
-  --faint: #61665e;
+  --ink: #252824;
+  --muted: #555a4d;
+  --faint: #65695b;
 
   /* Surfaces */
-  --canvas-paper: #f5f5f3;
-  --paper: #f8f8f6;
-  --chrome: #fcfcfb;
-  --white: #fff;
+  --canvas-paper: #f5f6ef;
+  --paper: #f8f9f3;
+  --chrome: #fffffc;
+  --white: #fffffc;
   --surface: var(--white);
-  --sunken: #f0f0ed;
-  --hover: #ebebe7;
-  --line: #dcddd7;
-  --line-soft: #e9e9e5;
-  --line-strong: #868a81;
-  --float: #fff;
-  --scrim: rgba(24, 26, 23, .4);
+  --sunken: #f0f1e8;
+  --hover: #eef0e4;
+  --line: #dfe1d3;
+  --line-soft: #eaebe0;
+  --line-strong: #85897a;
+  --float: #fffffc;
+  --scrim: rgba(37, 40, 36, .34);
 
-  /* The one accent: selection, focus and the active tool. The names predate
-     the colour; it is the logo's citron, darkened until it reads on paper. */
-  --blue: #3e6526;
-  --blue-dark: #335420;
-  --blue-wash: #edf2df;
-  --on-accent: #fff;
+  /* Olive is citron made dark enough to read: links, focus, small marks.
+     What is selected on the board gets an ink line with citron corners. */
+  --accent: #535c24;
+  --accent-dark: #454d1c;
+  --accent-wash: #eff3c6;
+  --select-line: #252824;
+  --select-fill: #e4ed87;
+  --on-accent: #fffffc;
 
-  /* Actions */
-  --primary: #252824;
-  --primary-hover: #3b4039;
-  --on-primary: #fff;
+  /* Actions. Citron is the one main action on a screen; ink is the rest. */
+  --primary: #e4ed87;
+  --primary-hover: #d9e46d;
+  --on-primary: #252824;
   --solid: #252824;
-  --solid-hover: #3b4039;
-  --on-solid: #fff;
+  --solid-hover: #3d423a;
+  --on-solid: #fffffc;
 
   /* Meaning. The first of each pair is for marks, the second for text. */
   --green: #2f9e6b;
-  --success: #1d7049;
+  --success: #2b6b43;
   --amber: #d79a1b;
-  --warning: #855807;
-  --warning-wash: #fdf4df;
-  --red: #b8302a;
-  --red-wash: #fdeeec;
+  --warning: #80560b;
+  --warning-wash: #faf0d6;
+  --red: #b3352a;
+  --red-wash: #fbecea;
   --on-red: #fff;
 
   --code-bg: #252824;
-  --code-ink: #fff;
-  --scrollbar: #c3c5be;
+  --code-ink: #fffffc;
+  --scrollbar: #c6c9b8;
+
+  /* The pen, marker and eraser standing in the tray */
+  --barrel: #252824;
+  --barrel-shine: #4a4f46;
+  --metal: #c6c9b7;
+  --sleeve: #e9ebdf;
+  --rubber: #f2aaa0;
 
   /* Previews of paper and board backgrounds */
-  --preview-line: #dadcd6;
-  --preview-rule: #c9d2dc;
-  --preview-dot: #b8bbb3;
+  --preview-line: #d9dbcc;
+  --preview-rule: #c3cbd4;
+  --preview-dot: #b1b5a2;
 
   /* Type */
   --font: Manrope, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -87,35 +96,44 @@
   --space-6: 32px;
 
   /* Shape and elevation */
-  --radius-sm: 8px;
-  --radius: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 9px;
+  --radius: 12px;
+  --radius-lg: 17px;
   --radius-full: 999px;
-  --shadow-sm: 0 1px 2px rgba(24, 26, 23, .07);
-  --shadow-md: 0 1px 2px rgba(24, 26, 23, .05), 0 6px 18px rgba(24, 26, 23, .08);
+  --shadow-sm: 0 1px 2px rgba(37, 40, 36, .08);
+  --shadow-md: 0 0 0 1px rgba(37, 40, 36, .07), 0 1px 2px rgba(37, 40, 36, .06), 0 12px 30px -10px rgba(37, 40, 36, .2);
 
-  --control: 34px;
-  --edge: 14px;
-  --island-h: 50px;
-  --boards-space: 0px; /* room the open boards panel takes from the canvas */
+  --control: 36px;
+  --edge: 12px;
+  --bar-h: 48px; /* the islands along the top */
+  --under-bar: calc(var(--edge) + var(--bar-h) + 10px);
+  --tray-h: 60px; /* the tool tray */
+  --island-h: 46px; /* history and zoom */
+  --boards-w: 316px;
+  --boards-space: 0px; /* room the open boards panel takes on the left */
+  --panel-space: 0px; /* room an open side panel takes on the right */
 
   /* Motion that answers an action; prefers-reduced-motion cuts it to nothing. */
-  --motion: .22s cubic-bezier(.2, .8, .2, 1);
+  --motion: .2s cubic-bezier(.2, .8, .2, 1);
+  --spring: .34s cubic-bezier(.2, 1.5, .4, 1);
+
+  /* A stroke of the marker: slightly uneven, like one pass of a real one. */
+  --swipe: 6px 12px 7px 14px / 13px 6px 12px 5px;
 
   /* Board content that canvas.css reads */
-  --note-yellow: #ffe073;
-  --note-blue: #b8d3ff;
-  --note-green: #aeeac9;
-  --note-pink: #ffc3d4;
-  --note-purple: #d9caff;
-  --note-plain: #fff;
-  --note-ink: #1d1b16;
-  --shape-fill: #fff;
-  --shape-stroke: #a7aaa2;
-  --grid-dot: #d2d3cd;
-  --grid-line: rgba(60, 66, 56, .08);
-  --grid-major: rgba(60, 66, 56, .15);
-  --grid-rule: rgba(70, 110, 180, .13);
+  --note-yellow: #fbe58a;
+  --note-blue: #c3d9fb;
+  --note-green: #bfe9cb;
+  --note-pink: #fbcbd6;
+  --note-purple: #dfd2f8;
+  --note-plain: #fffffc;
+  --note-ink: #252824;
+  --shape-fill: #fffffc;
+  --shape-stroke: #8d9183;
+  --grid-dot: #d0d3c2;
+  --grid-line: rgba(60, 70, 40, .075);
+  --grid-major: rgba(60, 70, 40, .15);
+  --grid-rule: rgba(70, 100, 140, .14);
   --paper-rule: rgba(70, 120, 200, .22);
   --paper-margin: rgba(220, 70, 70, .35);
   --paper-grid: rgba(60, 90, 140, .12);
@@ -130,42 +148,44 @@
   --hl-builtin: #7c3aed;
 }
 
-/* Studio: neutral graphite in even steps (canvas, panel, raised, hover), with
-   citron kept for what is selected or active. */
+/* Studio: a slate board. Green-grey surfaces in even steps (canvas, panel,
+   raised, hover), chalk-white text, and citron doing what it does on paper. */
 :root[data-theme="studio"] {
   color-scheme: dark;
 
-  --brand-ink: #ededea;
-  --brand-wash: rgba(228, 237, 135, .1);
+  --brand-ink: #eff2e6;
+  --brand-wash: #3f4a33;
   --brand-olive: #e4ed87;
 
-  --ink: #ededea;
-  --muted: #bcbeb9;
-  --faint: #a6a9a3;
+  --ink: #eff2e6;
+  --muted: #bdc5b9;
+  --faint: #aeb7aa;
 
-  --canvas-paper: #161717;
-  --paper: #121313;
-  --chrome: #1f2020;
-  --white: #292a2a;
-  --sunken: #181919;
-  --hover: #333535;
-  --line: #3a3c3b;
-  --line-soft: #2f3130;
-  --line-strong: #7f827d;
-  --float: #1f2020;
-  --scrim: rgba(6, 7, 7, .6);
+  --canvas-paper: #1f2622;
+  --paper: #1a201d;
+  --chrome: #29312c;
+  --white: #2b332e;
+  --sunken: #212823;
+  --hover: #36403a;
+  --line: #3b463f;
+  --line-soft: #323b35;
+  --line-strong: #7f8b82;
+  --float: #29312c;
+  --scrim: rgba(10, 14, 12, .6);
 
-  --blue: #e4ed87;
-  --blue-dark: #e4ed87;
-  --blue-wash: rgba(228, 237, 135, .1);
-  --on-accent: #1d1f1a;
+  --accent: #e4ed87;
+  --accent-dark: #e4ed87;
+  --accent-wash: #3f4a33;
+  --select-line: #e4ed87;
+  --select-fill: #252824;
+  --on-accent: #252824;
 
-  --primary: #ededea;
-  --primary-hover: #fff;
-  --on-primary: #1d1f1a;
-  --solid: #ededea;
-  --solid-hover: #fff;
-  --on-solid: #1d1f1a;
+  --primary: #e4ed87;
+  --primary-hover: #eff6a6;
+  --on-primary: #252824;
+  --solid: #eff2e6;
+  --solid-hover: #fffffc;
+  --on-solid: #252824;
 
   --green: #7fd6a6;
   --success: #7fd6a6;
@@ -174,32 +194,38 @@
   --warning-wash: rgba(242, 196, 95, .14);
   --red: #ff8b7c;
   --red-wash: rgba(255, 139, 124, .12);
-  --on-red: #1d1f1a;
+  --on-red: #252824;
 
-  --code-bg: #121313;
-  --code-ink: #ededea;
-  --scrollbar: #4b4e4b;
+  --code-bg: #181d1a;
+  --code-ink: #eff2e6;
+  --scrollbar: #4c5850;
 
-  --preview-line: #404241;
-  --preview-rule: #46504f;
-  --preview-dot: #555856;
+  --barrel: #eff2e6;
+  --barrel-shine: #cdd3c1;
+  --metal: #8f9a90;
+  --sleeve: #47534b;
+  --rubber: #eda297;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
-  --shadow-md: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 20px rgba(0, 0, 0, .32);
+  --preview-line: #414c45;
+  --preview-rule: #4a5760;
+  --preview-dot: #59655d;
 
-  --note-yellow: #f2cf62;
-  --note-blue: #9cbcef;
-  --note-green: #8dd3ae;
-  --note-pink: #f0a3b9;
-  --note-purple: #c1b0ea;
-  --note-plain: #292a2a;
-  --note-ink: #17161c;
-  --shape-fill: rgba(255, 255, 255, .04);
-  --shape-stroke: #8b8e89;
-  --grid-dot: #303232;
-  --grid-line: rgba(255, 255, 255, .05);
-  --grid-major: rgba(255, 255, 255, .09);
-  --grid-rule: rgba(255, 255, 255, .07);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
+  --shadow-md: 0 0 0 1px rgba(239, 242, 230, .07), 0 12px 30px -8px rgba(0, 0, 0, .5);
+
+  --note-yellow: #ecd06d;
+  --note-blue: #a5c3ee;
+  --note-green: #98d5ab;
+  --note-pink: #efafbf;
+  --note-purple: #c8b8ec;
+  --note-plain: #2b332e;
+  --note-ink: #252824;
+  --shape-fill: rgba(239, 242, 230, .05);
+  --shape-stroke: #8c968d;
+  --grid-dot: #37423b;
+  --grid-line: rgba(239, 242, 230, .055);
+  --grid-major: rgba(239, 242, 230, .1);
+  --grid-rule: rgba(239, 242, 230, .08);
   --paper-rule: rgba(255, 255, 255, .08);
   --paper-margin: rgba(255, 139, 124, .3);
   --paper-grid: rgba(255, 255, 255, .06);
@@ -208,7 +234,7 @@
   --hl-string: #a6d98a;
   --hl-number: #f4b86a;
   --hl-comment: #92968b;
-  --hl-call: #93a3ff;
+  --hl-call: #82aaff;
   --hl-def: #72d4e8;
   --hl-literal: #ff9d73;
   --hl-builtin: #c9a0ff;

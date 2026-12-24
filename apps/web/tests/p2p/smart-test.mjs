@@ -71,6 +71,11 @@ try {
 
   // Real handwriting, no stand-ins: written with the pen, circled with the lasso, read by the model on
   // this device from the strokes, and worked out by the board. No question is asked when it makes sense.
+  // Out of the way first: the lasso takes a card it covers, and these would be read along with the ink.
+  await page.evaluate(async () => {
+    const doc = await import("./src/doc.js");
+    for (const card of doc.objectList()) doc.updateObject(card.id, { x: card.x + 5000 });
+  });
   await page.mouse.click(1000, 700);
   await page.keyboard.press("Escape");
   const readOnDevice = async (text, left, top) => {
