@@ -102,10 +102,18 @@ async function optional(folder, what, files) {
     console.warn(`${what} left out: ${error.message}`);
   }
 }
-// Reads handwritten maths on this device (TexTeller, Apache-2.0). Only its runtime ships with the site; the
-// 256 MB of weights come from Hugging Face when somebody asks for it (math-reader-worker.js).
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/';
-await optional(new URL('vendor/reader/', app), 'The handwriting reader', [
+// Reading handwritten maths on this device. The quick reader (BTTR, MIT) ships with the site, see reader/README.md.
+const quick = new URL('vendor/quick/', app);
+await optional(quick, 'The handwriting reader', [
+  [`${ORT}ort.wasm.min.mjs`, '1617c813ada08592706d29a9963ab6258864dce4299bd402d2196bd648b63bfe', 'ort.wasm.min.mjs'],
+  [`${ORT}ort-wasm-simd-threaded.mjs`, 'c57ca56328877353a575e51bbca6f18450027d6c9bf2307a2cb2c41363b4de9f', 'ort-wasm-simd-threaded.mjs'],
+  [`${ORT}ort-wasm-simd-threaded.wasm`, '06ba057753da3847e4c24f02d91ab133455b0817c69a44993a9a53a2146df9e3', 'ort-wasm-simd-threaded.wasm'],
+]);
+if (existsSync(quick)) for (const file of ['encoder.onnx', 'decoder.onnx', 'LICENSE']) await cp(new URL(`reader/${file}`, root), new URL(file, quick));
+// The accurate reader (TexTeller, Apache-2.0). Only its runtime ships with the site; the 256 MB of
+// weights come from Hugging Face when somebody asks for it (math-reader-worker.js).
+await optional(new URL('vendor/reader/', app), 'The accurate handwriting reader', [
   ['https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js', '8b5a3171f8876bab2b1820a7d65eb87628e3d30bb5ea85b9dd398e76eb34decb', 'transformers.min.js'],
   [`${ORT}ort-wasm-simd-threaded.asyncify.mjs`, '0966b6105cd936744498aa60df7a22cbd47af3374dbc64a9ab561c08a71e3611', 'ort-wasm-simd-threaded.asyncify.mjs'],
   [`${ORT}ort-wasm-simd-threaded.asyncify.wasm`, '49871f5a4409519797e127440868a6d1923339d9185907f301a5b2a1d90af082', 'ort-wasm-simd-threaded.asyncify.wasm'],
@@ -133,7 +141,9 @@ for (const dir of ['', '../shared/']) {
 }
 // Of KaTeX, only what rich.js loads; browsers with service workers use woff2.
 const offline = precache.filter((file) => file !== 'sw.js'
-  && !/^vendor\/reader\//.test(file) // fetched when somebody first selects handwriting, then kept by the browser
+  // The readers are fetched when somebody first uses them and kept by the browser. The scripts that
+  // start the quick one are here, so it also works offline from then on.
+  && !/^vendor\/(reader|quick)\/(?!ort\.wasm\.min\.mjs$|ort-wasm-simd-threaded\.mjs$)/.test(file)
   && !/^vendor\/katex\/(?!katex\.min\.(js|css)$|fonts\/.*\.woff2$)/.test(file)).sort();
 // The version changes with any precached file or the worker itself, which is
 // how browsers notice an update. QUANTA_BUILD_ID forces a new one.

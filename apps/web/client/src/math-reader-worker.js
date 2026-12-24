@@ -1,5 +1,5 @@
-// The handwriting reader: TexTeller, run off the main thread. Its weights (256 MB) are
-// fetched from Hugging Face the first time and kept by the browser; nothing is uploaded.
+// The accurate handwriting reader: TexTeller, run off the main thread. Its weights (256 MB) are
+// fetched from Hugging Face when somebody asks for it and kept by the browser; nothing is uploaded.
 import { AutoTokenizer, env, Tensor, VisionEncoderDecoderModel } from "../vendor/reader/transformers.min.js";
 
 const MODEL = "onnx-community/TexTeller3-ONNX";
@@ -10,7 +10,7 @@ let ready = null;
 
 function load(progress) {
   ready ??= (async () => {
-    progress("Loading the handwriting reader…");
+    progress("Loading the accurate reader…");
     const files = new Map();
     let said = -1;
     const model = await VisionEncoderDecoderModel.from_pretrained(MODEL, {
@@ -19,7 +19,7 @@ function load(progress) {
         if (event.status !== "progress" || !event.file.endsWith(".onnx")) return;
         files.set(event.file, event.loaded);
         const megabytes = Math.floor([...files.values()].reduce((a, b) => a + b, 0) / 10e6) * 10;
-        if (megabytes > said) progress(`Loading the handwriting reader: ${(said = megabytes)} of 256 MB (kept after the first time)`);
+        if (megabytes > said) progress(`Loading the accurate reader: ${(said = megabytes)} of 256 MB (kept after the first time)`);
       },
     });
     return { model, tokenizer: await AutoTokenizer.from_pretrained(MODEL, { revision: REVISION }) };

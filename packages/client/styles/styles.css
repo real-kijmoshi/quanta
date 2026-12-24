@@ -550,6 +550,7 @@ body.booting #app { visibility: hidden; }
 .tb-btn.tb-smart[aria-busy="true"] { opacity: .55; cursor: progress; }
 .lasso-bar .tb-btn { white-space: nowrap; }
 .smart-confirm textarea { width: 100%; margin: 12px 0 8px; font-size: var(--text-lg); font-family: var(--mono); resize: vertical; }
+.smart-confirm-other { display: block; margin: 0 0 4px; }
 .smart-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 .ai-msg .ai-text > .ai-prose > * + * { margin-top: 8px; }
